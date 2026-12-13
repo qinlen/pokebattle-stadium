@@ -1,0 +1,17 @@
+{
+  "name": "yildirim-muhru-vfx",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "test": "node tests/browser.mjs",
+    "test:sandbox": "node tests/sandbox.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.19.3",
+    "three": "0.186.1"
+  },
+  "devDependencies": {
+    "playwright-core": "1.61.1"
+  }
+}

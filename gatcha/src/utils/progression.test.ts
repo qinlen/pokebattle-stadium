@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest'
+import { createPokemonAtLevel, xpNeededForLevel } from '../data/fullPokedexDb'
+import { levelAfterBattle, restoreProgression, trainerGold, wildGold } from './progression'
+import type { RpgEncounterContext } from '../types/rpg'
+
+const wildContext: RpgEncounterContext = {
+  kind: 'wild',
+  regionId: 'verdant-meadow',
+  regionName: 'Verdant Meadow',
+  rewardGold: 0,
+}
+
+function mon(speciesId = 'charmander', level = 10) {
+  return createPokemonAtLevel(speciesId, level, { isPlayerOwned: true })
+}
+
+describe('xpNeededForLevel', () => {
+  it('eğri tablosunu sabitler', () => {
+    expect(xpNeededForLevel(5)).toBe(86)
+    expect(xpNeededForLevel(20)).toBe(300)
+    expect(xpNeededForLevel(50)).toBe(1065)
+    expect(xpNeededForLevel(90)).toBe(2785)
+  })
+
+  it('100. seviyede sıfır döner', () => {
+    expect(xpNeededForLevel(100)).toBe(0)
+    expect(xpNeededForLevel(120)).toBe(0)
+  })
+
+  it('seviyeyle birlikte artar', () => {
+    for (let level = 1; level < 99; level++) {
+      expect(xpNeededForLevel(level + 1)).toBeGreaterThan(xpNeededForLevel(level))
+    }
+  })
+})
+
+describe('levelAfterBattle', () => {
+  it('savaşa giren üyeye XP verir', () => {
+    const result = levelAfterBattle(mon(), [mon('pikachu', 10)], wildContext, true, false)
+    expect(result.gained).toBeGreaterThan(0)
+    expect(result.pokemon.xp).toBe(result.gained)
+  })
+
+  it('savaşa girmeyen üyeye yarı XP verir', () => {
+    const foes = [mon('pikachu', 10)]
+    const active = levelAfterBattle(mon(), foes, wildContext, true, false)
+    const bench = levelAfterBattle(mon(), foes, wildContext, false, false)
+    expect(Math.abs(bench.gained - active.gained / 2)).toBeLessThanOrEqual(1)
+  })
+
+  it('yakalanan Pokémon için XP yarıya iner', () => {
+    const foes = [mon('pikachu', 10)]
+    const defeated = levelAfterBattle(mon(), foes, wildContext, true, false)
+    const caught = levelAfterBattle(mon(), foes, wildContext, true, true)
+    expect(Math.abs(caught.gained - defeated.gained / 2)).toBeLessThanOrEqual(1)
+  })
+
+  it('bayılan üyeye XP vermez', () => {
+    const fainted = { ...mon(), fainted: true, currentHp: 0 }
+    expect(levelAfterBattle(fainted, [mon('pikachu', 10)], wildContext, true, false).gained).toBe(0)
+  })
+
+  it('100. seviyede XP vermez', () => {
+    const capped = mon('charmander', 100)
+    expect(levelAfterBattle(capped, [mon('pikachu', 100)], wildContext, true, false).gained).toBe(0)
+  })
+
+  it('yeterli XP gelince seviye atlatır ve statları yeniler', () => {
+    const near = { ...mon('charmander', 10), xp: xpNeededForLevel(10) - 1 }
+    const result = levelAfterBattle(near, [mon('pikachu', 30)], wildContext, true, false)
+    expect(result.pokemon.level).toBeGreaterThan(10)
+    expect(result.pokemon.maxHp).toBeGreaterThan(near.maxHp)
+    expect(result.pokemon.nextLevelXp).toBe(xpNeededForLevel(result.pokemon.level))
+  })
+
+  it('seviye atlarken kalan XP eşiğin altında kalır', () => {
+    const near = { ...mon('charmander', 10), xp: xpNeededForLevel(10) - 1 }
+    const result = levelAfterBattle(near, [mon('pikachu', 30)], wildContext, true, false)
+    expect(result.pokemon.xp).toBeLessThan(xpNeededForLevel(result.pokemon.level))
+  })
+
+  it('savaş sonunda geçici durumları sıfırlar', () => {
+    const dirty = {
+      ...mon(),
+      stages: { atk: 2, def: -1, spa: 1, spd: 0, spe: 3 },
+      brokenTurns: 2,
+      awakened: true,
+    }
+    const result = levelAfterBattle(dirty, [mon('pikachu', 10)], wildContext, true, false)
+    expect(result.pokemon.stages).toEqual({ atk: 0, def: 0, spa: 0, spd: 0, spe: 0 })
+    expect(result.pokemon.brokenTurns).toBe(0)
+    expect(result.pokemon.awakened).toBe(false)
+    expect(result.pokemon.shield).toBe(result.pokemon.maxShield)
+  })
+
+  it('boss savaşı vahşi savaştan çok XP verir', () => {
+    const foes = [mon('pikachu', 10)]
+    const wild = levelAfterBattle(mon(), foes, wildContext, true, false)
+    const boss = levelAfterBattle(mon(), foes, { ...wildContext, kind: 'boss' }, true, false)
+    expect(boss.gained).toBeGreaterThan(wild.gained)
+  })
+})
+
+describe('restoreProgression', () => {
+  it('XP değerini sonraki seviye eşiğinin altına sıkıştırır', () => {
+    const restored = restoreProgression({ ...mon(), xp: 999999, nextLevelXp: undefined })
+    expect(restored.nextLevelXp).toBe(xpNeededForLevel(restored.level))
+    expect(restored.xp).toBeLessThan(restored.nextLevelXp!)
+  })
+
+  it('eksik IV alanını tamamlar', () => {
+    const restored = restoreProgression({ ...mon(), ivs: undefined })
+    expect(restored.ivs).toEqual({ hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 })
+  })
+})
+
+describe('altın ödülleri', () => {
+  it('rövanşta ödülün beşte birini verir', () => {
+    expect(trainerGold(100, false)).toBe(100)
+    expect(trainerGold(100, true)).toBe(20)
+  })
+
+  it('vahşi altını seviyeyle artar', () => {
+    const low = wildGold(mon('pikachu', 5), 5)
+    const high = wildGold(mon('pikachu', 40), 40)
+    expect(low).toBeGreaterThan(0)
+    expect(high).toBeGreaterThan(low)
+  })
+})

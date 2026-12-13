@@ -1,0 +1,84 @@
+import React, { useMemo, useState } from 'react'
+import fullPokedexJson from '../data/fullPokedex.json'
+import { getSpriteUrls } from '../data/pokemonData'
+
+const SPECIES_DEX_MAP: Record<string, number> = {}
+for (const entry of fullPokedexJson as { speciesId: string; dexNumber: number }[]) {
+  SPECIES_DEX_MAP[entry.speciesId] = entry.dexNumber
+}
+
+interface PokemonSpriteProps {
+  speciesId: string
+  name: string
+  side: 'front' | 'back' | 'icon'
+  dexNumber?: number
+  className?: string
+  fainted?: boolean
+  shiny?: boolean
+}
+
+export const ShinyBadge = () => (
+  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 text-amber-900 px-1.5 py-0.5 text-[10px] font-extrabold leading-tight">
+    <span aria-hidden="true" className="text-amber-600">✦</span> Shiny
+  </span>
+)
+
+export const PokemonSprite: React.FC<PokemonSpriteProps> = ({
+  speciesId,
+  name,
+  side,
+  dexNumber,
+  className = 'w-12 h-12',
+  fainted = false,
+  shiny = false,
+}) => {
+  const resolvedDex = dexNumber || SPECIES_DEX_MAP[speciesId.toLowerCase()]
+  const urls = useMemo(
+    () => getSpriteUrls(speciesId, side, resolvedDex, shiny),
+    [resolvedDex, side, speciesId, shiny],
+  )
+  const [stage, setStage] = useState<0 | 1 | 2 | 3>(0)
+
+  React.useEffect(() => {
+    setStage(0)
+  }, [urls.primary])
+
+  const size = shiny ? 'w-full h-full' : className
+  const label = shiny ? `Shiny ${name}` : name
+  const src = stage === 0 ? urls.primary : stage === 1 ? urls.fallback : urls.tertiary
+
+  const sprite = stage === 3 ? (
+    <span
+      className={`flex items-center justify-center rounded-full bg-gradient-to-br from-emerald-200 to-teal-300 border border-teal-400 text-teal-950 font-extrabold text-xs select-none ${size} ${
+        fainted ? 'opacity-30 grayscale' : ''
+      }`}
+      title={label}
+    >
+      {name.slice(0, 3).toUpperCase()}
+    </span>
+  ) : (
+    <img
+      crossOrigin={side !== 'icon' && src.startsWith('https://raw.githubusercontent.com/') ? 'anonymous' : undefined}
+      src={src}
+      alt={label}
+      draggable={false}
+      onError={() => setStage((s) => (s < 3 ? ((s + 1) as 0 | 1 | 2 | 3) : 3))}
+      className={`object-contain select-none pointer-events-none transition-all duration-300 ${
+        side === 'back' ? '-scale-x-100' : ''
+      } ${fainted ? 'opacity-25 grayscale translate-y-2' : ''} ${size}`}
+      style={{
+        filter: side !== 'icon' ? 'drop-shadow(0 5px 8px rgba(15, 23, 42, 0.22))' : undefined,
+      }}
+    />
+  )
+  if (!shiny) return sprite
+  return (
+    <span className={`relative block ${className}`} title={label} data-shiny="true">
+      {sprite}
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="pointer-events-none absolute top-0 right-0 w-[26%] min-w-[10px] max-w-6 drop-shadow-sm">
+        <path d="M10 2Q11 11 19 13Q11 14 10 23Q9 14 1 13Q9 11 10 2Z" fill="#ffda45" stroke="#a95d0a" strokeWidth="1.5" />
+        <path d="M19 0L20.5 3.5 24 5 20.5 6.5 19 10 17.5 6.5 14 5 17.5 3.5Z" fill="#fff3a8" stroke="#e8a113" />
+      </svg>
+    </span>
+  )
+}

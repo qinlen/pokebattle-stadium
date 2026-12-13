@@ -1,0 +1,151 @@
+{
+  "verdant-meadow": {
+    "spawn": [3, 3],
+    "npcs": {
+      "meadow-scout-1": [4, 9],
+      "meadow-scout-2": [9, 7],
+      "meadow-boss": [9, 2]
+    },
+    "rows": [
+      "############",
+      "#hh,R#gg#,P#",
+      "#hH.,gggR,,#",
+      "#,,.,gggR,,#",
+      "#mm.,RggR^R#",
+      "#mM........#",
+      "#,RRR.RRR,g#",
+      "#,RRR.RRR,,#",
+      "#,,g,.,gg,,#",
+      "#gwwg.,ggg,#",
+      "#R===.,ggg,#",
+      "Rwwwww.,,,,#",
+      "Rwwwww,.,,,#",
+      "##www,,..,s#",
+      "############"
+    ]
+  },
+  "azure-coast": {
+    "spawn": [3, 3],
+    "npcs": {
+      "coast-sailor-1": [6, 5],
+      "coast-ace-2": [10, 8],
+      "coast-boss": [9, 2]
+    },
+    "rows": [
+      "############",
+      "#hh,ggg#ww,#",
+      "#hH.gggww,P#",
+      "#,,.,,,===,#",
+      "#mm.,ggwwwR#",
+      "#mM...,wwww#",
+      "#gg,,.wwwws#",
+      "#gg,,.,==,,#",
+      "#,,,..,www,#",
+      "#RR,.,,,wwR#",
+      "#ggg.,gg,ww#",
+      "#ggg,.gggww#",
+      "#,,w,.,,www#",
+      "##ww,..www##",
+      "############"
+    ]
+  },
+  "obsidian-mines": {
+    "spawn": [3, 3],
+    "npcs": {
+      "mines-miner-1": [5, 8],
+      "mines-ace-2": [8, 8],
+      "mines-boss": [9, 2]
+    },
+    "rows": [
+      "############",
+      "#hh#RRRRRR,#",
+      "#hH.RRRRR,P#",
+      "#,,.RRwwR,,#",
+      "#mm.RRwwRR.#",
+      "#mM.cRwwRc.#",
+      "#R,..,==,..#",
+      "#RRc.RwwRc,#",
+      "#RRR.,ww,,R#",
+      "#RR,..,RccR#",
+      "#RRc,.,RRRR#",
+      "#Rcc,.,Rc,s#",
+      "#R,,...,,cR#",
+      "##,,,,,.cRR#",
+      "############"
+    ]
+  },
+  "crimson-caldera": {
+    "spawn": [3, 3],
+    "npcs": {
+      "caldera-ace-1": [4, 4],
+      "caldera-ace-2": [9, 7],
+      "caldera-boss": [9, 12]
+    },
+    "rows": [
+      "############",
+      "#hh,ggg#RRR#",
+      "#hH.ggg,,RR#",
+      "#,,.,R,.,cR#",
+      "#mm.,RR..,,#",
+      "#mM.,RR,.,g#",
+      "#~~=~~~~=~~#",
+      "#RR.,ggg.,w#",
+      "#RR.,ggg.ww#",
+      "#RR.,,R..ww#",
+      "#Rc,.RRR,~~#",
+      "#s,,.~~~=~~#",
+      "#Rgg.~~~,,.#",
+      "##gg,~~..,P#",
+      "############"
+    ]
+  },
+  "aether-ruins": {
+    "spawn": [3, 3],
+    "npcs": {
+      "aether-oracle-1": [6, 5],
+      "aether-ace-2": [8, 8],
+      "aether-boss": [9, 1]
+    },
+    "rows": [
+      "~~~~~~~~~~~~",
+      "~hh,ggg~~,P~",
+      "~hH.gg,=,,,~",
+      "~,,.,RR~R,,~",
+      "~mm.,RR~~=~~",
+      "~mM...,~,.,~",
+      "~~~=,===,.c~",
+      "~~~=~~~~,.R~",
+      "~R,.R~~R,ww~",
+      "~R,.,~~,,.w~",
+      "~,,..,==~=~~",
+      "~R,,.,R~~=~~",
+      "~Rc,.,R~,cR~",
+      "~~c,s,~~~c~~",
+      "~~~~~~~~~~~~"
+    ]
+  },
+  "apex-sanctum": {
+    "spawn": [3, 5],
+    "npcs": {
+      "apex-elite-1": [7, 4],
+      "apex-boss": [6, 1]
+    },
+    "rows": [
+      "~~~~~~~~~~~~",
+      "~s~~R,,R~~s~",
+      "~,,=,,,,=,,~",
+      "~~~~RR^RR~~~",
+      "~hh,,,.,cR~~",
+      "~hH..,.,,R~~",
+      "~,,,,...,,w~",
+      "~mm,gg.gg,w~",
+      "~mM.gg.gg,w~",
+      "~~,.~~=~,,~~",
+      "~Rc.~~=~,,s~",
+      "~cc.~~=~,,R~",
+      "~gg.,,.,gg~~",
+      "~~ggR,.R,~~~",
+      "~~~~~~~~~~~~"
+    ]
+  }
+}

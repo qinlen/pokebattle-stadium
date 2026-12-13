@@ -1,0 +1,5 @@
+node_modules/
+artifacts/
+dist/
+VFX_TECHNICAL_REVIEW.zip
+*.log

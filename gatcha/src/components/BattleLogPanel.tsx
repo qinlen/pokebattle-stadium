@@ -1,0 +1,192 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { ScrollText } from 'lucide-react'
+import { LogEntry, PokemonInstance, ThemeMode } from '../types/battle'
+import { PokemonSprite } from './PokemonSprite'
+import { PokeballIcon } from './TypeIcons'
+
+interface BattleLogPanelProps {
+  foeTeam: PokemonInstance[]
+  foeActiveIndex: number
+  logs: LogEntry[]
+  logOpen: boolean
+  themeMode?: ThemeMode
+}
+
+const logFilters = [
+  { id: 'all', label: 'Tümü' },
+  { id: 'you', label: 'Sen' },
+  { id: 'foe', label: 'Rakip' },
+] as const
+
+function eventText(entry: LogEntry) {
+  return entry.text.split(/([+−-]?\d+ HP\b)/g).map((part, index) =>
+    index % 2 ? <strong key={index} className="whitespace-nowrap font-extrabold tabular-nums">{part}</strong> : part,
+  )
+}
+
+export const BattleLogPanel: React.FC<BattleLogPanelProps> = ({
+  foeTeam,
+  foeActiveIndex,
+  logs,
+  logOpen,
+  themeMode = 'pastel',
+}) => {
+  const isCyber = themeMode === 'cyber'
+  const [filter, setFilter] = useState<'all' | 'you' | 'foe'>('all')
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const followLatest = useRef(true)
+
+  const remainingFoes = foeTeam.filter((m) => !m.fainted).length
+
+  const filteredLogs = logs.filter((entry) => {
+    if (filter === 'all') return true
+    return entry.side === filter
+  })
+
+  useEffect(() => { followLatest.current = true }, [filter, logOpen, logs[0]])
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el && followLatest.current) el.scrollTop = el.scrollHeight
+  }, [filteredLogs.length, filter, logOpen, logs[0]])
+
+  return (
+    <aside className="log-panel game-panel">
+      <div className="foe-roster">
+        <span>Rakip</span>
+        <div className="flex min-w-0 items-center gap-1">
+          {foeTeam.map((mon, idx) => {
+            const isActive = idx === foeActiveIndex && !mon.fainted
+            if (!mon.revealed) {
+              return (
+                <div
+                  key={mon.uid}
+                  className="grid w-7 min-w-0 aspect-square place-items-center rounded-full bg-[var(--paper)] border border-[var(--rule)] text-xs font-bold text-[var(--muted)]"
+                  title="Henüz sahaya çıkmadı"
+                  aria-label="Henüz sahaya çıkmadı"
+                >
+                  ?
+                </div>
+              )
+            }
+            return (
+              <div
+                key={mon.uid}
+                className={`w-7 min-w-0 aspect-square rounded-full flex items-center justify-center border transition-all ${
+                  isActive
+                    ? 'bg-slate-100 border-teal-400 ring-2 ring-teal-200'
+                    : mon.fainted
+                    ? 'bg-slate-100 border-slate-200 opacity-45 grayscale'
+                    : 'bg-slate-50 border-slate-200'
+                }`}
+                title={`${mon.name} · ${mon.currentHp}/${mon.maxHp} HP${isActive ? ' · Sahada' : mon.fainted ? ' · Bayıldı' : ''}`}
+              >
+                {mon.speciesId ? (
+                  <PokemonSprite
+                    speciesId={mon.speciesId}
+                    shiny={mon.shiny}
+                    name={mon.name}
+                    side="icon"
+                    fainted={mon.fainted}
+                    className="w-full h-full"
+                  />
+                ) : (
+                  <PokeballIcon state={mon.fainted ? 'fainted' : 'healthy'} className="w-5 h-5" />
+                )}
+              </div>
+            )
+          })}
+        </div>
+        <span className="whitespace-nowrap text-xs font-semibold text-[var(--muted)]">{remainingFoes} kaldı</span>
+      </div>
+
+      <div className="log-head">
+        <h2 className="flex items-center gap-1.5 text-sm font-extrabold">
+          <ScrollText size={17} className="hidden min-[360px]:block text-[var(--accent)]" /> Savaş Günlüğü
+        </h2>
+        <div className="flex gap-0.5" role="group" aria-label="Günlüğü filtrele">
+          {logFilters.map((tab) => {
+            const active = filter === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                aria-pressed={active}
+                className={`px-1.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  active
+                    ? 'text-white'
+                    : 'bg-[var(--soft)] text-[var(--muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      <div
+        ref={scrollRef}
+        role="log"
+        aria-label="Savaş olayları"
+        tabIndex={0}
+        onScroll={({ currentTarget: el }) => {
+          followLatest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+        }}
+        className="flex-1 overflow-y-auto overscroll-contain px-3 pb-3 text-[13px] leading-snug battle-scroll"
+      >
+        {filteredLogs.map((entry, i) => {
+          const prev = filteredLogs[i - 1]
+          const newTurn = prev?.turn !== entry.turn
+          const continuation = !newTurn && prev.side === entry.side &&
+            (entry.kind === 'damage' || entry.kind === 'status' || entry.kind === 'ability')
+          const sideColor = entry.side === 'you' ? 'text-[var(--accent)]' : isCyber ? 'text-rose-300' : 'text-rose-700'
+
+          return (
+            <React.Fragment key={entry.id}>
+              {newTurn && (
+                <h3 className="sticky top-0 z-10 flex items-center gap-2 bg-[var(--paper)] py-1.5 text-xs font-extrabold text-[var(--muted)]">
+                  {entry.turn}. Tur
+                  <span className="h-px flex-1 bg-[var(--rule)]" />
+                </h3>
+              )}
+              {entry.kind === 'win' || entry.kind === 'loss' ? (
+                <p className={`mt-2 rounded-lg p-2 text-center font-extrabold ${
+                  entry.kind === 'win' ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'
+                }`}>
+                  {entry.text}
+                </p>
+              ) : entry.side === 'system' ? (
+                <p className="mb-1 text-[var(--muted)]">{entry.text}</p>
+              ) : (
+                <div className={`flex gap-2 break-words ${continuation ? 'pt-0.5' : 'pt-2'}`}>
+                  <div className={`w-9 shrink-0 text-center text-[11px] leading-[18px] font-extrabold ${sideColor}`}>
+                    {!continuation && (
+                      <>
+                        {entry.side === 'you' ? 'Sen' : 'Rakip'}
+                        {entry.kind === 'sendout' && entry.actorSpeciesId && (
+                          <PokemonSprite
+                            speciesId={entry.actorSpeciesId}
+                            shiny={entry.actorShiny}
+                            name={entry.actorName || ''}
+                            side="icon"
+                            className="mx-auto block w-6 h-6"
+                          />
+                        )}
+                      </>
+                    )}
+                  </div>
+                  <p className={`min-w-0 flex-1 border-l-2 pl-2 ${entry.side === 'you' ? 'border-teal-400' : 'border-rose-400'} ${
+                    entry.kind === 'move' ? 'font-extrabold' : entry.kind === 'ability' ? 'font-bold text-[var(--muted)]' : 'font-medium'
+                  }`}>
+                    {eventText(entry)}
+                  </p>
+                </div>
+              )}
+            </React.Fragment>
+          )
+        })}
+      </div>
+    </aside>
+  )
+}
