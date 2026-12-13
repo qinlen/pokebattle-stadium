@@ -232,6 +232,7 @@
   pointer-events: none;
   transition: background-color 1.2s ease-out, opacity 1.2s ease-out;
   mix-blend-mode: multiply;
+  background: var(--map-tint, #ffffff);
 }
 @media (prefers-reduced-motion: reduce) {
   .map-tint-layer { transition: none; }

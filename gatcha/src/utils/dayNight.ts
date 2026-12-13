@@ -15,22 +15,24 @@ const PHASE_LABEL: Record<DayPhase, string> = {
 }
 
 const PHASE_OPACITY: Record<DayPhase, number> = {
-  dawn: 0.12,
+  dawn: 0.08,
   day: 0,
-  dusk: 0.2,
-  night: 0.44,
+  dusk: 0.12,
+  night: 0.22,
 }
+
+export const MAP_TINT_MAX_OPACITY = 0.22
 
 const REGION_TINT: Record<string, { dawn: string; dusk: string; night: string }> = {
-  'verdant-meadow': { dawn: '#f9a8d4', dusk: '#f59e0b', night: '#1e3a8a' },
-  'azure-coast': { dawn: '#a5f3fc', dusk: '#f97316', night: '#0c4a6e' },
-  'crimson-caldera': { dawn: '#fecaca', dusk: '#dc2626', night: '#450a0a' },
-  'obsidian-mines': { dawn: '#ddd6fe', dusk: '#7c3aed', night: '#1e1b4b' },
-  'aether-ruins': { dawn: '#fde68a', dusk: '#d97706', night: '#312e81' },
-  'apex-sanctum': { dawn: '#fbcfe8', dusk: '#a21caf', night: '#1e1b4b' },
+  'verdant-meadow': { dawn: '#f9a8d4', dusk: '#f59e0b', night: '#3b5bab' },
+  'azure-coast': { dawn: '#a5f3fc', dusk: '#f97316', night: '#2b6f96' },
+  'crimson-caldera': { dawn: '#fecaca', dusk: '#dc2626', night: '#7a3b3b' },
+  'obsidian-mines': { dawn: '#ddd6fe', dusk: '#7c3aed', night: '#4b4a86' },
+  'aether-ruins': { dawn: '#fde68a', dusk: '#d97706', night: '#55529b' },
+  'apex-sanctum': { dawn: '#fbcfe8', dusk: '#a21caf', night: '#4b4a86' },
 }
 
-const FALLBACK_TINT = { dawn: '#fbcfe8', dusk: '#f59e0b', night: '#1e293b' }
+const FALLBACK_TINT = { dawn: '#fbcfe8', dusk: '#f59e0b', night: '#4a5568' }
 
 export function dayPhase(hour: number): DayPhase {
   const h = ((Math.floor(hour) % 24) + 24) % 24

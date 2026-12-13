@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayPhase, MAP_TINT_INTERVAL_MS, mapTint } from './dayNight'
+import { dayPhase, MAP_TINT_INTERVAL_MS, MAP_TINT_MAX_OPACITY, mapTint } from './dayNight'
 
 describe('dayPhase', () => {
   it('saati dört evreye böler', () => {
@@ -28,8 +28,8 @@ describe('mapTint', () => {
   it('bölgeye ve evreye göre renk ve opaklık verir', () => {
     const night = mapTint('azure-coast', 23)
     expect(night.phase).toBe('night')
-    expect(night.color).toBe('#0c4a6e')
-    expect(night.opacity).toBe(0.44)
+    expect(night.color).toBe('#2b6f96')
+    expect(night.opacity).toBe(0.22)
     expect(night.label).toBe('Gece')
   })
 
@@ -45,5 +45,20 @@ describe('mapTint', () => {
 
   it('yenileme aralığı 60 saniye', () => {
     expect(MAP_TINT_INTERVAL_MS).toBe(60_000)
+  })
+})
+
+describe('mapTint opaklık sınırı', () => {
+  it('hiçbir evre haritayı yarıdan fazla karartmaz', () => {
+    for (const hour of [2, 6, 12, 19, 23]) {
+      expect(mapTint('verdant-meadow', hour).opacity).toBeLessThanOrEqual(MAP_TINT_MAX_OPACITY)
+    }
+  })
+
+  it('gece tonu gündüzden koyu ama ölçülü kalır', () => {
+    const night = mapTint('verdant-meadow', 23)
+    const day = mapTint('verdant-meadow', 12)
+    expect(night.opacity).toBeGreaterThan(day.opacity)
+    expect(night.opacity).toBeLessThanOrEqual(0.22)
   })
 })

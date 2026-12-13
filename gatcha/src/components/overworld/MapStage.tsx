@@ -621,7 +621,12 @@ export const MapStage: React.FC<MapStageProps> = ({
   )
 
   return (
-    <div className="map-window" data-overview={overview} data-map-phase={tint?.phase ?? 'day'}>
+    <div
+      className="map-window"
+      data-overview={overview}
+      data-map-phase={tint?.phase ?? 'day'}
+      style={{ '--map-tint': tint?.color ?? '#ffffff' } as React.CSSProperties}
+    >
       {overview && <img src={groundImage(region)} alt="" className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-40" />}
       {world}
       <span
