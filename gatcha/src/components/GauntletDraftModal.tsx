@@ -23,7 +23,7 @@ export const GauntletDraftModal: React.FC<GauntletDraftModalProps> = ({
     const pool = TACTICAL_RELICS.filter((r) => !ownedIds.has(r.id))
     const source = pool.length >= 3 ? pool : TACTICAL_RELICS
     return [...source].sort(() => Math.random() - 0.5).slice(0, 3)
-  }, [activeRelics, open])
+  }, [activeRelics])
 
   if (!open) return null
 

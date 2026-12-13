@@ -37,17 +37,18 @@ export const BattleLogPanel: React.FC<BattleLogPanelProps> = ({
   const followLatest = useRef(true)
 
   const remainingFoes = foeTeam.filter((m) => !m.fainted).length
+  const firstLog = logs[0]
 
   const filteredLogs = logs.filter((entry) => {
     if (filter === 'all') return true
     return entry.side === filter
   })
 
-  useEffect(() => { followLatest.current = true }, [filter, logOpen, logs[0]])
+  useEffect(() => { followLatest.current = true }, [filter, logOpen, firstLog])
   useEffect(() => {
     const el = scrollRef.current
     if (el && followLatest.current) el.scrollTop = el.scrollHeight
-  }, [filteredLogs.length, filter, logOpen, logs[0]])
+  }, [filteredLogs.length, filter, logOpen, firstLog])
 
   return (
     <aside className="log-panel game-panel">

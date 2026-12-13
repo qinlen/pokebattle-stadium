@@ -22,6 +22,16 @@
   border: 1px solid rgba(255, 255, 255, 0.62);
 }
 
+.boot-splash {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #4b5563;
+}
+
 /* Custom thin sleek scrollbar for Battle Log */
 .battle-scroll::-webkit-scrollbar {
   width: 5px;

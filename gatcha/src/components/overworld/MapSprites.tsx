@@ -93,30 +93,37 @@ function scatterLeaf(patch: HTMLElement, side: number, dx: number, running: bool
 export const GrassField = React.memo(({ region, image, player, follower, stepMs, running }: GrassProps) => {
   const roots = useMemo(() => grassRoots(region), [region])
   const field = useRef<HTMLDivElement>(null)
-  const previous = useRef({ player, follower })
+  const followerX = follower?.x
+  const followerY = follower?.y
+  const playerPoint = useMemo(() => ({ x: player.x, y: player.y }), [player.x, player.y])
+  const followerPoint = useMemo(
+    () => (followerX === undefined || followerY === undefined ? null : { x: followerX, y: followerY }),
+    [followerX, followerY],
+  )
+  const previous = useRef({ player: playerPoint, follower: followerPoint })
 
   useLayoutEffect(() => {
     const from = previous.current
     if (!field.current || !roots.length || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      previous.current = { player, follower }
+      previous.current = { player: playerPoint, follower: followerPoint }
       return
     }
     const nodes = field.current.children
-    const dx = player.x - from.player.x
-    const dy = player.y - from.player.y
+    const dx = playerPoint.x - from.player.x
+    const dy = playerPoint.y - from.player.y
     const active = roots.flatMap((root, i) => {
-      if (!root.bend && !root.press && !root.speed && Math.hypot(root.x - player.x, root.y - player.y) > 3) return []
+      if (!root.bend && !root.press && !root.speed && Math.hypot(root.x - playerPoint.x, root.y - playerPoint.y) > 3) return []
       return [{ root, patch: nodes[i] as HTMLElement }]
     })
     let start: number
     let last: number
     // The follower updates in a second layout pass. Commit both positions together on paint.
     let frame = requestAnimationFrame(now => {
-      previous.current = { player, follower }
+      previous.current = { player: playerPoint, follower: followerPoint }
       start = last = now
       if (dx || dy) {
         for (const { root, patch } of active) {
-          if (root.x === player.x && root.y === player.y) scatterLeaf(patch, root.side, dx, running, stepMs)
+          if (root.x === playerPoint.x && root.y === playerPoint.y) scatterLeaf(patch, root.side, dx, running, stepMs)
         }
       }
       if (active.length) frame = requestAnimationFrame(tick)
@@ -137,8 +144,8 @@ export const GrassField = React.memo(({ region, image, player, follower, stepMs,
           force += falloff * (x * 1.7 + (b.x - a.x) * (1 - t) * .65)
           press = Math.max(press, falloff * (.26 + (running ? .29 : .16) * stride))
         }
-        contact(from.player, player, 1)
-        if (follower) contact(from.follower ?? follower, follower, .55)
+        contact(from.player, playerPoint, 1)
+        if (followerPoint) contact(from.follower ?? followerPoint, followerPoint, .55)
         if (!force && !press && !root.bend && !root.press && !root.speed) continue
         root.speed += (650 * (force - root.bend) - 24 * root.speed) * dt
         root.bend += root.speed * dt
@@ -156,7 +163,7 @@ export const GrassField = React.memo(({ region, image, player, follower, stepMs,
       if (moving) frame = requestAnimationFrame(tick)
     }
     return () => cancelAnimationFrame(frame)
-  }, [roots, player.x, player.y, follower?.x, follower?.y, stepMs, running])
+  }, [roots, playerPoint, followerPoint, stepMs, running])
 
   return (
     <div ref={field} className="map-grass" data-grass={region.id} aria-hidden="true"

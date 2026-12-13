@@ -295,7 +295,7 @@ export const MapStage: React.FC<MapStageProps> = ({
     const encounterSet = new Set(encounterTiles.map((t) => `${t.x},${t.y}`))
     const timers: number[] = []
 
-    ambientActors.forEach((_, idx) => {
+    for (let idx = 0; idx < ambientActors.length; idx += 1) {
       const intervalMs = 3400 + (hashTile(idx, region.order, 42) % 2400)
       const t = window.setInterval(() => {
         setAmbientActors((prev) => {
@@ -329,7 +329,7 @@ export const MapStage: React.FC<MapStageProps> = ({
         })
       }, intervalMs)
       timers.push(t)
-    })
+    }
 
     return () => timers.forEach((t) => window.clearInterval(t))
   }, [ambientActors.length, encounterTiles, region.order])
