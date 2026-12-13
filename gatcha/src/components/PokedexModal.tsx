@@ -241,43 +241,43 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
           onClose()
         }
       }}
-      className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-50 bg-[var(--scrim)] backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[1160px] h-[96dvh] sm:h-[90vh] rounded-3xl bg-white border border-slate-200 shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-[1160px] h-[96dvh] sm:h-[90vh] rounded-3xl bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)] shadow-[var(--shadow-2)] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Modal Header */}
-        <div className="px-3 sm:px-5 py-2.5 border-b border-slate-100 bg-gradient-to-r from-teal-50/70 via-white to-amber-50/70 flex flex-wrap items-center justify-between gap-2">
+        <div className="px-3 sm:px-5 py-2.5 border-b border-[var(--rule)] bg-gradient-to-r from-[var(--accent-soft)] via-[var(--paper)] to-[var(--warn-soft)] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-[#1D243B] text-amber-300 flex items-center justify-center shadow-xs">
+            <div className="w-9 h-9 rounded-2xl bg-[var(--ink)] text-[var(--paper)] flex items-center justify-center shadow-[var(--shadow-1)]">
               <BookOpen className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="font-extrabold text-base sm:text-lg text-slate-900">
+                <h2 className="font-extrabold text-base sm:text-lg text-[var(--ink)]">
                   Ulusal Pokédex
                 </h2>
-                <span className="hidden sm:inline px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[11px] font-extrabold">
+                <span className="hidden sm:inline px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-extrabold">
                   {speciesCount} tür · {FULL_POKEDEX.length} form
                 </span>
               </div>
-              <p className="text-[10px] sm:text-xs text-slate-600">
+              <p className="text-[10px] sm:text-xs text-[var(--muted)]">
                 {isRpgMode ? `${progress.caught}/${speciesCount} yakalandı · ${progress.seen} görüldü` : 'Takım kurucu · Gen 1–9'}
               </p>
-              {isRpgMode && <div className="mt-1 h-1 w-full rounded-full bg-slate-200 overflow-hidden">
-                <div className="h-full bg-teal-600" style={{ width: `${progress.caught * 100 / speciesCount}%` }} />
+              {isRpgMode && <div className="mt-1 h-1 w-full rounded-full bg-[var(--elev-2)] overflow-hidden">
+                <div className="h-full bg-[var(--accent)]" style={{ width: `${progress.caught * 100 / speciesCount}%` }} />
               </div>}
             </div>
           </div>
 
           {isRpgMode && (
-            <div className="flex order-last md:order-none w-full md:w-auto p-1 gap-1 rounded-xl bg-slate-100">
+            <div className="flex order-last md:order-none w-full md:w-auto p-1 gap-1 rounded-xl bg-[var(--elev-2)]">
               {(['dex', 'compare', 'builder'] as const).map(tab => (
                 <button key={tab} aria-pressed={view === tab} onClick={() => { setView(tab); setShowDetail(false) }}
                   className={`flex-1 md:flex-none px-2 sm:px-4 py-2 rounded-lg text-xs font-extrabold whitespace-nowrap ${view === tab
-                    ? 'bg-[#1D243B] text-white' : 'text-slate-600 hover:bg-white'}`}>
+                    ? 'bg-[var(--ink)] text-[var(--paper)]' : 'text-[var(--muted)] hover:bg-[var(--paper)]'}`}>
                   {tab === 'dex' ? 'Türler' : tab === 'compare' ? 'Karşılaştır' : '4v4'}
                 </button>
               ))}
@@ -291,7 +291,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 setDraftPlayer(rollRandomTeam(4, false))
                 setDraftOpponent(rollRandomTeam(4, false))
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 text-amber-950 font-extrabold text-xs shadow-xs hover:brightness-105"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[var(--cta-from)] to-[var(--cta-to)] text-[var(--cta-ink)] font-extrabold text-xs shadow-[var(--shadow-1)] hover:brightness-105"
             >
               <Dices className="w-3.5 h-3.5" /> Rastgele 4v4
             </button>
@@ -300,7 +300,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               onClick={() => {
                 setDraftPlayer(rollRandomTeam(4, true))
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-600 text-white font-bold text-xs shadow-xs hover:bg-violet-700"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--special)] text-[var(--paper)] font-bold text-xs shadow-[var(--shadow-1)] hover:bg-[var(--special)]"
             >
               <Sparkles className="w-3.5 h-3.5" /> Efsanevi Çek
             </button>
@@ -310,7 +310,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               autoFocus
               onClick={onClose}
               aria-label="Pokédex’i kapat"
-              className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-600 flex items-center justify-center hover:bg-slate-50"
+              className="w-8 h-8 rounded-full bg-[var(--paper)] border border-[var(--rule)] text-[var(--muted)] flex items-center justify-center hover:bg-[var(--soft)]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -322,12 +322,12 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
         ) : (
         <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[1fr_340px] lg:grid-cols-[1fr_390px] overflow-hidden">
           {/* Left Pane: Search, Filters & Pokémon Grid */}
-          <div className={`${showDetail ? 'hidden md:flex' : 'flex'} flex-col min-w-0 min-h-0 border-r border-slate-100 bg-slate-50/40`}>
+          <div className={`${showDetail ? 'hidden md:flex' : 'flex'} flex-col min-w-0 min-h-0 border-r border-[var(--rule)] bg-[var(--soft)]`}>
             {/* Filter Controls */}
-            <div className="p-2.5 sm:p-3.5 bg-white border-b border-slate-100 space-y-2.5">
+            <div className="p-2.5 sm:p-3.5 bg-[var(--paper)] border-b border-[var(--rule)] space-y-2.5">
               <div className="grid grid-cols-2 lg:grid-cols-3 items-center gap-1.5 [&>select]:min-w-0">
                 <div className="relative col-span-2">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={search}
@@ -336,14 +336,14 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       setLimit(48)
                     }}
                     placeholder="Ad, #No, yetenek veya hareket ara"
-                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-teal-400 bg-slate-50/60"
+                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-[var(--rule)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent-line)] bg-[var(--soft)]"
                   />
                 </div>
 
                 <select
                   value={genFilter}
                   onChange={(e) => setGenFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
-                  className="px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white"
+                  className="px-2.5 py-2 rounded-xl border border-[var(--rule)] text-xs font-bold text-[var(--ink)] bg-[var(--paper)]"
                 >
                   <option value="all">Tüm Nesiller (1–9)</option>
                   {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((g) => (
@@ -356,7 +356,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 <select
                   value={typeFilter}
                   onChange={(e) => setTypeFilter(e.target.value as 'all' | PokemonType)}
-                  className="px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white"
+                  className="px-2.5 py-2 rounded-xl border border-[var(--rule)] text-xs font-bold text-[var(--ink)] bg-[var(--paper)]"
                 >
                   <option value="all">Tüm 18 Tür</option>
                   {ALL_TYPES.map((t) => (
@@ -371,7 +371,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   onChange={(e) =>
                     setRarityFilter(e.target.value as 'all' | 'Legendary' | 'Rare' | 'Standard' | 'NFE')
                   }
-                  className="px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white"
+                  className="px-2.5 py-2 rounded-xl border border-[var(--rule)] text-xs font-bold text-[var(--ink)] bg-[var(--paper)]"
                 >
                   <option value="all">Tüm nadirlikler</option>
                   <option value="Legendary">Legendary / Mythical</option>
@@ -383,7 +383,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as SortKey)}
-                  className="px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white"
+                  className="px-2.5 py-2 rounded-xl border border-[var(--rule)] text-xs font-bold text-[var(--ink)] bg-[var(--paper)]"
                 >
                   <option value="dex">Sırala: #Dex</option>
                   <option value="bst">Sırala: BST</option>
@@ -391,12 +391,12 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 </select>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500 font-semibold">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[var(--muted)] font-semibold">
                 <span>{filteredList.length} sonuç</span>
                 <div className="flex items-center gap-2">
                   {isRpgMode && (
                     <select value={status} onChange={e => setStatus(e.target.value)} aria-label="Keşif durumu"
-                      className="py-1.5 px-1.5 rounded-lg bg-teal-50 text-teal-800 font-bold">
+                      className="py-1.5 px-1.5 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] font-bold">
                       <option value="all">Tümü</option>
                       <option value="known">Keşfedilenler</option>
                       <option value="caught">Yakalananlar</option>
@@ -414,7 +414,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       setStatus('all')
                       setSortBy('dex')
                     }}
-                    className="text-teal-600 hover:underline"
+                    className="text-[var(--accent)] hover:underline"
                   >
                     Temizle
                   </button>
@@ -424,7 +424,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
 
             {/* Scrollable Species Grid */}
             <div className="flex-1 overflow-y-auto p-3.5 battle-scroll">
-              {!filteredList.length && <p className="text-xs text-slate-500">Bu filtrelerle eşleşen Pokémon yok.</p>}
+              {!filteredList.length && <p className="text-xs text-[var(--muted)]">Bu filtrelerle eşleşen Pokémon yok.</p>}
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
                 {filteredList.slice(0, limit).map((mon) => {
                   const isSel = selectedMon.speciesId === mon.speciesId
@@ -447,21 +447,21 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       }}
                       className={`group min-w-0 rounded-2xl p-2.5 text-left border transition-all flex flex-col items-center relative ${
                         isUnseen
-                          ? 'bg-slate-100/70 border-slate-200/70 opacity-65 cursor-default'
+                          ? 'bg-[var(--elev-2)] border-[var(--rule)] opacity-65 cursor-default'
                           : isSel
-                          ? 'bg-teal-50/80 border-teal-400 ring-2 ring-teal-200 shadow-sm'
-                          : 'bg-white border-slate-200/80 hover:border-teal-300 hover:shadow-xs'
+                          ? 'bg-[var(--accent-soft)] border-[var(--accent-line)] ring-2 ring-[var(--accent-line)] shadow-[var(--shadow-1)]'
+                          : 'bg-[var(--paper)] border-[var(--rule)] hover:border-[var(--accent-line)] hover:shadow-[var(--shadow-1)]'
                       }`}
                     >
-                      <div className="w-full flex flex-wrap items-center justify-between text-[10px] font-mono font-bold text-slate-400">
+                      <div className="w-full flex flex-wrap items-center justify-between text-[10px] font-mono font-bold text-[var(--muted)]">
                         <span>#{String(mon.dexNumber).padStart(4, '0')}</span>
-                        <span className={`text-[9px] px-1 rounded ${isRpgMode && discStatus === 'caught' ? 'bg-teal-100 text-teal-800' : 'bg-slate-100 text-slate-600'}`}>
+                        <span className={`text-[9px] px-1 rounded ${isRpgMode && discStatus === 'caught' ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'bg-[var(--elev-2)] text-[var(--muted)]'}`}>
                           {isUnseen ? '???' : isSeenOnly ? 'Görüldü' : isRpgMode ? 'Yakalandı' : `BST ${mon.bst || '—'}`}
                         </span>
                       </div>
 
                       {isUnseen ? (
-                        <div className="w-12 h-12 my-1 rounded-full bg-slate-200/80 border border-slate-300/60 flex items-center justify-center font-black text-lg text-slate-400">
+                        <div className="w-12 h-12 my-1 rounded-full bg-[var(--elev-2)] border border-[var(--rule)] flex items-center justify-center font-black text-lg text-[var(--muted)]">
                           ?
                         </div>
                       ) : (
@@ -473,14 +473,14 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                         />
                       )}
 
-                      <div className="font-extrabold text-xs text-slate-800 text-center truncate w-full">
+                      <div className="font-extrabold text-xs text-[var(--ink)] text-center truncate w-full">
                         {isUnseen ? '???' : mon.name}
                       </div>
-                      {isRpgMode && !isUnseen && <span className="text-[10px] text-slate-500 font-bold">BST {mon.bst}</span>}
+                      {isRpgMode && !isUnseen && <span className="text-[10px] text-[var(--muted)] font-bold">BST {mon.bst}</span>}
 
                       <div className="mt-1 flex items-center justify-center gap-1 flex-wrap">
                         {isUnseen ? (
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-slate-200 text-slate-500">
+                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-[var(--elev-2)] text-[var(--muted)]">
                             Bilinmiyor
                           </span>
                         ) : (
@@ -508,7 +508,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setLimit((l) => l + 60)}
-                    className="px-5 py-2 rounded-full bg-white border border-slate-200 text-xs font-extrabold text-slate-700 hover:bg-slate-50 shadow-xs"
+                    className="px-5 py-2 rounded-full bg-[var(--paper)] border border-[var(--rule)] text-xs font-extrabold text-[var(--ink)] hover:bg-[var(--soft)] shadow-[var(--shadow-1)]"
                   >
                     Daha fazla yükle ({filteredList.length - limit} kaldı)
                   </button>
@@ -518,13 +518,13 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
           </div>
 
           {/* Right Pane: Selected Pokémon Inspector + Squad Builder */}
-          <div key={selectedMon.speciesId} className={`${showDetail ? 'flex' : 'hidden md:flex'} flex-col min-h-0 min-w-0 bg-white overflow-y-auto battle-scroll`}>
-            <button onClick={() => setShowDetail(false)} className="md:hidden text-left px-4 pt-3 text-teal-700 font-extrabold text-xs">← Listeye dön</button>
+          <div key={selectedMon.speciesId} className={`${showDetail ? 'flex' : 'hidden md:flex'} flex-col min-h-0 min-w-0 bg-[var(--paper)] overflow-y-auto battle-scroll`}>
+            <button onClick={() => setShowDetail(false)} className="md:hidden text-left px-4 pt-3 text-[var(--accent)] font-extrabold text-xs">← Listeye dön</button>
             {/* Selected Species Details */}
-            <div className="p-4 border-b border-slate-100 space-y-3">
+            <div className="p-4 border-b border-[var(--rule)] space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-slate-50 to-teal-50 border border-slate-200 flex items-center justify-center">
+                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[var(--soft)] to-[var(--accent-soft)] border border-[var(--rule)] flex items-center justify-center">
                     <PokemonSprite
                       speciesId={selectedMon.speciesId}
                       name={selectedMon.name}
@@ -534,25 +534,25 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   </div>
                   <div>
                     <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-xs font-bold text-slate-400">
+                      <span className="font-mono text-xs font-bold text-[var(--muted)]">
                         #{String(selectedMon.dexNumber).padStart(4, '0')}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">
+                      <span className="px-1.5 py-0.5 rounded bg-[var(--elev-2)] text-[var(--muted)] text-[10px] font-bold">
                         Gen {selectedMon.gen || 1}
                       </span>
                       <span
                         className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
                           selectedMon.rarity === 'Legendary'
-                            ? 'bg-amber-100 text-amber-800'
+                            ? 'bg-[var(--warn-soft)] text-[var(--warn)]'
                             : selectedMon.rarity === 'Rare'
-                            ? 'bg-violet-100 text-violet-800'
-                            : 'bg-slate-100 text-slate-600'
+                            ? 'bg-[var(--special-soft)] text-[var(--special)]'
+                            : 'bg-[var(--elev-2)] text-[var(--muted)]'
                         }`}
                       >
                         {selectedMon.rarity || 'Standard'}
                       </span>
                     </div>
-                    <h3 className="font-extrabold text-lg text-slate-900 leading-tight mt-0.5">
+                    <h3 className="font-extrabold text-lg text-[var(--ink)] leading-tight mt-0.5">
                       {selectedMon.name}
                     </h3>
                     <div className="mt-1 flex items-center gap-1">
@@ -575,10 +575,10 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               </div>
 
               {/* Base Stats Breakdown */}
-              <div className="rounded-2xl bg-slate-50/90 border border-slate-100 p-3">
-                <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-500 uppercase mb-2">
+              <div className="rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-3">
+                <div className="flex items-center justify-between text-[11px] font-extrabold text-[var(--muted)] uppercase mb-2">
                   <span>Türün baz statları</span>
-                  <span className="font-mono text-slate-800">
+                  <span className="font-mono text-[var(--ink)]">
                     BST {selectedMon.bst || bs.hp + bs.atk + bs.def + bs.spa + bs.spd + bs.spe}
                   </span>
                 </div>
@@ -588,9 +588,9 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                     const pct = Math.min(100, Math.round((val / 200) * 100))
                     return (
                       <div key={row.key} className="flex items-center gap-2 text-[11px]">
-                        <span className="w-20 font-bold text-slate-600">{row.label}</span>
-                        <span className="w-7 font-mono font-bold text-slate-800 text-right">{val}</span>
-                        <div className="flex-1 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                        <span className="w-20 font-bold text-[var(--muted)]">{row.label}</span>
+                        <span className="w-7 font-mono font-bold text-[var(--ink)] text-right">{val}</span>
+                        <div className="flex-1 h-1.5 rounded-full bg-[var(--elev-2)] overflow-hidden">
                           <div className={`h-full rounded-full ${row.color}`} style={{ width: `${pct}%` }} />
                         </div>
                       </div>
@@ -600,10 +600,10 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               </div>
 
               {!builder ? (
-                <div className="space-y-3 text-xs text-slate-600">
+                <div className="space-y-3 text-xs text-[var(--muted)]">
                   <p>BST, altı baz statın toplamıdır. Aynı tür ve formda sabittir. Yakaladığın her bireyin IV değerleri farklı olabilir.</p>
-                  <div className="rounded-2xl border border-teal-100 bg-teal-50 p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-1 font-extrabold text-teal-900">
+                  <div className="rounded-2xl border border-[var(--accent-line)] bg-[var(--accent-soft)] p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-1 font-extrabold text-[var(--accent)]">
                       <span>Koleksiyonum · {owned.length}</span>
                       {owned.length > 0 && <span>En iyi IV %{ivQuality(owned[0].ivs).percent}</span>}
                     </div>
@@ -611,7 +611,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       <button onClick={() => {
                         setSelected(owned.slice(0, 3).map(p => p.uid))
                         setView('compare')
-                      }} className="w-full flex justify-center items-center gap-2 rounded-xl p-2 bg-teal-700 hover:bg-teal-800 text-white font-extrabold">
+                      }} className="w-full flex justify-center items-center gap-2 rounded-xl p-2 bg-[var(--accent)] hover:bg-[var(--accent)] text-[var(--paper)] font-extrabold">
                         <Columns3 size={15} /> {owned.length > 3 ? 'En iyi 3 bireyi karşılaştır' : 'Karşılaştır'}
                       </button>
                     ) : <p>Takımında veya PC’de bu formdan Pokémon yok.</p>}
@@ -623,13 +623,13 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               {/* Ability & Held Item Selectors */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="text-[10px] font-extrabold uppercase text-slate-400 flex items-center gap-1">
-                    <Shield className="w-3 h-3 text-teal-600" /> Yetenek
+                  <label className="text-[10px] font-extrabold uppercase text-[var(--muted)] flex items-center gap-1">
+                    <Shield className="w-3 h-3 text-[var(--accent)]" /> Yetenek
                   </label>
                   <select
                     value={selectedMon.ability.name}
                     onChange={(e) => updateSelectedAbility(e.target.value)}
-                    className="mt-1 w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-800 bg-white"
+                    className="mt-1 w-full px-2.5 py-1.5 rounded-xl border border-[var(--rule)] text-xs font-bold text-[var(--ink)] bg-[var(--paper)]"
                   >
                     {(selectedMon.allAbilities && selectedMon.allAbilities.length > 0
                       ? selectedMon.allAbilities
@@ -643,13 +643,13 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-extrabold uppercase text-slate-400 flex items-center gap-1">
+                  <label className="text-[10px] font-extrabold uppercase text-[var(--muted)] flex items-center gap-1">
                     <ItemBadgeIcon kind={selectedMon.item.iconKind} className="w-3 h-3" /> Tutulan Eşya
                   </label>
                   <select
                     value={selectedMon.item.id}
                     onChange={(e) => updateSelectedItem(e.target.value)}
-                    className="mt-1 w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-800 bg-white"
+                    className="mt-1 w-full px-2.5 py-1.5 rounded-xl border border-[var(--rule)] text-xs font-bold text-[var(--ink)] bg-[var(--paper)]"
                   >
                     {Object.values(ITEMS).map((it) => (
                       <option key={it.id} value={it.id}>
@@ -662,7 +662,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
 
               {/* Customizable 4 Moves */}
               <div>
-                <div className="flex items-center justify-between text-[10px] font-extrabold uppercase text-slate-400 mb-1.5">
+                <div className="flex items-center justify-between text-[10px] font-extrabold uppercase text-[var(--muted)] mb-1.5">
                   <span>Hamleler (incelemek veya değiştirmek için seç)</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -676,7 +676,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                         color: TYPE_STYLES[m.type].text,
                       }}
                       className={`px-2.5 py-1.5 rounded-xl text-left text-xs font-bold flex items-center justify-between shadow-2xs transition-transform hover:scale-[1.02] ${
-                        editingMoveIdx === idx ? 'ring-2 ring-slate-900' : ''
+                        editingMoveIdx === idx ? 'ring-2 ring-[var(--focus-ring)]' : ''
                       }`}
                     >
                       <span className="truncate">{m.name}</span>
@@ -688,8 +688,8 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 </div>
 
                 {editingMoveIdx !== null && (
-                  <div className="mt-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                    <p className="text-xs leading-relaxed text-slate-700">
+                  <div className="mt-2 p-2.5 rounded-xl bg-[var(--soft)] border border-[var(--rule)] space-y-2">
+                    <p className="text-xs leading-relaxed text-[var(--ink)]">
                       <strong>{selectedMon.moves[editingMoveIdx].name} · İsabet %{selectedMon.moves[editingMoveIdx].accuracy}</strong>
                       <br />
                       {describeMove(selectedMon.moves[editingMoveIdx], 1, selectedMon.moves)}
@@ -699,7 +699,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       value={moveSearch}
                       onChange={(e) => setMoveSearch(e.target.value)}
                       placeholder="Hamle adı veya türüyle ara…"
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--rule)] text-xs bg-[var(--paper)]"
                     />
                     <div className="max-h-44 overflow-y-auto grid grid-cols-1 gap-1 battle-scroll">
                       {filteredMoves.map((mv) => (
@@ -712,7 +712,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                             setSelectedMon({ ...selectedMon, moves: nextMoves })
                             setEditingMoveIdx(null)
                           }}
-                          className="px-2 py-1 rounded bg-white hover:bg-teal-50 border border-slate-200 text-left text-[11px] font-bold text-slate-700"
+                          className="px-2 py-1 rounded bg-[var(--paper)] hover:bg-[var(--accent-soft)] border border-[var(--rule)] text-left text-[11px] font-bold text-[var(--ink)]"
                         >
                           {mv.name} · {mv.type} · Güç {mv.power || '—'} · İsabet %{mv.accuracy}
                           <span className="block font-normal">
@@ -728,7 +728,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               <button
                 type="button"
                 onClick={() => assignToSlot(selectedMon)}
-                className="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-xs shadow-sm flex items-center justify-center gap-1.5 transition-colors"
+                className="w-full py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent)] text-[var(--paper)] font-extrabold text-xs shadow-[var(--shadow-1)] flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Wand2 className="w-3.5 h-3.5" />
                 {selectedMon.name}’i {activeEditTarget === 'player' ? 'Takım' : 'Rakip'} Slot {activeSlot + 1}’e Ata
@@ -738,14 +738,14 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
 
             {/* Active 4v4 Squad Slots */}
             {builder && (
-            <div className="p-4 space-y-3 bg-slate-50/60 flex-1">
+            <div className="p-4 space-y-3 bg-[var(--soft)] flex-1">
               <div className="flex items-center justify-between">
-                <div className="flex rounded-xl bg-slate-200/70 p-0.5">
+                <div className="flex rounded-xl bg-[var(--elev-2)] p-0.5">
                   <button
                     type="button"
                     onClick={() => setActiveEditTarget('player')}
                     className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-colors ${
-                      activeEditTarget === 'player' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                      activeEditTarget === 'player' ? 'bg-[var(--paper)] text-[var(--ink)] shadow-2xs' : 'text-[var(--muted)]'
                     }`}
                   >
                     Takımın
@@ -754,7 +754,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                     type="button"
                     onClick={() => setActiveEditTarget('opponent')}
                     className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-colors ${
-                      activeEditTarget === 'opponent' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                      activeEditTarget === 'opponent' ? 'bg-[var(--paper)] text-[var(--ink)] shadow-2xs' : 'text-[var(--muted)]'
                     }`}
                   >
                     Rakip Takım
@@ -764,7 +764,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setDraftPlayer(DEFAULT_PLAYER_TEAM)}
-                  className="text-[11px] font-bold text-slate-500 hover:text-slate-800"
+                  className="text-[11px] font-bold text-[var(--muted)] hover:text-[var(--ink)]"
                 >
                   Klasik Takım
                 </button>
@@ -781,13 +781,13 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                     }}
                     className={`rounded-xl p-1.5 border flex flex-col items-center text-center transition-all ${
                       activeSlot === i
-                        ? 'bg-teal-50 border-teal-400 ring-2 ring-teal-200'
-                        : 'bg-white border-slate-200 hover:border-slate-300'
+                        ? 'bg-[var(--accent-soft)] border-[var(--accent-line)] ring-2 ring-[var(--accent-line)]'
+                        : 'bg-[var(--paper)] border-[var(--rule)] hover:border-[var(--rule)]'
                     }`}
                   >
-                    <span className="text-[9px] font-mono font-bold text-slate-400">#{i + 1}</span>
+                    <span className="text-[9px] font-mono font-bold text-[var(--muted)]">#{i + 1}</span>
                     <PokemonSprite speciesId={m.speciesId} name={m.name} side="icon" className="w-9 h-9" />
-                    <span className="text-[10px] font-bold text-slate-800 truncate w-full">{m.name}</span>
+                    <span className="text-[10px] font-bold text-[var(--ink)] truncate w-full">{m.name}</span>
                   </button>
                 ))}
               </div>
@@ -798,15 +798,15 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
         )}
 
         {builder && (
-        <div className="px-5 py-3 bg-white border-t border-slate-100 flex items-center justify-between gap-3">
-          <div className="text-xs text-slate-500 hidden sm:block">
+        <div className="px-5 py-3 bg-[var(--paper)] border-t border-[var(--rule)] flex items-center justify-between gap-3">
+          <div className="text-xs text-[var(--muted)] hidden sm:block">
             İpucu: Soldaki herhangi bir Pokémon’a tıklayarak tüm Gen 1–9 statlarını inceleyebilir, skill değiştirebilir veya istediğin slota atayabilirsin.
           </div>
           <div className="flex items-center gap-2 ml-auto">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl font-bold text-xs text-slate-600 hover:bg-slate-100"
+              className="px-4 py-2 rounded-xl font-bold text-xs text-[var(--muted)] hover:bg-[var(--elev-2)]"
             >
               Vazgeç
             </button>
@@ -816,9 +816,9 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 onApplyTeams(draftPlayer, draftOpponent)
                 onClose()
               }}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#1D243B] hover:bg-slate-800 text-white font-extrabold text-xs shadow-sm"
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[var(--ink)] hover:bg-[var(--ink)] text-[var(--paper)] font-extrabold text-xs shadow-[var(--shadow-1)]"
             >
-              <Swords className="w-4 h-4 text-amber-300" /> Özel 4v4 Savaşı Başlat
+              <Swords className="w-4 h-4 text-[var(--warn)]" /> Özel 4v4 Savaşı Başlat
             </button>
           </div>
         </div>

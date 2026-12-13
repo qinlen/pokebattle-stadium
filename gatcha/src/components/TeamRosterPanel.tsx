@@ -34,7 +34,7 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
       <div className="flex items-center justify-between px-1">
         <h2 className="flex items-center gap-2 font-extrabold text-[15px]">
           <Users size={17} className="text-teal-500" /> Takımın
-          <span className="text-xs opacity-70">{team.filter(mon => !mon.fainted).length}/{team.length}</span>
+          <span className="text-ui-bases opacity-70">{team.filter(mon => !mon.fainted).length}/{team.length}</span>
         </h2>
         {switchMode && (
           <span className="text-[11px] font-bold text-teal-600 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-full animate-pulse">
@@ -105,7 +105,7 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
                 {/* Info + HP */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1.5">
-                    <span className={`font-bold text-[14px] truncate ${isCyber ? 'text-slate-100' : 'text-slate-800'}`}>
+                    <span className={`font-bold text-ui-sm truncate ${isCyber ? 'text-slate-100' : 'text-slate-800'}`}>
                       {mon.name}
                     </span>
                     {isOut ? (
