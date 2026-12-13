@@ -2,6 +2,7 @@
 
 Kapsam: `gatcha/` (React 18 + Vite + TypeScript + Tailwind). Seviye, ilerleme, savaş sistemi, HUD yerleşimi, anlaşılabilirlik ve mühendislik gelişimi.
 Tarih: 13 Aralık 2026. Bu plandaki her sayı çalışma ağacındaki koddan veya tarayıcı ölçümünden alınmıştır.
+Devam belgesi: `gatcha/IMPROVEMENT_PLAN_2.md` — Faz 10+ (tema, karakterler, harita, evrim, mega, yetenek, VFX, ses).
 
 ---
 
