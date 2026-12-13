@@ -7,6 +7,11 @@ import {
   PokemonTemplate,
 } from '../types/battle'
 import { balanceMove } from '../utils/moveRules'
+import spriteManifest from './spriteManifest.json'
+import spriteShinyManifest from './spriteShinyManifest.json'
+
+const LOCAL_SPRITES = new Set<number>(spriteManifest as number[])
+const LOCAL_SHINY = new Set<number>(spriteShinyManifest as number[])
 
 export const ITEMS: Record<string, ItemDefinition> = {
   boots: {
@@ -754,6 +759,17 @@ function toSpriteSlug(speciesId: string): string {
 export function getSpriteUrls(speciesId: string, side: 'front' | 'back' | 'icon', dexNumber?: number, shiny = false) {
   const slug = toSpriteSlug(speciesId)
   const isAlternateForm = slug.includes('-')
+  const local = !isAlternateForm && dexNumber
+    ? shiny
+      ? LOCAL_SHINY.has(dexNumber) && side !== 'icon'
+        ? `/sprites/shiny/${dexNumber}.webp`
+        : null
+      : LOCAL_SPRITES.has(dexNumber)
+        ? side === 'icon'
+          ? `/sprites/icon/${dexNumber}.webp`
+          : `/sprites/front/${dexNumber}.webp`
+        : null
+    : null
 
   if (shiny) {
     const dex = `https://play.pokemonshowdown.com/sprites/dex-shiny/${slug}.png`
@@ -763,7 +779,7 @@ export function getSpriteUrls(speciesId: string, side: 'front' | 'back' | 'icon'
       return { primary: dex, fallback: animated, tertiary: dexNumber ? artwork : `https://play.pokemonshowdown.com/sprites/gen5-shiny/${slug}.png` }
     }
     return {
-      primary: artwork,
+      primary: local ?? artwork,
       fallback: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/shiny/${dexNumber}.png`,
       tertiary: dex,
     }
@@ -771,7 +787,7 @@ export function getSpriteUrls(speciesId: string, side: 'front' | 'back' | 'icon'
 
   if (!isAlternateForm && dexNumber && dexNumber > 0) {
     return {
-      primary: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dexNumber}.png`,
+      primary: local ?? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dexNumber}.png`,
       fallback: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/${dexNumber}.png`,
       tertiary: `https://play.pokemonshowdown.com/sprites/dex/${slug}.png`,
     }
