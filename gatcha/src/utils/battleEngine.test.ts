@@ -5,7 +5,9 @@ import {
   computeTimelineSlots,
   getEffectiveStat,
   pickBotMove,
+  playerActsFirst,
   previewMoveOutcome,
+  turnOrder,
 } from './battleEngine'
 import type { MoveInstance } from '../types/battle'
 
@@ -62,6 +64,76 @@ describe('computeTimelineSlots', () => {
     const classic = computeTimelineSlots(slow, fast, 'overclock', null, false, false)
     expect(tactical[0].side).toBe('player')
     expect(classic[0].side).toBe('foe')
+  })
+})
+
+describe('turnOrder', () => {
+  const quickAttack: MoveInstance = { ...tackle, id: 'quickattack', priority: 1 }
+  const slowMove: MoveInstance = { ...tackle, id: 'avalanche', priority: -1 }
+
+  it('öncelikli hamle hızdan bağımsız önce gider', () => {
+    const slow = mon('charmander')
+    const fast = mon('pikachu')
+    expect(turnOrder(slow, fast, quickAttack, tackle, 'assault', true, false)).toBe('player')
+  })
+
+  it('negatif öncelikli hamle sonra gider', () => {
+    const fast = mon('pikachu')
+    const slow = mon('charmander')
+    expect(turnOrder(fast, slow, slowMove, tackle, 'assault', true, false)).toBe('foe')
+  })
+
+  it('eşit öncelikte hızlı taraf önce gider', () => {
+    expect(turnOrder(mon('pikachu'), mon('charmander'), tackle, tackle, 'assault', true, false)).toBe('player')
+    expect(turnOrder(mon('charmander'), mon('pikachu'), tackle, tackle, 'assault', true, false)).toBe('foe')
+  })
+
+  it('eşit hızda deterministik modda oyuncu önce gider', () => {
+    const a = mon('charmander')
+    const b = { ...a, uid: 'clone' }
+    expect(turnOrder(a, b, tackle, tackle, 'assault', true, false)).toBe('player')
+  })
+
+  it('rastgele eşitlik her iki tarafı da üretir', () => {
+    const a = mon('charmander')
+    const b = { ...a, uid: 'clone' }
+    const sides = new Set<string>()
+    for (let i = 0; i < 60; i++) sides.add(turnOrder(a, b, tackle, tackle, 'assault', true, false, true))
+    expect(sides.size).toBe(2)
+  })
+
+  it('taktik modda Hız duruşu yavaş tarafı öne geçirir', () => {
+    const slow = mon('charmander')
+    const fast = mon('pikachu')
+    expect(turnOrder(slow, fast, tackle, tackle, 'overclock', true, false)).toBe('player')
+    expect(turnOrder(slow, fast, tackle, tackle, 'overclock', false, false)).toBe('foe')
+  })
+})
+
+describe('playerActsFirst', () => {
+  it('turnOrder ile aynı sonucu verir', () => {
+    const cases: [string, string, 'assault' | 'guard' | 'overclock', boolean][] = [
+      ['pikachu', 'charmander', 'assault', true],
+      ['charmander', 'pikachu', 'assault', true],
+      ['charmander', 'pikachu', 'overclock', true],
+      ['charmander', 'pikachu', 'overclock', false],
+    ]
+    for (const [playerId, foeId, stance, tactical] of cases) {
+      const player = mon(playerId)
+      const foe = mon(foeId)
+      const expected = turnOrder(player, foe, tackle, null, stance, tactical, false) === 'player'
+      expect(playerActsFirst(player, foe, stance, tackle, tactical, false)).toBe(expected)
+    }
+  })
+
+  it('Chrono şeridi ile aynı sırayı üretir', () => {
+    const player = mon('charmander')
+    const foe = mon('pikachu')
+    for (const tactical of [true, false]) {
+      const first = playerActsFirst(player, foe, 'overclock', tackle, tactical, false)
+      const slots = computeTimelineSlots(player, foe, 'overclock', tackle, tactical, false)
+      expect(slots[0].side).toBe(first ? 'player' : 'foe')
+    }
   })
 })
 
@@ -140,12 +212,24 @@ describe('pickBotMove', () => {
     expect(bot.moves.some(m => m.id === move.id)).toBe(true)
   })
 
-  it('Master zorluk aynı durumda aynı hamleyi seçer', () => {
+  it('Master zorluk aynı durumda çeşitlilik gösterir', () => {
     const bot = mon('pikachu')
     const player = mon('charmander')
-    const first = pickBotMove(bot, player, 'Master', false)
-    const second = pickBotMove(bot, player, 'Master', false)
-    expect(second.id).toBe(first.id)
+    const picks = new Set<string>()
+    for (let i = 0; i < 40; i++) picks.add(pickBotMove(bot, player, 'Master', false).id)
+    expect(picks.size).toBeGreaterThan(1)
+  })
+
+  it('Master zorluk yine de en iyi hamleye yakın kalır', () => {
+    const bot = mon('pikachu')
+    const player = mon('charmander')
+    const counts = new Map<string, number>()
+    for (let i = 0; i < 60; i++) {
+      const id = pickBotMove(bot, player, 'Master', false).id
+      counts.set(id, (counts.get(id) ?? 0) + 1)
+    }
+    const top = Math.max(...counts.values())
+    expect(top / 60).toBeGreaterThan(0.5)
   })
 
   it('tüm PP bittiğinde Struggle döner', () => {

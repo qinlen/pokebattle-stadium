@@ -72,7 +72,8 @@ import {
   calculateDamage,
   computeTimelineSlots,
   resolveMoveEffects,
-  getEffectiveStat,
+  playerActsFirst as playerActsFirstIn,
+  turnOrder,
   getVfxForMove,
   pickBotMove,
   previewMoveOutcome,
@@ -401,16 +402,8 @@ export function App() {
 
   const playerActsFirst = useMemo(() => {
     if (!playerActive || !foeActive) return true
-    const pSpe = getEffectiveStat(
-      playerActive,
-      'spe',
-      tacticalMode ? stance : undefined,
-      relicIds.includes('chronoGear'),
-    )
-    const fSpe = getEffectiveStat(foeActive, 'spe')
-    const hoverPri = hoveredMoveIdx !== null ? battleMoves[hoveredMoveIdx]?.priority || 0 : 0
-    if (hoverPri !== 0) return hoverPri > 0
-    return pSpe >= fSpe
+    const hoveredMove = hoveredMoveIdx !== null ? battleMoves[hoveredMoveIdx] ?? null : null
+    return playerActsFirstIn(playerActive, foeActive, stance, hoveredMove, tacticalMode, relicIds.includes('chronoGear'))
   }, [battleMoves, foeActive, hoveredMoveIdx, playerActive, relicIds, stance, tacticalMode])
 
   const timelineSlots = useMemo(() => {
@@ -1755,22 +1748,17 @@ export function App() {
 
       const foeMove = pickBotMove(fTeam[fIdx], pTeam[pIdx], difficulty, playerHasRocks)
 
-      const playerPri = move.priority || 0
-      const foePri = foeMove.priority || 0
-      const playerSpe = getEffectiveStat(
-        pTeam[pIdx],
-        'spe',
-        tacticalMode ? stance : undefined,
-        relicIds.includes('chronoGear'),
-      )
-      const foeSpe = getEffectiveStat(fTeam[fIdx], 'spe')
-
       const playerFirst =
-        playerPri !== foePri
-          ? playerPri > foePri
-          : playerSpe !== foeSpe
-          ? playerSpe > foeSpe
-          : Math.random() >= 0.5
+        turnOrder(
+          pTeam[pIdx],
+          fTeam[fIdx],
+          move,
+          foeMove,
+          stance,
+          tacticalMode,
+          relicIds.includes('chronoGear'),
+          true,
+        ) === 'player'
 
       if (playerFirst) {
         const res1 = await executeSingleAttack(

@@ -599,6 +599,36 @@ export function resolveMoveEffects(
   return { self, foe, selfLabels, foeLabels, setsRocks, clearsRocks, weather, healed: Math.max(0, self.currentHp - user.currentHp) }
 }
 
+export function turnOrder(
+  player: PokemonInstance,
+  foe: PokemonInstance,
+  playerMove: MoveInstance | null,
+  foeMove: MoveInstance | null,
+  playerStance: StanceType,
+  tacticalMode: boolean,
+  hasChronoGear: boolean,
+  randomTiebreak = false,
+): 'player' | 'foe' {
+  const playerPri = playerMove?.priority || 0
+  const foePri = foeMove?.priority || 0
+  if (playerPri !== foePri) return playerPri > foePri ? 'player' : 'foe'
+  const pSpe = getEffectiveStat(player, 'spe', tacticalMode ? playerStance : undefined, hasChronoGear)
+  const fSpe = getEffectiveStat(foe, 'spe', undefined, false)
+  if (pSpe !== fSpe) return pSpe > fSpe ? 'player' : 'foe'
+  return randomTiebreak && Math.random() < 0.5 ? 'foe' : 'player'
+}
+
+export function playerActsFirst(
+  player: PokemonInstance,
+  foe: PokemonInstance,
+  playerStance: StanceType,
+  hoveredMove: MoveInstance | null,
+  tacticalMode: boolean,
+  hasChronoGear: boolean,
+): boolean {
+  return turnOrder(player, foe, hoveredMove, null, playerStance, tacticalMode, hasChronoGear) === 'player'
+}
+
 export function computeTimelineSlots(
   player: PokemonInstance,
   foe: PokemonInstance,
@@ -607,10 +637,7 @@ export function computeTimelineSlots(
   tacticalMode: boolean,
   hasChronoGear: boolean,
 ): TimelineSlot[] {
-  const pSpe = getEffectiveStat(player, 'spe', tacticalMode ? playerStance : undefined, hasChronoGear)
-  const fSpe = getEffectiveStat(foe, 'spe', undefined, false)
-  const hoverPri = hoveredMove?.priority || 0
-  const playerGoesFirst = hoverPri > 0 || (hoverPri === 0 && pSpe >= fSpe)
+  const playerGoesFirst = playerActsFirst(player, foe, playerStance, hoveredMove, tacticalMode, hasChronoGear)
 
   const pSlot = (idx: number, label = ''): TimelineSlot => ({
     id: `p-${idx}`,
@@ -704,9 +731,7 @@ export function pickBotMove(
     return pool[Math.floor(Math.random() * pool.length)]
   }
 
-  let best = usable[0]
-  let bestScore = -1
-  for (const move of usable) {
+  const scored = usable.map((move) => {
     let score = 0
     if (move.category === 'Status') {
       const boost = boostForMoveset(move, botMon.moves)
@@ -724,13 +749,38 @@ export function pickBotMove(
       score = rankedPower(move, botMon.skillRanks?.[move.id]) * eff * stab * (moveAccuracy(botMon, playerMon, move) / 100)
       if (move.isSelfKO && botMon.currentHp > botMon.maxHp * 0.3) score *= 0.25
     }
-    if (difficulty === 'Pro') score *= 0.85 + Math.random() * 0.3
-    if (score > bestScore) {
-      bestScore = score
-      best = move
+    return { move, score }
+  })
+  scored.sort((a, b) => b.score - a.score)
+
+  if (difficulty === 'Pro') {
+    let best = scored[0]
+    let bestScore = -1
+    for (const entry of scored) {
+      const noisy = entry.score * (0.85 + Math.random() * 0.3)
+      if (noisy > bestScore) {
+        bestScore = noisy
+        best = entry
+      }
+    }
+    return best.move
+  }
+
+  // Master: en iyi hamleyi ±%8 gürültüyle seçer, %20 olasılıkla ikinci en iyiye sapar.
+  // Tamamen deterministik olmadığı için oyuncu tek çözümle tekrar tekrar yenemez.
+  if (scored.length > 1 && Math.random() < 0.2) {
+    return scored[1].move
+  }
+  let best = scored[0]
+  let bestScore = -1
+  for (const entry of scored) {
+    const noisy = entry.score * (0.92 + Math.random() * 0.16)
+    if (noisy > bestScore) {
+      bestScore = noisy
+      best = entry
     }
   }
-  return best
+  return best.move
 }
 
 export function formatStatLabel(stat: StatKey): string {

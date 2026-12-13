@@ -1,6 +1,7 @@
 import React from 'react'
-import { CloudRain, Flame, Gauge, Shield, Sparkles, Sun, Swords, Wind } from 'lucide-react'
+import { CloudRain, Flame, Sparkles, Sun, Wind } from 'lucide-react'
 import { TYPE_STYLES } from '../data/typeChart'
+import { STANCE_DEFS } from '../data/stances'
 import { ResonanceState, StanceType, ThemeMode, WeatherBiome } from '../types/battle'
 
 interface StanceAndSynergyBarProps {
@@ -13,35 +14,7 @@ interface StanceAndSynergyBarProps {
   onCycleWeather: () => void
 }
 
-const STANCES: {
-  id: StanceType
-  label: string
-  hint: string
-  icon: React.FC<{ className?: string }>
-  activeClass: string
-}[] = [
-  {
-    id: 'assault',
-    label: 'Assault',
-    hint: '+20% Atk & SpA',
-    icon: Swords,
-    activeClass: 'bg-rose-500 text-white border-rose-600 shadow-xs',
-  },
-  {
-    id: 'guard',
-    label: 'Guard',
-    hint: '+30% Def/SpD & +1 Shield',
-    icon: Shield,
-    activeClass: 'bg-teal-600 text-white border-teal-700 shadow-xs',
-  },
-  {
-    id: 'overclock',
-    label: 'Overclock',
-    hint: '+25% Speed & +12% Crit',
-    icon: Gauge,
-    activeClass: 'bg-violet-600 text-white border-violet-700 shadow-xs',
-  },
-]
+const STANCES = STANCE_DEFS
 
 const WEATHER_META: Record<WeatherBiome, { label: string; icon: React.FC<{ className?: string }>; badge: string }> = {
   clear: { label: 'Clear Sky', icon: Wind, badge: 'bg-slate-100 text-slate-600 border-slate-200' },

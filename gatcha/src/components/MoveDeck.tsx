@@ -2,16 +2,14 @@ import React from 'react'
 import {
   Compass,
   Flag,
-  Gauge,
   Info,
   Package,
   RefreshCw,
   RotateCcw,
-  Shield,
   Sparkles,
-  Swords,
   Zap,
 } from 'lucide-react'
+import { STANCE_DEFS } from '../data/stances'
 import { getEffectivenessBadge, typeNames, TYPE_STYLES } from '../data/typeChart'
 import {
   BattlePhase,
@@ -54,12 +52,7 @@ interface MoveDeckProps {
   onTriggerOverdrive: () => void
 }
 
-const STANCES: { id: StanceType; label: string; icon: React.FC<{ className?: string }>; hint: string }[] = [
-  { id: 'assault', label: 'Saldırı', icon: Swords, hint: 'Fiziksel ve özel saldırı +%20' },
-  { id: 'guard', label: 'Savunma', icon: Shield, hint: 'Savunma +%30, tur sonunda +1 kalkan' },
-  { id: 'overclock', label: 'Hız', icon: Gauge, hint: 'Hız +%25, kritik şansı +12 puan' },
-]
-
+const STANCES = STANCE_DEFS
 function statusSummary(move: MoveInstance, moves: MoveInstance[]) {
   if (move.statusEffect) return statusNames[move.statusEffect.condition]
   if (move.setsHazard) return 'Kaya tuzağı'
