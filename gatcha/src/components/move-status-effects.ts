@@ -30,6 +30,7 @@ const accents: Record<string, string> = {
   statusHeal: '#44efae', statusCharm: '#fb438d', statusPower: '#ff783a', statusSwords: '#50caff',
   statusDrops: '#38caff', statusGift: '#ffb72e', statusBind: '#bb3867', statusSpeed: '#49ddff',
   statusGear: '#78e0af', statusSound: '#ff9a57', statusWeb: '#a7d4ff',
+  statusBuff: '#6ef2a8', statusDebuff: '#c07bff',
   protect: '#16e3c6', safeguard: '#76fca0', moonlight: '#c2adff', synthesis: '#dbf558',
   aquaring: '#31c8ff', shoreup: '#ffb655', growth: '#93eb38', nastyplot: '#bf5aff',
   sleeptalk: '#a589ff', stunspore: '#ffd74d', ragepowder: '#ff4a30', spore: '#ffc179',
@@ -123,26 +124,51 @@ export function drawStatus(f: MoveFrame, hostile: boolean) {
       else if (gear) shard(ctx, 52, 0, 0, 22, 16, color, light)
       else spark(ctx, 64, 0, 6 + flash * 9, light)
     }
-  } else if (kind === 'statusEye' || kind === 'statusBind') {
-    if (kind === 'statusEye') {
-      ctx.translate(0, -44)
-      ctx.scale(1, 0.1 + 0.9 * build)
-      ctx.beginPath()
-      ctx.moveTo(-42, 0)
-      ctx.quadraticCurveTo(0, -38, 42, 0)
-      ctx.quadraticCurveTo(0, 38, -42, 0)
-      ctx.fillStyle = '#241339df'
-      ctx.fill()
-      rim(4)
-      glow(ctx, 0, 0, 18, color)
-      shard(ctx, 0, 0, PI / 2, 24, 9, color, light)
-    } else {
-      for (const d of [-1, 1]) {
-        line(ctx, -39, d * 39, 39, -d * 39, 12, dark, 0.8)
-        line(ctx, -39, d * 39, 39, -d * 39, 6, color)
+  } else if (kind === 'statusEye') {
+    ctx.translate(0, -44)
+    ctx.scale(1, 0.1 + 0.9 * build)
+    ctx.beginPath()
+    ctx.moveTo(-42, 0)
+    ctx.quadraticCurveTo(0, -38, 42, 0)
+    ctx.quadraticCurveTo(0, 38, -42, 0)
+    ctx.fillStyle = '#241339df'
+    ctx.fill()
+    rim(4)
+    glow(ctx, 0, 0, 18, color)
+    shard(ctx, 0, 0, PI / 2, 24, 9, color, light)
+  } else if (kind === 'statusBind') {
+    for (const d of [-1, 1]) {
+      ctx.save()
+      ctx.rotate(d * (0.42 + 0.1 * sin(t * 2.6)))
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath()
+        ctx.ellipse(0, -48 + i * 30, 15, 8, 0, 0, TAU)
+        rim(4, 0.92)
       }
-      arc(0, 0, 49, 49, 0, TAU, 4)
+      ctx.restore()
     }
+    arc(0, 0, 52, 52, 0, TAU, 3, 0.72)
+    spark(ctx, 0, 0, 8 + flash * 10, light)
+  } else if (kind === 'statusBuff') {
+    for (let i = 0; i < 4; i++) {
+      const u = (t * 0.92 + i / 4) % 1
+      const y = 46 - 108 * u
+      const w = 26 + 10 * sin(u * PI)
+      line(ctx, -w, y + 15, 0, y, 5, color, sin(u * PI))
+      line(ctx, w, y + 15, 0, y, 5, color, sin(u * PI))
+      spark(ctx, 0, y - 4, 7 * sin(u * PI), light)
+    }
+    arc(0, 36, 46, 14, 0, TAU, 3, 0.5)
+  } else if (kind === 'statusDebuff') {
+    for (let i = 0; i < 4; i++) {
+      const u = (t * 0.92 + i / 4) % 1
+      const y = 44 - 104 * u
+      const w = 24 + 8 * sin(u * PI)
+      line(ctx, -w, y, 0, y + 16, 5, color, sin(u * PI))
+      line(ctx, w, y, 0, y + 16, 5, color, sin(u * PI))
+      spark(ctx, 0, y + 21, 6 * sin(u * PI), light)
+    }
+    arc(0, 42, 44, 13, 0, TAU, 3, 0.45)
   } else if (kind === 'statusShock') {
     for (let i = 0; i < 5; i++) {
       ctx.rotate(TAU / 5)

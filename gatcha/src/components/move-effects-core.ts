@@ -1,4 +1,5 @@
 import type { PokemonType } from '../types/battle'
+import { TYPE_PALETTE } from '../data/typePalette'
 
 type Context = CanvasRenderingContext2D
 export interface MoveFrame {
@@ -16,32 +17,16 @@ export interface MoveFrame {
   rand: (i: number) => number
   distance: number
   angle: number
+  pool: ParticlePool
 }
 
 export const TAU = Math.PI * 2
 export const clamp = (n: number) => Math.max(0, Math.min(1, n))
 
 type Palette = [string, string, string]
-export const palettes: Record<PokemonType, Palette> = {
-  Normal: ['#fffde6', '#ffc565', '#b35841'],
-  Fire: ['#fff494', '#ff6c14', '#c41e16'],
-  Water: ['#d6ffff', '#2ccaff', '#0755cc'],
-  Ice: ['#f2ffff', '#70f6ff', '#3584d5'],
-  Grass: ['#f3ff96', '#89ea36', '#0b8e56'],
-  Electric: ['#fffdd0', '#ffdd23', '#ef790a'],
-  Fighting: ['#ffebaf', '#ff7841', '#b32132'],
-  Rock: ['#ffe3ad', '#d99154', '#663b31'],
-  Ground: ['#fff194', '#f49b32', '#74332a'],
-  Psychic: ['#ffe3ff', '#ff68d5', '#7d20dc'],
-  Ghost: ['#f3bfff', '#ad53ff', '#31106f'],
-  Fairy: ['#fff1eb', '#ff98e5', '#c149b5'],
-  Dark: ['#ffabc9', '#c22c7c', '#230f47'],
-  Bug: ['#fbffb0', '#b4f22f', '#488609'],
-  Flying: ['#ffffff', '#99fbff', '#4775d9'],
-  Dragon: ['#ffe1ff', '#da64ff', '#6024dc'],
-  Poison: ['#ffbbff', '#dd46fb', '#681098'],
-  Steel: ['#ffffff', '#99e3ff', '#485987'],
-}
+export const palettes = Object.fromEntries(
+  Object.entries(TYPE_PALETTE).map(([type, { light, base, dark }]) => [type, [light, base, dark]]),
+) as Record<PokemonType, Palette>
 
 export function glow(ctx: Context, x: number, y: number, r: number, color: string, opacity = 1) {
   if (r <= 0 || opacity <= 0) return
@@ -86,6 +71,119 @@ export function shard(ctx: Context, x: number, y: number, angle: number, length:
     ctx.scale(1, -0.72)
   }
   ctx.restore()
+}
+
+export const PARTICLE_POOL_CAPACITY = 64
+
+export interface PooledParticle {
+  angle: number
+  radius: number
+  size: number
+  delay: number
+  duration: number
+  index: number
+  active: boolean
+}
+
+export interface ParticlePoolStats {
+  capacity: number
+  active: number
+  peak: number
+  spawns: number
+  overflows: number
+}
+
+export class ParticlePool {
+  readonly capacity: number
+  private readonly items: PooledParticle[]
+  private cursor = 0
+  private live = 0
+  private peak = 0
+  private spawns = 0
+  private overflows = 0
+
+  constructor(capacity = PARTICLE_POOL_CAPACITY) {
+    this.capacity = Math.max(1, Math.floor(capacity))
+    this.items = Array.from({ length: this.capacity }, () => ({
+      angle: 0, radius: 0, size: 0, delay: 0, duration: 1, index: 0, active: false,
+    }))
+  }
+
+  spawn(): PooledParticle | null {
+    for (let n = 0; n < this.capacity; n++) {
+      const slot = this.items[(this.cursor + n) % this.capacity]
+      if (slot.active) continue
+      this.cursor = (this.cursor + n + 1) % this.capacity
+      slot.active = true
+      this.live++
+      this.spawns++
+      if (this.live > this.peak) this.peak = this.live
+      return slot
+    }
+    this.overflows++
+    return null
+  }
+
+  release() {
+    for (const slot of this.items) slot.active = false
+    this.live = 0
+    this.cursor = 0
+  }
+
+  get activeCount() { return this.live }
+  get peakActive() { return this.peak }
+  get totalSpawns() { return this.spawns }
+  get overflowCount() { return this.overflows }
+
+  forEachActive(fn: (particle: PooledParticle) => void) {
+    for (const slot of this.items) if (slot.active) fn(slot)
+  }
+
+  stats(): ParticlePoolStats {
+    return { capacity: this.capacity, active: this.live, peak: this.peak, spawns: this.spawns, overflows: this.overflows }
+  }
+}
+
+const pools = new Map<string, ParticlePool>()
+
+export function acquireParticlePool(key: string, capacity = PARTICLE_POOL_CAPACITY): ParticlePool {
+  const existing = pools.get(key)
+  if (existing) return existing
+  const pool = new ParticlePool(capacity)
+  pools.set(key, pool)
+  return pool
+}
+
+export function releaseParticlePool(key: string): boolean {
+  const pool = pools.get(key)
+  if (!pool) return false
+  pool.release()
+  pools.delete(key)
+  return true
+}
+
+export function releaseAllParticlePools(): number {
+  const count = pools.size
+  for (const pool of pools.values()) pool.release()
+  pools.clear()
+  return count
+}
+
+export function particlePoolStats() {
+  let capacity = 0, active = 0, peak = 0, spawns = 0, overflows = 0
+  for (const pool of pools.values()) {
+    const s = pool.stats()
+    capacity += s.capacity
+    active += s.active
+    peak += s.peak
+    spawns += s.spawns
+    overflows += s.overflows
+  }
+  return { pools: pools.size, capacity, active, peak, spawns, overflows }
+}
+
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  ;(window as unknown as Record<string, unknown>).__particlePoolStats = particlePoolStats
 }
 
 export function spark(ctx: Context, x: number, y: number, r: number, color: string, opacity = 1) {

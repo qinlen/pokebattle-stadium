@@ -1,6 +1,5 @@
 import React, { useRef, useState } from 'react'
 import { MapPin, Mountain, Sparkles, Zap } from 'lucide-react'
-import { typeNames } from '../data/typeChart'
 import { WEATHER_DEFS } from '../data/weather'
 import { BattleWeather } from './BattleWeather'
 import meadow from '../assets/maps/battle-verdant-meadow.webp'
@@ -10,7 +9,7 @@ import caldera from '../assets/maps/battle-crimson-caldera.webp'
 import ruins from '../assets/maps/battle-aether-ruins.webp'
 import sanctuary from '../assets/maps/battle-apex-sanctum.webp'
 import { ivQuality } from '../utils/pokemonStats'
-import { FloatingText, PokemonInstance, ResonanceState, WeatherBiome } from '../types/battle'
+import { FloatingText, PokemonInstance, WeatherBiome } from '../types/battle'
 import { DragonDance, type DragonDanceCast } from './DragonDance'
 import { DragonPulse, type DragonPulseCast } from './DragonPulse'
 import { FocusBlast, type FocusBlastCast } from './FocusBlast'
@@ -18,6 +17,8 @@ import { MoveEffect, type MoveCast } from './MoveEffect'
 import { BattlePresence } from './BattlePresence'
 import { BattleResult, type ArenaResult } from './BattleResult'
 import { Overheat, OVERHEAT_AFTERGLOW_MS, type OverheatCast } from './Overheat'
+import { VfxLayer } from './vfx/VfxLayer'
+import type { VfxEvent } from '../types/vfx'
 
 interface StadiumViewportProps {
   result: ArenaResult | null
@@ -38,13 +39,11 @@ interface StadiumViewportProps {
   overdriveActive: boolean
   weather: WeatherBiome
   shieldBreakBanner: boolean
+  vfxEvents?: VfxEvent[]
   tacticalMode?: boolean
   actsFirst?: boolean
-  resonance?: ResonanceState
   regionId?: string
   isRpgBattle?: boolean
-  onCycleWeather?: () => void
-  chronoOverlay?: React.ReactNode
   comboPulse?: boolean
 }
 
@@ -98,13 +97,11 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
   overdriveActive,
   weather,
   shieldBreakBanner,
+  vfxEvents,
   tacticalMode,
   actsFirst = true,
-  resonance,
   regionId = 'verdant-meadow',
   isRpgBattle = false,
-  onCycleWeather,
-  chronoOverlay,
   comboPulse = false,
 }) => {
   const [freeArenaStageIdx, setFreeArenaStageIdx] = useState(0)
@@ -120,16 +117,9 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
 
   const wMeta = WEATHER_LABELS[weather]
   const WeatherIcon = wMeta.icon
-  const weatherLabel = (
-    <>
-      <WeatherIcon size={16} />
-      {wMeta.label}
-      {weather !== 'clear' && <span className="weather-effect">{weatherEffect}</span>}
-    </>
-  )
-
   return (
     <div
+      data-stage={stage.id}
       data-weather={weather}
       data-powered={playerMon.awakened || overdriveActive}
       className={`battle-stage relative w-full overflow-hidden bg-slate-900 select-none transition-transform duration-300 ${
@@ -138,8 +128,7 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
     >
       <img className="battle-landscape" src={stage.image} alt={stage.label} />
       <BattleWeather weather={weather} />
-
-      {chronoOverlay && <div className="chrono-overlay">{chronoOverlay}</div>}
+      {vfxEvents && vfxEvents.length > 0 && <VfxLayer events={vfxEvents} />}
 
       <div className="stage-info">
         {!isRpgBattle && (
@@ -149,18 +138,11 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
             <MapPin size={14} /> {stage.label}
           </button>
         )}
-        {tacticalMode && onCycleWeather ? (
-          <button type="button" className="stage-weather" data-weather={weather}
-            onClick={onCycleWeather} title={`${weatherEffect} · Havayı değiştir [W]`}>
-            {weatherLabel}
-          </button>
-        ) : (
-          <span className="stage-weather" data-weather={weather} title={weatherEffect}>{weatherLabel}</span>
-        )}
-        {!result && tacticalMode && resonance?.lastType && (
-          <span className="stage-resonance" title="Son hamlenin türü, uyumlu bir sonraki hamleyle rezonans oluşturur">
-            {typeNames[resonance.lastType]} alanı
-            <em className="stage-resonance-hint">uyumlu hamle +%20-24 hasar</em>
+        {(!tacticalMode || weather !== 'clear') && (
+          <span className="stage-condition" data-weather={weather} title={`${wMeta.label} · ${weatherEffect}`}>
+            <WeatherIcon size={16} />
+            {tacticalMode ? weatherEffect : wMeta.label}
+            {!tacticalMode && weather !== 'clear' && <span className="weather-effect">{weatherEffect}</span>}
           </span>
         )}
         {tacticalMode && !result && (

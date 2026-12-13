@@ -2,10 +2,34 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 import type { MoveDefinition } from '../types/battle'
 import { targetsOpponent } from '../utils/moveRules'
 import { projectileAnchor, type ProjectilePoint } from './battle-projectile-renderer'
-import { clamp, glow, line, palettes, shard, spark, type MoveFrame } from './move-effects-core'
+import {
+  acquireParticlePool,
+  clamp,
+  glow,
+  line,
+  palettes,
+  releaseParticlePool,
+  shard,
+  spark,
+  PARTICLE_POOL_CAPACITY,
+  type MoveFrame,
+  type ParticlePool,
+} from './move-effects-core'
 import { drawMelee, meleeGroups } from './move-melee-effects'
 import { drawRanged, rangedGroups } from './move-ranged-effects'
 import { drawStatus, statusGroups } from './move-status-effects'
+import { vfxScale } from '../utils/vfxQuality'
+import { statusVfxKind } from '../utils/battleEngine'
+
+const STATUS_KIND: Record<ReturnType<typeof statusVfxKind>, string> = {
+  heal: 'statusHeal',
+  buff: 'statusBuff',
+  debuff: 'statusDebuff',
+  bind: 'statusBind',
+}
+
+let Q = 1
+const count = (base: number) => Math.max(1, Math.round(base * Q))
 
 export const MOVE_CONTACT_MS = 420
 
@@ -40,14 +64,14 @@ function charge(f: MoveFrame, hostileStatus: boolean) {
   if (strength > 0) {
     glow(ctx, 0, 0, 39, color, strength)
     spark(ctx, 0, 0, 19, light, strength)
-    for (let i = 0; i < 13; i++) {
+    for (let i = 0; i < count(13); i++) {
       const a = i * 2.4 + t * 3
       const r = (24 + rand(i) * 32) * (1 - p * 1.5)
       shard(ctx, Math.cos(a) * r, Math.sin(a) * r, a, 11, 3, color, light, strength)
     }
   }
   if (hostileStatus && p < 1) {
-    for (let i = 0; i < 19; i++) {
+    for (let i = 0; i < count(19); i++) {
       const u = clamp((p - i * 0.015) * 1.08)
       const x = distance * u
       const y = Math.sin(u * Math.PI) * Math.sin(t * 13 + i * 0.62) * 22
@@ -57,8 +81,22 @@ function charge(f: MoveFrame, hostileStatus: boolean) {
   }
 }
 
+function spawnImpact(pool: ParticlePool, f: MoveFrame, total: number) {
+  const { rand } = f
+  for (let i = 0; i < total; i++) {
+    const particle = pool.spawn()
+    if (!particle) break
+    particle.index = i
+    particle.angle = i * 2.4 + rand(i + 21)
+    particle.radius = 34 + 59 * rand(i + 77)
+    particle.size = 4 + rand(i + 16) * 9
+    particle.delay = rand(54 + i) * 0.08
+    particle.duration = 0.29 + rand(i) * 0.35
+  }
+}
+
 function impact(f: MoveFrame, power: number) {
-  const { ctx, type, kind, id, age, rand, light, dark, color } = f
+  const { ctx, type, kind, id, age, rand, light, dark, color, pool } = f
   const burn = type === 'Fire' || kind === 'detonate'
   const chip = type === 'Ice' || type === 'Rock' || type === 'Ground' || type === 'Steel'
   const liquid = type === 'Water' || type === 'Poison'
@@ -68,14 +106,16 @@ function impact(f: MoveFrame, power: number) {
   glow(ctx, 0, 0, 84, color, 0.19 + flash * 0.54)
   glow(ctx, 0, 0, 51, light, flash * 0.85)
   spark(ctx, 0, 0, 59, '#ffffff', flash)
-  for (let i = 0; i < 32; i++) {
-    const u = (age - rand(54 + i) * 0.08) / (0.29 + rand(i) * 0.35)
-    if (u < 0 || u >= 1) continue
-    const a = i * 2.4 + rand(i + 21)
-    const r = 12 + (1 - (1 - u) ** 3) * (34 + 59 * rand(i + 77))
+  if (pool.activeCount === 0) spawnImpact(pool, f, count(32))
+  pool.forEachActive((particle) => {
+    const i = particle.index
+    const u = (age - particle.delay) / particle.duration
+    if (u < 0 || u >= 1) return
+    const a = particle.angle
+    const r = 12 + (1 - (1 - u) ** 3) * particle.radius
     const x = Math.cos(a) * r
     const y = Math.sin(a) * r * 0.77 + (liquid || chip ? 65 * u * u - 29 * u : -20 * u)
-    const w = 4 + rand(i + 16) * 9
+    const w = particle.size
     const fade = 1 - u
     if (i % 4 === 0) {
       line(ctx, x, y, x - Math.cos(a) * 25 * fade, y - Math.sin(a) * 25 * fade, 2.4 * fade, light, fade)
@@ -99,7 +139,7 @@ function impact(f: MoveFrame, power: number) {
       glow(ctx, x, y, w * 1.6, color, fade)
       spark(ctx, x, y, w, light, fade)
     }
-  }
+  })
   if (id === 'icebeam' || id === 'blizzard' || id === 'iciclecrash') {
     for (let i = -3; i <= 3; i++) {
       const r = 19 + rand(6 + i) * 32 + 7 * Math.abs(i)
@@ -112,10 +152,12 @@ export function MoveEffect({ cast, playerArt, foeArt }: Props) {
   const layer = useRef<HTMLCanvasElement>(null)
   const { move, attackerSide, contactAt } = cast
   const id = move.id === 'uTurn' && move.category === 'Special' ? 'bugbuzz' : move.id.toLowerCase()
+  const poolKey = `${cast.casterUid}:${cast.startedAt}:${id}`
   const status = move.category === 'Status'
   const self = status && !targetsOpponent(move)
+  const statusKind = status ? STATUS_KIND[statusVfxKind(move)] : null
   const { kind, draw: drawEffect } = effects.get(id) ?? (status
-    ? { kind: self ? move.healPercent ? 'statusHeal' : 'statusPower' : 'statusBind', draw: drawStatus }
+    ? { kind: statusKind ?? 'statusBuff', draw: drawStatus }
     : move.category === 'Physical' ? { kind: 'rush', draw: drawMelee }
     : { kind: move.drainPercent ? 'siphon' : 'comet', draw: drawRanged })
   const source = attackerSide === 'player' ? playerArt : foeArt
@@ -152,6 +194,7 @@ export function MoveEffect({ cast, playerArt, foeArt }: Props) {
     const caster = source.current
     const recipient = target.current
     if (!canvas || !ctx || !caster || !recipient) return
+    const pool = acquireParticlePool(poolKey)
     const dir = attackerSide === 'player' ? 1 : -1
     const ratio = Math.min(devicePixelRatio || 1, 1.75)
     const opacity = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.6 : 1
@@ -163,11 +206,16 @@ export function MoveEffect({ cast, playerArt, foeArt }: Props) {
     }
     let raf = 0
     const draw = (now: number) => {
+      Q = vfxScale()
       const elapsed = Math.max(0, now - cast.startedAt)
       const age = contactAt === undefined ? -1 : Math.max(0, (now - contactAt) / 1000)
       ctx.resetTransform()
       ctx.clearRect(0, 0, canvas.width, canvas.height)
-      if (age >= 0.65 || (age < 0 && elapsed > MOVE_CONTACT_MS + 135)) return
+      if (age >= 0.65 || (age < 0 && elapsed > MOVE_CONTACT_MS + 135)) {
+        if (canvas.dataset.poolActive !== '0') canvas.dataset.poolActive = '0'
+        releaseParticlePool(poolKey)
+        return
+      }
       const size: ProjectilePoint = [canvas.clientWidth, canvas.clientHeight]
       if (!size[0] || !size[1]) return
       const bounds = canvas.getBoundingClientRect()
@@ -186,7 +234,7 @@ export function MoveEffect({ cast, playerArt, foeArt }: Props) {
       const distance = Math.hypot(dx, dy) / scale
       const p = age >= 0 ? 1 : clamp(elapsed / MOVE_CONTACT_MS)
       const frame: MoveFrame = { ctx, id, kind, type: move.type, t: elapsed / 1000, p, age,
-        seed, light, color, dark, rand, distance, angle }
+        seed, light, color, dark, rand, distance, angle, pool }
       ctx.save()
       ctx.lineJoin = ctx.lineCap = 'round'
       ctx.globalAlpha = opacity * (cast.willHit ? clamp((0.65 - age) / 0.28) : clamp((1 - p) * 3))
@@ -205,12 +253,18 @@ export function MoveEffect({ cast, playerArt, foeArt }: Props) {
       if (status && cast.willHit) drawEffect(frame, !self)
       else if (!status && age >= 0) impact(frame, move.power)
       ctx.restore()
+      const active = String(pool.activeCount)
+      if (canvas.dataset.poolActive !== active) canvas.dataset.poolActive = active
       raf = requestAnimationFrame(draw)
     }
     draw(performance.now())
-    return () => cancelAnimationFrame(raf)
-  }, [cast, attackerSide, color, contactAt, dark, drawEffect, id, kind, light, move, self, source, status, target])
+    return () => {
+      cancelAnimationFrame(raf)
+      releaseParticlePool(poolKey)
+    }
+  }, [cast, attackerSide, color, contactAt, dark, drawEffect, id, kind, light, move, poolKey, self, source, status, target])
 
   return <canvas ref={layer} aria-hidden="true" data-move-effect={id} data-phase={contactAt === undefined ? 'cast' : 'impact'}
+    data-pool-capacity={PARTICLE_POOL_CAPACITY} data-pool-active="0"
     className="absolute inset-0 w-full h-full z-30 pointer-events-none" />
 }
