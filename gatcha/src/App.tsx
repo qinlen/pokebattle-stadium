@@ -5,6 +5,7 @@ import { BattleLogPanel } from './components/BattleLogPanel'
 import { FAINT_MS } from './components/BattlePresence'
 import { ChronoTimelineBar } from './components/ChronoTimelineBar'
 import { LevelUpSummary, levelUpEntry, type LevelUpEntry } from './components/LevelUpSummary'
+import { MechanicHint } from './components/MechanicHint'
 import { DRAGON_DANCE_BOOST_MS, type DragonDanceCast } from './components/DragonDance'
 import { DRAGON_PULSE_CONTACT_MS, type DragonPulseCast } from './components/DragonPulse'
 import { EvolutionModal } from './components/EvolutionModal'
@@ -2424,6 +2425,8 @@ export function App() {
                 <div className="chrono-slot">
                   <ChronoTimelineBar slots={timelineSlots} tacticalMode={tacticalMode} themeMode={themeMode} />
                 </div>
+
+                <MechanicHint themeMode={themeMode} tacticalMode={tacticalMode} />
 
                 <StadiumViewport
                   result={phase === 'VICTORY' ? capturedBall ?? 'victory' : phase === 'DEFEAT' ? 'defeat' : null}

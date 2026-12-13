@@ -53,7 +53,7 @@ describe('computeTimelineSlots', () => {
   it('kalkanı kırılan rakip için ekstra slot üretir', () => {
     const broken = { ...mon('charmander'), brokenTurns: 2 }
     const slots = computeTimelineSlots(mon('pikachu'), broken, 'assault', null, true, false)
-    expect(slots[0].label).toBe('Burst!')
+    expect(slots[0].label).toBe('Patlama!')
     expect(slots[0].side).toBe('player')
   })
 

@@ -27,7 +27,7 @@ export const ChronoTimelineBar: React.FC<ChronoTimelineBarProps> = ({
     >
       <div className="flex items-center gap-1.5 flex-shrink-0 chrono-label">
         <Clock className={`w-3.5 h-3.5 ${isCyber ? 'text-cyan-400' : 'text-teal-600'}`} />
-        <span className="text-[11px] font-extrabold tracking-wide uppercase">Chrono Order</span>
+        <span className="text-[11px] font-extrabold tracking-wide uppercase">Sıra</span>
       </div>
 
       <div className="flex items-center gap-1 overflow-hidden py-0.5 chrono-slots">

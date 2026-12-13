@@ -2,9 +2,7 @@ import React, { useMemo, useState } from 'react'
 import {
   Award,
   BookOpen,
-  CloudRain,
   Compass,
-  Flame,
   Gauge,
   Keyboard,
   Layers,
@@ -14,11 +12,11 @@ import {
   Star,
   Sun,
   Swords,
-  Wind,
   X,
   Zap,
 } from 'lucide-react'
 import { getTypeEffectiveness, TYPE_STYLES } from '../data/typeChart'
+import { WEATHER_DEFS } from '../data/weather'
 import { PokemonType, StanceType } from '../types/battle'
 import { getElementalReaction, TACTICAL_RELICS } from '../utils/battleEngine'
 import { TypeIcon } from './TypeIcons'
@@ -519,11 +517,11 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                   </div>
                   <div className="grid grid-cols-1 gap-1.5 text-xs">
                     {[
-                      { icon: Wind, name: 'Clear Sky', desc: 'Standart arena koşulları; ekstra tür çarpanı yoktur.' },
-                      { icon: Sun, name: 'Solar Flare', desc: 'Ateş saldırıları %25 fazla, Su saldırıları %25 az hasar verir.' },
-                      { icon: CloudRain, name: 'Tempest Rain', desc: 'Su saldırıları %25 fazla, Ateş saldırıları %25 az hasar verir.' },
-                      { icon: Flame, name: 'Sandstorm', desc: 'Kaya ve Yer saldırıları %15 fazla hasar verir.' },
-                      { icon: Sparkles, name: 'Aether Field', desc: 'Ejderha, Psişik ve Peri saldırıları %20 fazla hasar verir.' },
+                      { icon: WEATHER_DEFS.clear.icon, name: WEATHER_DEFS.clear.label, desc: 'Standart arena koşulları; ekstra tür çarpanı yoktur.' },
+                      { icon: WEATHER_DEFS.sun.icon, name: WEATHER_DEFS.sun.label, desc: 'Ateş saldırıları %25 fazla, Su saldırıları %25 az hasar verir.' },
+                      { icon: WEATHER_DEFS.rain.icon, name: WEATHER_DEFS.rain.label, desc: 'Su saldırıları %25 fazla, Ateş saldırıları %25 az hasar verir.' },
+                      { icon: WEATHER_DEFS.sand.icon, name: WEATHER_DEFS.sand.label, desc: 'Kaya ve Yer saldırıları %15 fazla hasar verir.' },
+                      { icon: WEATHER_DEFS.aether.icon, name: WEATHER_DEFS.aether.label, desc: 'Ejderha, Psişik ve Peri saldırıları %20 fazla hasar verir.' },
                     ].map((w) => {
                       const WIcon = w.icon
                       return (

@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react'
-import { CloudRain, CloudSun, MapPin, Mountain, Sparkles, Sun, Wind, Zap } from 'lucide-react'
+import { MapPin, Mountain, Sparkles, Zap } from 'lucide-react'
 import { typeNames } from '../data/typeChart'
+import { WEATHER_DEFS } from '../data/weather'
 import { BattleWeather } from './BattleWeather'
 import meadow from '../assets/maps/battle-verdant-meadow.webp'
 import coast from '../assets/maps/battle-azure-coast.webp'
@@ -45,13 +46,7 @@ interface StadiumViewportProps {
   onCycleWeather?: () => void
 }
 
-const WEATHER_LABELS = {
-  clear: { label: 'Açık', icon: CloudSun, effect: 'Hava bonusu yok' },
-  sun: { label: 'Güneşli', icon: Sun, effect: 'Ateş +%25 · Su −%25' },
-  rain: { label: 'Yağmur', icon: CloudRain, effect: 'Su +%25 · Ateş −%25' },
-  sand: { label: 'Kum fırtınası', icon: Wind, effect: 'Kaya ve Yer +%15' },
-  aether: { label: 'Eter alanı', icon: Sparkles, effect: 'Psişik, Ejderha ve Peri +%20' },
-}
+const WEATHER_LABELS = WEATHER_DEFS
 
 const STAGES = [
   { id: 'verdant-meadow', label: 'Verdant Meadow', image: meadow },

@@ -710,9 +710,48 @@
   grid-template-rows: minmax(0, 1fr) auto;
   gap: var(--gap);
 }
-.battle-field { grid-template-rows: auto auto minmax(0, 1fr); gap: 0; overflow: hidden; }
+.battle-field { grid-template-rows: auto auto minmax(0, 1fr); gap: 0; overflow: hidden; position: relative; }
 .chrono-slot { padding: 0 clamp(16px, 1.6vw, 30px) 8px; min-width: 0; }
 .chrono-slot:empty { display: none; }
+.mechanic-hint {
+  position: absolute;
+  left: clamp(16px, 1.6vw, 30px);
+  bottom: 12px;
+  z-index: 20;
+  width: min(320px, calc(100% - 32px));
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid #cbd5e1;
+  background: rgba(255, 255, 255, .96);
+  color: #1e293b;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .16);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.mechanic-hint.is-cyber {
+  border-color: rgba(34, 211, 238, .35);
+  background: rgba(15, 23, 42, .92);
+  color: #e2e8f0;
+}
+.mechanic-hint-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mechanic-hint-head strong { font-size: 11px; font-weight: 800; letter-spacing: .02em; }
+.mechanic-hint-head button {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 7px; border: none;
+  background: transparent; color: inherit; opacity: .6; cursor: pointer;
+}
+.mechanic-hint-head button:hover { opacity: 1; background: rgba(100, 116, 139, .16); }
+.mechanic-hint ul { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.mechanic-hint li { display: flex; gap: 6px; align-items: flex-start; }
+.mechanic-hint li svg { flex-shrink: 0; margin-top: 2px; opacity: .7; }
+.mechanic-hint-ok {
+  margin-top: 8px; width: 100%; padding: 5px 0; border-radius: 9px; border: none;
+  background: #0d9488; color: #fff; font-size: 11px; font-weight: 800; cursor: pointer;
+}
+.mechanic-hint.is-cyber .mechanic-hint-ok { background: #0891b2; }
+@media (max-width: 520px) {
+  .mechanic-hint { width: calc(100% - 24px); left: 12px; bottom: 8px; font-size: 10px; }
+}
 .battle-field > .battle-hud { grid-row: 1; }
 .battle-field > .chrono-slot { grid-row: 2; }
 .battle-field > .battle-stage { grid-row: 3; }

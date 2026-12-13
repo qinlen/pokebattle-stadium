@@ -645,7 +645,7 @@ export function computeTimelineSlots(
     name: player.name,
     speciesId: player.speciesId,
     shiny: player.shiny,
-    label: label || (idx === 0 && hoveredMove ? hoveredMove.name : 'Ready'),
+    label: label || (idx === 0 && hoveredMove ? hoveredMove.name : 'Hazır'),
     isHighlighted: idx === 0 && Boolean(hoveredMove),
   })
   const fSlot = (idx: number, label = ''): TimelineSlot => ({
@@ -654,11 +654,11 @@ export function computeTimelineSlots(
     name: foe.name,
     speciesId: foe.speciesId,
     shiny: foe.shiny,
-    label: label || (foe.brokenTurns > 0 ? 'BROKEN' : 'Action'),
+    label: label || (foe.brokenTurns > 0 ? 'KIRIK' : 'Hamle'),
   })
 
   if (foe.brokenTurns > 0) {
-    return [pSlot(0, 'Burst!'), pSlot(1, 'Follow-up'), fSlot(0, 'Recover'), pSlot(2), fSlot(1)]
+    return [pSlot(0, 'Patlama!'), pSlot(1, 'Takip'), fSlot(0, 'Toparlan'), pSlot(2), fSlot(1)]
   }
   if (playerGoesFirst) {
     return [pSlot(0), fSlot(0), pSlot(1), fSlot(1), pSlot(2)]

@@ -60,10 +60,10 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
               onClick={() => canSwitchTo && onSelectSwitch(idx)}
               title={
                 isOut
-                  ? `${mon.name} is currently in battle`
+                  ? `${mon.name} şu anda savaşta`
                   : mon.fainted
-                  ? `${mon.name} has fainted`
-                  : `Switch to ${mon.name} (${mon.types.join('/')}) — ${mon.ability.name}`
+                  ? `${mon.name} bayıldı`
+                  : `${mon.name} ile değiştir (${mon.types.join('/')}) — ${mon.ability.name}`
               }
               className={`group relative w-full text-left rounded-xl px-2 py-1.5 transition-all duration-200 ${
                 isOut

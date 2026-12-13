@@ -1,7 +1,7 @@
 import React from 'react'
-import { CloudRain, Flame, Sparkles, Sun, Wind } from 'lucide-react'
 import { TYPE_STYLES } from '../data/typeChart'
 import { STANCE_DEFS } from '../data/stances'
+import { WEATHER_DEFS } from '../data/weather'
 import { ResonanceState, StanceType, ThemeMode, WeatherBiome } from '../types/battle'
 
 interface StanceAndSynergyBarProps {
@@ -16,13 +16,7 @@ interface StanceAndSynergyBarProps {
 
 const STANCES = STANCE_DEFS
 
-const WEATHER_META: Record<WeatherBiome, { label: string; icon: React.FC<{ className?: string }>; badge: string }> = {
-  clear: { label: 'Clear Sky', icon: Wind, badge: 'bg-slate-100 text-slate-600 border-slate-200' },
-  sun: { label: 'Solar Flare', icon: Sun, badge: 'bg-amber-100 text-amber-800 border-amber-300' },
-  rain: { label: 'Tempest Rain', icon: CloudRain, badge: 'bg-sky-100 text-sky-800 border-sky-300' },
-  sand: { label: 'Sandstorm', icon: Flame, badge: 'bg-yellow-100 text-yellow-800 border-yellow-300' },
-  aether: { label: 'Aether Field', icon: Sparkles, badge: 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-300' },
-}
+const WEATHER_META = WEATHER_DEFS
 
 export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
   tacticalMode,
@@ -49,7 +43,7 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
       {/* Tactical Stance Selector */}
       <div className="flex items-center gap-1.5 flex-wrap">
         <span className="text-[10px] font-extrabold uppercase tracking-wider opacity-60 mr-0.5">
-          Stance [Q]
+          Duruş [Q]
         </span>
         {STANCES.map((st) => {
           const Icon = st.icon
@@ -81,9 +75,9 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold ${
             isCyber ? 'bg-slate-800/90 border-slate-700' : 'bg-slate-50 border-slate-200'
           }`}
-          title="Elemental Resonance: Follow up with matching types for combo reactions!"
+          title="Elemental Rezonans: Aynı türle devam et, kombo tepkimesi tetikle!"
         >
-          <span className="opacity-65">Field:</span>
+          <span className="opacity-65">Alan:</span>
           {resonance.lastType ? (
             <span
               className="px-1.5 py-0.2 rounded text-[10px] font-extrabold"
@@ -95,7 +89,7 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
               {resonance.lastType}
             </span>
           ) : (
-            <span className="opacity-50">Neutral</span>
+            <span className="opacity-50">Nötr</span>
           )}
           {resonance.comboCount > 0 && (
             <span className="px-1.5 py-0.2 rounded-full bg-amber-400/20 text-amber-600 font-extrabold text-[10px]">
@@ -107,7 +101,7 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
         <button
           type="button"
           onClick={onCycleWeather}
-          title="Click (or press W) to shift Arena Biome / Weather"
+          title="Arena biyomunu / hava durumunu değiştir (veya W)"
           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold transition-transform hover:scale-[1.02] ${wMeta.badge}`}
         >
           <WeatherIcon className="w-3 h-3" />
