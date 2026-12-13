@@ -16,6 +16,22 @@ interface HudControlsProps {
   onChallengeNearby: (npc: MapNpc) => void
 }
 
+export const InteractHint: React.FC<{ npc: MapNpc | null; defeated: boolean }> = ({ npc, defeated }) => {
+  const label = npc ? (defeated ? 'Konuş' : 'Konuş / Savaş') : 'İncele'
+  return (
+    <div
+      className="interact-hint"
+      data-interact-hint={npc ? npc.id : 'none'}
+      data-interact-label={`E · ${label}`}
+      aria-live="polite"
+    >
+      <kbd>E</kbd>
+      <span>{npc ? `${npc.name} · ${npc.title}` : 'Yakında etkileşim yok'}</span>
+      <em>{label}</em>
+    </div>
+  )
+}
+
 export const HudControls: React.FC<HudControlsProps> = ({
   playerPos,
   npcs,

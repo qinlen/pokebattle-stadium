@@ -28,6 +28,7 @@ interface MapStageProps {
   pathPreview: GridPoint[]
   onWalkTo: (x: number, y: number) => void
   overview: boolean
+  tint?: { phase: string; color: string; opacity: number; label: string }
   children?: React.ReactNode
 }
 
@@ -170,6 +171,7 @@ export const MapStage: React.FC<MapStageProps> = ({
   pathPreview,
   onWalkTo,
   overview,
+  tint,
   children,
 }) => {
   const stageRef = useRef<HTMLDivElement>(null)
@@ -590,7 +592,7 @@ export const MapStage: React.FC<MapStageProps> = ({
 
       {/* z-90: Biome Ambience */}
       <div className="pointer-events-none absolute inset-0 z-[90] opacity-50">
-        <MapAmbience biomeId={region.id} />
+        <MapAmbience biomeId={region.id} weather={region.biomeWeather} />
       </div>
 
       {/* z-110: Debug Grid Overlay (?mapdebug=1 + G) */}
@@ -619,9 +621,16 @@ export const MapStage: React.FC<MapStageProps> = ({
   )
 
   return (
-    <div className="map-window" data-overview={overview}>
+    <div className="map-window" data-overview={overview} data-map-phase={tint?.phase ?? 'day'}>
       {overview && <img src={groundImage(region)} alt="" className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-40" />}
       {world}
+      <span
+        className="map-tint-layer"
+        aria-hidden="true"
+        data-map-tint={tint?.color ?? '#ffffff'}
+        data-map-tint-opacity={tint?.opacity ?? 0}
+        style={{ background: tint?.color ?? '#ffffff', opacity: tint?.opacity ?? 0 }}
+      />
       {/* z-95: Region Transition Flash & Title Card */}
       {regionFlash && (
         <div className="pointer-events-none absolute inset-0 z-[95] bg-white/75 transition-opacity duration-300" />

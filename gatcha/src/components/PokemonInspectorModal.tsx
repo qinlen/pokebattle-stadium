@@ -5,7 +5,8 @@ import { ITEMS } from '../data/pokemonData'
 import { TYPE_STYLES } from '../data/typeChart'
 import { PokemonInstance } from '../types/battle'
 import { ivQuality, PERFECT_IVS, statRows } from '../utils/pokemonStats'
-import { PokemonSprite, ShinyBadge } from './PokemonSprite'
+import { ShinyBadge } from './PokemonSprite'
+import { PokemonPortrait } from './PokemonPortrait'
 import { describeMove, rankBonusText, powerLabel } from '../utils/moveRules'
 import { CRYSTAL_EARLY_LEVELS } from '../utils/progression'
 import { chanceLabel, tierLabel } from '../data/encounters'
@@ -85,9 +86,7 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
         {/* Header */}
         <div className="px-3 sm:px-6 py-3 bg-gradient-to-r from-teal-50/80 via-white to-violet-50/80 border-b border-slate-100 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-14 h-14 shrink-0 rounded-2xl bg-white border border-slate-200 flex items-center justify-center shadow-xs">
-              <PokemonSprite speciesId={mon.speciesId} shiny={mon.shiny} name={mon.name} side="front" className="w-14 h-14" />
-            </div>
+        <PokemonPortrait speciesId={mon.speciesId} shiny={mon.shiny} name={mon.name} dexNumber={mon.dexNumber} size={96} />
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-mono text-xs font-bold text-slate-400">

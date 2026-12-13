@@ -1,9 +1,10 @@
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   BookOpen,
   Bot,
   Compass,
   Flame,
+  Gauge,
   Headphones,
   HelpCircle,
   Info,
@@ -12,6 +13,7 @@ import {
   Settings,
   Shield,
   ShieldOff,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   Trophy,
@@ -30,10 +32,15 @@ import { damageRange, statusNames } from '../utils/moveRules'
 import { ShinyBadge } from './PokemonSprite'
 import { chanceLabel, SHINY_ODDS, tierLabel } from '../data/encounters'
 import { xpNeededForLevel } from '../data/fullPokedexDb'
+import { megaFormLabel } from '../utils/battleEngine'
+import { soundEngine } from '../utils/soundEngine'
+import type { AudioBus, AudioVolumes } from '../utils/soundEngine'
+import { VFX_QUALITY_LABEL, type VfxQuality } from '../utils/vfxQuality'
 
 interface TopUtilityBarProps {
   difficulty: BotDifficulty
   soundEnabled: boolean
+  volumes: AudioVolumes
   pokedexCount: number
   gameMode: GameMode
   themeMode: ThemeMode
@@ -42,9 +49,12 @@ interface TopUtilityBarProps {
   regionName?: string
   onReturnToMap?: () => void
   onToggleSound: () => void
+  onChangeVolume: (bus: AudioBus | 'master', value: number) => void
   onCycleDifficulty: () => void
   onToggleGameMode: () => void
   onToggleThemeMode: () => void
+  vfxQuality: VfxQuality
+  onCycleVfxQuality: () => void
   onStartGauntlet: () => void
   onOpenPokedex: () => void
   onOpenGuide: () => void
@@ -55,6 +65,7 @@ interface TopUtilityBarProps {
 export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
   difficulty,
   soundEnabled,
+  volumes,
   pokedexCount,
   gameMode,
   themeMode,
@@ -63,9 +74,12 @@ export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
   regionName,
   onReturnToMap,
   onToggleSound,
+  onChangeVolume,
   onCycleDifficulty,
   onToggleGameMode,
   onToggleThemeMode,
+  vfxQuality,
+  onCycleVfxQuality,
   onStartGauntlet,
   onOpenPokedex,
   onOpenGuide,
@@ -73,41 +87,148 @@ export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
   onOpenLog,
 }) => {
   const isCyber = themeMode === 'cyber'
+  const [volumeOpen, setVolumeOpen] = useState(false)
+  const [reducedSound, setReducedSound] = useState(() => soundEngine.reducedSound)
+  const [startMuted, setStartMuted] = useState(() => soundEngine.startMuted)
+  const volumeRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!volumeOpen) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!volumeRef.current?.contains(event.target as Node)) setVolumeOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setVolumeOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [volumeOpen])
+
+  const volumeRows: { bus: AudioBus | 'master'; label: string }[] = [
+    { bus: 'master', label: 'Ana ses' },
+    { bus: 'sfx', label: 'Efektler' },
+    { bus: 'music', label: 'Müzik' },
+  ]
+
   return (
     <nav className="game-nav" aria-label="Savaş araçları">
       {isRpgBattle && onReturnToMap ? (
-        <button onClick={onReturnToMap} title={`Harita · ${regionName}`}>
+        <button data-label="Harita" onClick={onReturnToMap} title={`Harita · ${regionName}`}>
           <Compass /><span>Harita · {regionName}</span>
         </button>
       ) : (
-        <button onClick={onCycleDifficulty} title={`Bot zorluğunu değiştir · ${difficulty}`}>
+        <button data-label="Bot" onClick={onCycleDifficulty} title={`Bot zorluğunu değiştir · ${difficulty}`}>
           <Bot /><span>Bot · {difficulty}</span>
         </button>
       )}
-      <button onClick={onToggleGameMode} title="Tactical 2.0 / Klasik Mod arasında geçiş yap" aria-pressed={gameMode === 'tactical'}>
+      <button data-label="Mod" onClick={onToggleGameMode} title="Tactical 2.0 / Klasik Mod arasında geçiş yap" aria-pressed={gameMode === 'tactical'}>
         <Sparkles /><span>{gameMode === 'tactical' ? 'Tactical 2.0' : 'Klasik'}</span>
       </button>
-      <button onClick={onOpenPokedex} title={`Pokédex · ${pokedexCount}`}>
+      <button data-label="Dex" onClick={onOpenPokedex} title={`Pokédex · ${pokedexCount}`}>
         <BookOpen /><span>Pokédex</span><b>{pokedexCount}</b>
       </button>
-      <button onClick={onOpenGuide} title="Oyun Rehberi [H]">
+      <button data-label="Rehber" onClick={onOpenGuide} title="Oyun Rehberi [H]">
         <HelpCircle /><span>Rehber</span>
       </button>
       {!isRpgBattle && (
-        <button onClick={onStartGauntlet} className="nav-feature" title="Gauntlet">
+        <button data-label="Seri" onClick={onStartGauntlet} className="nav-feature" title="Gauntlet">
           <Flame /><span>{gauntletRound !== null ? `Gauntlet ${gauntletRound}/5` : 'Gauntlet'}</span>
         </button>
       )}
-      <button onClick={onToggleThemeMode} title={isCyber ? 'Pastel Gündüz Temasına Geç' : 'Cyber Gece Temasına Geç'}>
+      <button data-label="Tema" onClick={onToggleThemeMode} title={isCyber ? 'Pastel Gündüz Temasına Geç' : 'Cyber Gece Temasına Geç'}>
         {isCyber ? <Sun /> : <Moon />}
       </button>
-      <button onClick={onToggleSound} title={soundEnabled ? 'Sesi Kapat' : 'Sesi Aç'}>
-        {soundEnabled ? <Headphones /> : <VolumeX />}
+      <button
+        data-label="VFX"
+        onClick={onCycleVfxQuality}
+        title={`Efekt kalitesi: ${VFX_QUALITY_LABEL[vfxQuality]} · tıklayınca değişir`}
+        aria-label={`Efekt kalitesi ${VFX_QUALITY_LABEL[vfxQuality]}`}
+        data-vfx-quality={vfxQuality}
+      >
+        <Gauge />
       </button>
+      <div className="nav-volume" ref={volumeRef} onPointerEnter={() => setVolumeOpen(true)} onPointerLeave={() => setVolumeOpen(false)}>
+        <button
+          data-label="Ses"
+          onClick={onToggleSound}
+          title={soundEnabled ? `Sesi Kapat · Ana ses %${Math.round(volumes.master * 100)}` : 'Sesi Aç'}
+          aria-pressed={!soundEnabled}
+          aria-label={`Ses ${soundEnabled ? 'açık' : 'kapalı'}, ana ses yüzde ${Math.round(volumes.master * 100)}`}
+          data-volume-level={Math.round(volumes.master * 100)}
+          className="nav-sound"
+        >
+          {soundEnabled ? <Headphones /> : <VolumeX />}
+          <span className="nav-sound-meter" aria-hidden="true">
+            <i style={{ height: `${Math.max(8, Math.round(volumes.master * 100))}%` }} />
+          </span>
+        </button>
+        <button
+          type="button"
+          className="nav-volume-toggle"
+          data-label="Düzey"
+          onClick={() => setVolumeOpen((open) => !open)}
+          aria-expanded={volumeOpen}
+          aria-label="Ses seviyeleri"
+          title="Ses seviyeleri"
+        >
+          <SlidersHorizontal />
+        </button>
+        {volumeOpen && (
+          <div className="nav-volume-panel" role="group" aria-label="Ses seviyeleri">
+            {volumeRows.map(({ bus, label }) => (
+              <label key={bus} className="nav-volume-row">
+                <span>{label}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={Math.round(volumes[bus] * 100)}
+                  onChange={(event) => onChangeVolume(bus, Number(event.target.value) / 100)}
+                  aria-label={`${label} seviyesi`}
+                />
+                <b>{Math.round(volumes[bus] * 100)}</b>
+              </label>
+            ))}
+            <label className="nav-volume-row nav-volume-toggle-row">
+              <span>Azaltılmış ses</span>
+              <input
+                type="checkbox"
+                checked={reducedSound}
+                onChange={(event) => {
+                  soundEngine.reducedSound = event.target.checked
+                  setReducedSound(event.target.checked)
+                }}
+                aria-label="Azaltılmış ses"
+                data-a11y-reduced-sound={reducedSound ? 'on' : 'off'}
+              />
+              <b>{reducedSound ? 'Açık' : 'Kapalı'}</b>
+            </label>
+            <label className="nav-volume-row nav-volume-toggle-row">
+              <span>Açılışta sessiz</span>
+              <input
+                type="checkbox"
+                checked={startMuted}
+                onChange={(event) => {
+                  soundEngine.startMuted = event.target.checked
+                  setStartMuted(event.target.checked)
+                }}
+                aria-label="Açılışta sessiz başla"
+                data-a11y-start-muted={startMuted ? 'on' : 'off'}
+              />
+              <b>{startMuted ? 'Açık' : 'Kapalı'}</b>
+            </label>
+          </div>
+        )}
+      </div>
       {!isRpgBattle && (
-        <button onClick={onOpenSettings} title="Ayarlar & Gacha Takım Seçimi"><Settings /></button>
+        <button data-label="Ayar" onClick={onOpenSettings} title="Ayarlar & Gacha Takım Seçimi"><Settings /></button>
       )}
-      <button className="log-toggle" onClick={onOpenLog} title="Savaş Günlüğü"><ScrollText /><span>Günlük</span></button>
+      <button className="log-toggle" data-label="Günlük" onClick={onOpenLog} title="Savaş Günlüğü"><ScrollText /><span>Günlük</span></button>
     </nav>
   )
 }
@@ -242,17 +363,34 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
             <span className="hp-estimate" title="Tahmini hasar · Kritik vuruş hariç">−{damageRange(hoveredPreview)}</span>
           )}
           {mon.shiny && <ShinyBadge />}
-          {mon.awakened && <span className="text-amber-600 font-extrabold">MEGA</span>}
+          {mon.awakened && (
+            <span
+              className="mega-badge tabular-nums"
+              title={
+                mon.megaTurnsLeft !== undefined
+                  ? `${mon.name} formu ${mon.megaTurnsLeft} tur daha sürecek`
+                  : `${mon.name} formu etkin`
+              }
+              data-mega-turns={mon.megaTurnsLeft ?? ''}
+              data-mega-form={megaFormLabel(mon.name)}
+            >
+              <Sparkles size={12} aria-hidden="true" />
+              {megaFormLabel(mon.name).toLocaleUpperCase('tr-TR')}
+              {mon.megaTurnsLeft !== undefined && <em>{mon.megaTurnsLeft} tur</em>}
+            </span>
+          )}
           {mon.status !== 'none' && <span className="rounded bg-amber-100 text-amber-800 px-1 font-bold">{statusNames[mon.status]}</span>}
           {foe && mon.encounterTier && mon.encounterChance !== undefined && (
             <span className="encounter-info" title={`Türün görülme oranı ${chanceLabel(mon.encounterChance)}`}>
-              {mon.shiny ? `Shiny şansı 1/${SHINY_ODDS}` : `${tierLabel[mon.encounterTier]} · ${chanceLabel(mon.encounterChance)}`}
+              {mon.shiny ? `Shiny şansı 1/${SHINY_ODDS}` : `${tierLabel[mon.encounterTier]} · Görülme ${chanceLabel(mon.encounterChance)}`}
             </span>
           )}
           {tacticalMode && (
-            <span className="shield-count" data-broken={mon.brokenTurns > 0}
-              title="Kalkan kırılırsa alınan hasar %35 artar ve hız %35 azalır.">
-              {mon.brokenTurns > 0 ? <><ShieldOff size={13} /> Kalkan kırık</>
+            <span className="shield-count" data-broken={mon.brokenTurns > 0} data-broken-turns={mon.brokenTurns}
+              title={mon.brokenTurns > 0
+                ? `Kalkan ${mon.brokenTurns} tur daha kırık kalacak: alınan hasar %35 artar, hız %35 azalır.`
+                : 'Kalkan kırılırsa alınan hasar %35 artar ve hız %35 azalır.'}>
+              {mon.brokenTurns > 0 ? <><ShieldOff size={13} /> Kalkan kırık · <b className="tabular-nums">{mon.brokenTurns} tur</b></>
                 : <><Shield size={13} /> Kalkan {mon.shield}/{mon.maxShield}</>}
               <em className="shield-hint">
                 {mon.brokenTurns > 0 ? 'hasar +%35 · hız −%35' : 'kırılınca hasar +%35'}

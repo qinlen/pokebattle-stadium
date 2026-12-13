@@ -510,3 +510,27 @@ export const WORLD_REGIONS: WorldRegion[] = [
     ],
   },
 ]
+
+export type TrainerAccessory = 'leaf' | 'wave' | 'ember' | 'crystal' | 'gear' | 'crown'
+
+export interface TrainerAvatarVariant {
+  regionId: string
+  label: string
+  from: string
+  to: string
+  accent: string
+  accessory: TrainerAccessory
+}
+
+export const TRAINER_AVATARS: Record<string, TrainerAvatarVariant> = {
+  'verdant-meadow': { regionId: 'verdant-meadow', label: 'Çayır Kaşifi', from: '#34D399', to: '#0F766E', accent: '#A7F3D0', accessory: 'leaf' },
+  'azure-coast': { regionId: 'azure-coast', label: 'Kıyı Denizcisi', from: '#38BDF8', to: '#1D4ED8', accent: '#BAE6FD', accessory: 'wave' },
+  'crimson-caldera': { regionId: 'crimson-caldera', label: 'Kaldera Ustası', from: '#FB7185', to: '#B91C1C', accent: '#FECDD3', accessory: 'ember' },
+  'obsidian-mines': { regionId: 'obsidian-mines', label: 'Maden Bekçisi', from: '#A78BFA', to: '#4C1D95', accent: '#DDD6FE', accessory: 'crystal' },
+  'aether-ruins': { regionId: 'aether-ruins', label: 'Harabe Bilgesi', from: '#FBBF24', to: '#B45309', accent: '#FDE68A', accessory: 'gear' },
+  'apex-sanctum': { regionId: 'apex-sanctum', label: 'Apex Şampiyonu', from: '#F472B6', to: '#7E22CE', accent: '#FBCFE8', accessory: 'crown' },
+}
+
+export function trainerAvatarFor(regionId?: string): TrainerAvatarVariant | undefined {
+  return regionId ? TRAINER_AVATARS[regionId] : undefined
+}

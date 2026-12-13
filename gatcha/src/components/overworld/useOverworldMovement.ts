@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isWalkableTile } from '../../data/worldMaps'
 import { MapNpc, WorldRegion } from '../../types/rpg'
+import { explorationPercent, loadExploration, saveExploration, tileKey, walkableTileKeys } from '../../utils/exploration'
 import { findPath, GridPoint } from './pathfinding'
 
 export type FacingDir = 'down' | 'up' | 'left' | 'right'
@@ -23,6 +24,7 @@ interface UseOverworldMovementOptions {
   locked: boolean
   onMoveStep: (dx: number, dy: number) => void
   onChallengeNpc: (npc: MapNpc) => void
+  onRegionExplored?: (regionId: string) => void
 }
 
 export function useOverworldMovement({
@@ -33,12 +35,19 @@ export function useOverworldMovement({
   locked,
   onMoveStep,
   onChallengeNpc,
+  onRegionExplored,
 }: UseOverworldMovementOptions) {
   const [facing, setFacing] = useState<FacingDir>('down')
   const [shiftHeld, setShiftHeld] = useState(false)
   const [runToggle, setRunToggle] = useState(false)
   const [activeStepMs, setActiveStepMs] = useState<number | null>(null)
   const [pathPreview, setPathPreview] = useState<GridPoint[]>([])
+  const [visited, setVisited] = useState<Set<string>>(
+    () => new Set(loadExploration()[region.id]?.tiles ?? []),
+  )
+  const [exploredPercent, setExploredPercent] = useState(() =>
+    explorationPercent(region, loadExploration()[region.id]?.tiles ?? []),
+  )
 
   const requestedStepMs = shiftHeld || runToggle ? RUN_STEP_MS : WALK_STEP_MS
   const stepMs = activeStepMs ?? requestedStepMs
@@ -60,6 +69,8 @@ export function useOverworldMovement({
   onMoveStepRef.current = onMoveStep
   const onChallengeNpcRef = useRef(onChallengeNpc)
   onChallengeNpcRef.current = onChallengeNpc
+  const onRegionExploredRef = useRef(onRegionExplored)
+  onRegionExploredRef.current = onRegionExplored
 
   const heldDirsRef = useRef<FacingDir[]>([])
   const pathQueueRef = useRef<GridPoint[]>([])
@@ -94,6 +105,36 @@ export function useOverworldMovement({
       if (stepTimerRef.current !== null) window.clearTimeout(stepTimerRef.current)
     }
   }, [region.id, clearAllInput])
+
+  // Bölge keşfi: ziyaret edilen karolar kalıcı, %100'de tek seferlik kristal ödülü.
+  useEffect(() => {
+    const stored = loadExploration()[region.id]
+    const next = new Set(stored?.tiles ?? [])
+    setVisited(next)
+    setExploredPercent(explorationPercent(region, next))
+  }, [region])
+
+  useEffect(() => {
+    const key = tileKey(playerPos.x, playerPos.y)
+    setVisited((prev) => (prev.has(key) ? prev : new Set(prev).add(key)))
+  }, [playerPos.x, playerPos.y])
+
+  useEffect(() => {
+    const percent = explorationPercent(region, visited)
+    setExploredPercent(percent)
+    const map = loadExploration()
+    const entry = map[region.id] ?? { tiles: [], rewarded: false }
+    const tiles = [...visited]
+    if (entry.tiles.length !== tiles.length) {
+      map[region.id] = { ...entry, tiles }
+      saveExploration(map)
+    }
+    if (percent >= 100 && !entry.rewarded) {
+      map[region.id] = { tiles, rewarded: true }
+      saveExploration(map)
+      onRegionExploredRef.current?.(region.id)
+    }
+  }, [visited, region])
 
   const advance = useCallback(function advance() {
     if (lockedRef.current || stepTimerRef.current !== null) return
@@ -269,10 +310,10 @@ export function useOverworldMovement({
         pressDir(dir)
         return
       }
-      if (!e.repeat && (e.key.toLowerCase() === 'e' || e.key === 'Enter' || e.key === ' ')) {
+      if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) {
         // Avoid triggering interact if focused on a button
         const tag = (e.target as HTMLElement)?.tagName
-        if (tag === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return
+        if (tag === 'BUTTON') return
         e.preventDefault()
         interact()
       }
@@ -310,6 +351,9 @@ export function useOverworldMovement({
     runToggle,
     setRunToggle,
     pathPreview,
+    exploredPercent,
+    visitedCount: visited.size,
+    walkableCount: walkableTileKeys(region).length,
     pressDir,
     releaseDir,
     walkTo,

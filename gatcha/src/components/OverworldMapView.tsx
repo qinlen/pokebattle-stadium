@@ -21,11 +21,14 @@ import {
 } from 'lucide-react'
 import { WORLD_REGIONS } from '../data/worldMaps'
 import { ivQuality } from '../utils/pokemonStats'
+import { MAP_TINT_INTERVAL_MS, mapTint } from '../utils/dayNight'
+import { soundEngine, type AmbienceKind } from '../utils/soundEngine'
 import { PokemonInstance } from '../types/battle'
 import { InventoryState, MapNpc, PokedexDiscoveryStatus, WorldRegion } from '../types/rpg'
 import { PokemonSprite } from './PokemonSprite'
-import { TrainerAvatar } from './TypeIcons'
-import { HudControls } from './overworld/HudControls'
+import { TrainerAvatar } from './TrainerAvatar'
+import { HudControls, InteractHint } from './overworld/HudControls'
+import { DialogueBox } from './overworld/DialogueBox'
 import { MapStage } from './overworld/MapStage'
 import {
   PartyPanelContent,
@@ -33,6 +36,15 @@ import {
   TrainersPanelContent,
 } from './overworld/SideDrawers'
 import { useOverworldMovement } from './overworld/useOverworldMovement'
+
+const AMBIENCE_BY_REGION: Record<string, AmbienceKind> = {
+  'verdant-meadow': 'wind',
+  'azure-coast': 'wave',
+  'crimson-caldera': 'cave',
+  'obsidian-mines': 'cave',
+  'aether-ruins': 'wind',
+  'apex-sanctum': 'cave',
+}
 
 interface OverworldMapViewProps {
   trainerName: string
@@ -57,6 +69,7 @@ interface OverworldMapViewProps {
   onInspectPokemon: (mon: PokemonInstance) => void
   onSwapPartyWithPc: (partyIdx: number, pcIdx: number) => void
   onSetLeadPokemon: (partyIdx: number) => void
+  onRegionExplored?: (regionId: string) => void
   onSwitchToFreeArena: () => void
   onResetAdventure: () => void
 }
@@ -84,6 +97,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   onInspectPokemon,
   onSwapPartyWithPc,
   onSetLeadPokemon,
+  onRegionExplored,
   onSwitchToFreeArena,
   onResetAdventure,
 }) => {
@@ -95,6 +109,19 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   const [regionMenu, setRegionMenu] = useState(false)
   const [overview, setOverview] = useState(false)
   const [showControls, setShowControls] = useState(() => window.matchMedia('(any-pointer: coarse)').matches)
+  const [dialogueNpcId, setDialogueNpcId] = useState<string | null>(null)
+  const [tint, setTint] = useState(() => mapTint(region.id, new Date().getHours()))
+
+  useEffect(() => {
+    setTint(mapTint(region.id, new Date().getHours()))
+    const timer = window.setInterval(() => setTint(mapTint(region.id, new Date().getHours())), MAP_TINT_INTERVAL_MS)
+    return () => window.clearInterval(timer)
+  }, [region.id])
+
+  useEffect(() => {
+    soundEngine.setAmbienceDuck(false)
+    soundEngine.startAmbience(AMBIENCE_BY_REGION[region.id] ?? 'wind')
+  }, [region.id])
 
   useEffect(() => {
     if (!regionMenu) return
@@ -110,7 +137,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
     return new URLSearchParams(window.location.search).has('mapdebug')
   }, [])
 
-  const movementLocked = inputLocked || regionMenu || pcOpen || partyDrawerOpen || trainersDrawerOpen
+  const movementLocked = inputLocked || regionMenu || pcOpen || partyDrawerOpen || trainersDrawerOpen || dialogueNpcId !== null
 
   const {
     facing,
@@ -120,6 +147,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
     runToggle,
     setRunToggle,
     pathPreview,
+    exploredPercent,
     pressDir,
     releaseDir,
     walkTo,
@@ -131,6 +159,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
     locked: movementLocked,
     onMoveStep,
     onChallengeNpc,
+    onRegionExplored,
   })
 
   // Keep B / P shortcuts active when no modal is open
@@ -143,15 +172,20 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
         onOpenBag('bag')
       } else if (key === 'p') {
         onOpenPokedex()
+      } else if (key === 'e') {
+        const near = region.npcs.find((n) => Math.abs(n.x - playerPos.x) + Math.abs(n.y - playerPos.y) <= 2)
+        if (near) setDialogueNpcId(near.id)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [movementLocked, onOpenBag, onOpenPokedex])
+  }, [movementLocked, onOpenBag, onOpenPokedex, region.npcs, playerPos])
 
   const caughtCount = Object.values(pokedex).filter((s) => s === 'caught').length
   const seenCount = Object.values(pokedex).filter((s) => s === 'seen' || s === 'caught').length
   const leadMon = party[0]
+  const dialogueNpc = dialogueNpcId ? region.npcs.find((n) => n.id === dialogueNpcId) ?? null : null
+  const nearbyNpc = region.npcs.find((n) => Math.abs(n.x - playerPos.x) + Math.abs(n.y - playerPos.y) <= 2) ?? null
 
   const ballCount = inventory.pokeball + inventory.greatball + inventory.ultraball + inventory.masterball
   const team = (
@@ -166,6 +200,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
     <TrainersPanelContent
       region={region}
       defeatedNpcIds={defeatedNpcIds}
+      exploredPercent={exploredPercent}
       onChallengeNpc={onChallengeNpc}
     />
   )
@@ -174,7 +209,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
     <div className="game-layout world-layout">
       <header className="game-bar">
         <div className="trainer-profile">
-          <TrainerAvatar role="player" className="w-10 h-10 shrink-0" />
+          <TrainerAvatar role="player" regionId={region.id} className="w-10 h-10 shrink-0" />
           <div className="min-w-0">
             <strong className="block truncate">{trainerName}</strong>
             <span className="inline-flex items-center gap-1 text-amber-300 text-xs font-extrabold">
@@ -271,8 +306,10 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
             defeatedNpcIds={defeatedNpcIds}
             pathPreview={pathPreview}
             overview={overview}
+            tint={tint}
             onWalkTo={walkTo}
           >
+            <InteractHint npc={nearbyNpc} defeated={nearbyNpc ? defeatedNpcIds.includes(nearbyNpc.id) : false} />
             {showControls && (
               <HudControls
                 playerPos={playerPos}
@@ -318,6 +355,18 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
       <SlideOverDrawer open={trainersDrawerOpen} side="right" title="Bölge Eğitmenleri" onClose={() => setTrainersDrawerOpen(false)}>
         {trainers}
       </SlideOverDrawer>
+
+      <DialogueBox
+        npc={dialogueNpc}
+        open={dialogueNpc !== null}
+        defeated={dialogueNpc ? defeatedNpcIds.includes(dialogueNpc.id) : false}
+        portraitSpeciesId={leadMon?.speciesId}
+        onClose={() => setDialogueNpcId(null)}
+        onChallenge={(npc) => {
+          setDialogueNpcId(null)
+          onChallengeNpc(npc)
+        }}
+      />
 
       {/* PC Storage Box Modal */}
       {pcOpen && (

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import {
   Compass,
   Flag,
@@ -9,8 +9,8 @@ import {
   Sparkles,
   Zap,
 } from 'lucide-react'
-import { STANCE_DEFS } from '../data/stances'
 import { getEffectivenessBadge, typeNames, TYPE_STYLES } from '../data/typeChart'
+import { describeMove } from '../utils/moveRules'
 import {
   BattlePhase,
   MoveInstance,
@@ -18,11 +18,19 @@ import {
   PokemonInstance,
   PokemonType,
   StageKey,
-  StanceType,
   ThemeMode,
 } from '../types/battle'
 import { boostForMoveset, damageRange, powerLabel, statNames, statusNames } from '../utils/moveRules'
 import { TypeIcon } from './TypeIcons'
+
+export interface MegaStatPreview {
+  name: string
+  megaName: string
+  turns: number
+  rows: { key: string; label: string; before: number; after: number }[]
+  bstBefore: number
+  bstAfter: number
+}
 
 interface MoveDeckProps {
   moves: MoveInstance[]
@@ -35,13 +43,16 @@ interface MoveDeckProps {
   switchMode: boolean
   tacticalMode: boolean
   themeMode: ThemeMode
-  stance: StanceType
+  timeline?: React.ReactNode
   overdriveCharge: number
   overdriveActive: boolean
   alreadyAwakened: boolean
+  megaPreview?: MegaStatPreview | null
+  megaPreviewOpen?: boolean
+  onPreviewStart?: () => void
+  onPreviewEnd?: () => void
   canCatchWild?: boolean
   isRpgBattle?: boolean
-  onChangeStance: (s: StanceType) => void
   onHoverMove: (index: number | null) => void
   onUseMove: (index: number) => void
   onInspectMove: (move: MoveInstance) => void
@@ -52,7 +63,6 @@ interface MoveDeckProps {
   onTriggerOverdrive: () => void
 }
 
-const STANCES = STANCE_DEFS
 function statusSummary(move: MoveInstance, moves: MoveInstance[]) {
   if (move.statusEffect) return statusNames[move.statusEffect.condition]
   if (move.setsHazard) return 'Kaya tuzağı'
@@ -63,6 +73,13 @@ function statusSummary(move: MoveInstance, moves: MoveInstance[]) {
     return keys.map(key => statNames[key].replace('fiziksel ', '') + (changes[key]! > 0 ? ' ↑' : ' ↓')).join(' · ')
   }
   return { raindance: 'Yağmur', sunnyday: 'Güneş', sandstorm: 'Kum fırtınası', leechseed: 'Can emer' }[move.id] || 'Durum hamlesi'
+}
+
+function moveDescription(move: MoveInstance, moves: MoveInstance[], rank: number) {
+  const text = describeMove(move, rank, moves).replace(/\s+/g, ' ').trim()
+  const fallback = move.category === 'Status' ? statusSummary(move, moves) : 'Hasar verir.'
+  const source = text || fallback
+  return source.length > 96 ? `${source.slice(0, 93).trimEnd()}…` : source
 }
 
 export const MoveDeck: React.FC<MoveDeckProps> = ({
@@ -76,13 +93,16 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
   switchMode,
   tacticalMode,
   themeMode,
-  stance,
+  timeline,
   overdriveCharge,
   overdriveActive,
   alreadyAwakened,
+  megaPreview,
+  megaPreviewOpen,
+  onPreviewStart,
+  onPreviewEnd,
   canCatchWild,
   isRpgBattle,
-  onChangeStance,
   onHoverMove,
   onUseMove,
   onInspectMove,
@@ -95,6 +115,35 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
   const canOverdrive = overdriveCharge >= 3 && !overdriveActive && !disabled
   const isCyber = themeMode === 'cyber'
   const isFinished = phase === 'VICTORY' || phase === 'DEFEAT'
+  const holdTimer = useRef<number | null>(null)
+  const previewShown = useRef(false)
+  const suppressClick = useRef(false)
+
+  const clearHold = () => {
+    if (holdTimer.current !== null) {
+      window.clearTimeout(holdTimer.current)
+      holdTimer.current = null
+    }
+  }
+
+  const startHold = () => {
+    if (!megaPreview || disabled) return
+    clearHold()
+    previewShown.current = false
+    holdTimer.current = window.setTimeout(() => {
+      holdTimer.current = null
+      previewShown.current = true
+      onPreviewStart?.()
+    }, 320)
+  }
+
+  const endHold = () => {
+    clearHold()
+    if (!previewShown.current) return
+    previewShown.current = false
+    suppressClick.current = true
+    onPreviewEnd?.()
+  }
 
   return (
     <div className="move-deck game-panel">
@@ -112,55 +161,32 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
           <span className="battle-prompt" role="status">{switchMode && phase === 'IDLE' ? 'Takımından bir Pokémon seç.' : promptText}</span>
         </div>
 
-        <div className="stance-controls">
-          {/* Compact Segmented Stance Pill */}
-          {tacticalMode && !isFinished && (
-            <div
-              className={`inline-flex items-center p-0.5 rounded-xl border ${
-                isCyber ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200/80'
-              }`}
-            >
-              {STANCES.map((st) => {
-                const Icon = st.icon
-                const active = stance === st.id
-                return (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => onChangeStance(st.id)}
-                    aria-pressed={active}
-                    title={`${st.label} Duruşu [Q]: ${st.hint}`}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-all ${
-                      active
-                        ? st.id === 'assault'
-                          ? 'bg-rose-500 text-white shadow-2xs'
-                          : st.id === 'guard'
-                          ? 'bg-teal-600 text-white shadow-2xs'
-                          : 'bg-violet-600 text-white shadow-2xs'
-                        : isCyber
-                        ? 'text-slate-300 hover:text-white'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <Icon className="w-3 h-3" />
-                    <span>{st.label}</span>
-                  </button>
-                )
-              })}
-            </div>
-          )}
-
+        {timeline && <div className="chrono-slot">{timeline}</div>}
+        <div className="stance-controls relative">
           {/* Awaken / Overdrive Charge Pill */}
           {!isFinished && (
             <button
               type="button"
-              onClick={canOverdrive ? onTriggerOverdrive : undefined}
-              disabled={!canOverdrive}
+              onPointerDown={startHold}
+              onPointerUp={endHold}
+              onPointerLeave={endHold}
+              onPointerCancel={endHold}
+              onClick={() => {
+                if (suppressClick.current) {
+                  suppressClick.current = false
+                  return
+                }
+                if (canOverdrive) onTriggerOverdrive()
+              }}
+              disabled={!canOverdrive && !megaPreview}
+              aria-describedby={megaPreviewOpen ? 'mega-preview-panel' : undefined}
               title={
                 overdriveActive
                   ? 'Uyanış Aktif (+%35 Güç)!'
                   : canOverdrive
-                  ? 'Mega / Apex Uyanışı için tıkla (veya E tuşu)!'
+                  ? 'Mega / Apex Uyanışı için tıkla (veya E tuşu). Basılı tut: stat önizlemesi.'
+                  : megaPreview
+                  ? `Basılı tut: mega öncesi/sonrası statlar · Uyanış Şarjı ${overdriveCharge}/3`
                   : `Uyanış Şarjı ${overdriveCharge}/3`
               }
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold transition-all ${
@@ -181,6 +207,62 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
                 <span>{overdriveActive ? 'Uyanış aktif' : `Uyanış ${overdriveCharge}/3`}</span>
               )}
             </button>
+          )}
+
+          {megaPreviewOpen && megaPreview && (
+            <div
+              id="mega-preview-panel"
+              data-mega-preview="open"
+              role="status"
+              aria-live="polite"
+              className="mega-preview absolute right-0 top-full mt-2 z-40 w-[19rem] rounded-2xl border-2 border-[var(--warn-line)] bg-[var(--paper)] p-3 text-left shadow-[var(--shadow-2)]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-xs font-black text-[var(--ink)]">
+                  {megaPreview.name} → {megaPreview.megaName}
+                </strong>
+                <span className="rounded-full bg-[var(--warn-soft)] text-[var(--warn)] border border-[var(--warn-line)] px-1.5 py-0.5 text-[10px] font-black whitespace-nowrap">
+                  {megaPreview.turns} tur
+                </span>
+              </div>
+              <table className="mt-2 w-full text-[11px] tabular-nums">
+                <caption className="sr-only">Mega öncesi ve sonrası statlar</caption>
+                <thead>
+                  <tr className="text-[9px] uppercase tracking-wide text-[var(--muted)]">
+                    <th scope="col" className="text-left font-bold pb-0.5">Stat</th>
+                    <th scope="col" className="text-right font-bold pb-0.5">Önce</th>
+                    <th scope="col" className="text-right font-bold pb-0.5">Sonra</th>
+                    <th scope="col" className="text-right font-bold pb-0.5">Fark</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {megaPreview.rows.map((row) => {
+                    const delta = row.after - row.before
+                    return (
+                      <tr key={row.key} data-mega-stat={row.key} className="border-t border-[var(--rule)]">
+                        <th scope="row" className="text-left font-bold py-0.5 text-[var(--ink)]">{row.label}</th>
+                        <td className="text-right py-0.5 text-[var(--muted)]">{row.before}</td>
+                        <td className="text-right py-0.5 font-extrabold text-[var(--ink)]">{row.after}</td>
+                        <td className={`text-right py-0.5 font-black ${delta > 0 ? 'text-[var(--success)]' : delta < 0 ? 'text-[var(--danger)]' : 'text-[var(--muted)]'}`}>
+                          {delta > 0 ? '+' : delta < 0 ? '−' : '±'}{Math.abs(delta)}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                  <tr data-mega-stat="bst" className="border-t-2 border-[var(--rule)]">
+                    <th scope="row" className="text-left font-black py-0.5 text-[var(--ink)]">BST</th>
+                    <td className="text-right py-0.5 text-[var(--muted)]">{megaPreview.bstBefore}</td>
+                    <td className="text-right py-0.5 font-black text-[var(--ink)]">{megaPreview.bstAfter}</td>
+                    <td className="text-right py-0.5 font-black text-[var(--success)]">
+                      +{megaPreview.bstAfter - megaPreview.bstBefore}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <p className="mt-1.5 text-[10px] font-bold text-[var(--muted)]">
+                E bırakınca kapanır · Uyandırmak için kısa bas.
+              </p>
+            </div>
           )}
 
           {/* Victory / Defeat Action */}
@@ -220,8 +302,9 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
             : showPreview && preview.isLethal ? 'Bitirici' : showPreview && preview.breaksShield ? 'Kalkan kırar'
             : move.id === 'struggle' ? 'Geri tepme' : badge.label
 
+          const rank = skillRanks?.[move.id] ?? 1
           return (
-            <div key={move.id} className="move-card"
+            <div key={move.id} className={`move-card${rank >= 3 ? ' is-rank-3' : ''}`} data-rank={rank}
               style={{ '--type-color': style.iconColor } as React.CSSProperties}>
               <button type="button" className="move-action" disabled={unavailable}
                 aria-keyshortcuts={String(idx + 1)}
@@ -231,12 +314,19 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
                 <span className="move-title">
                   <kbd title="Klavye kısayolu">{idx + 1}</kbd>
                   <span className="move-name">{move.name}</span>
+                  <span className="move-rank" aria-label={`Kademe ${rank}/3`} title={`Kademe ${rank}/3`}>
+                    {[1, 2, 3].map((n) => <i key={n} className={n <= rank ? 'on' : ''} />)}
+                  </span>
                 </span>
                 <span className="move-spec">
                   <span className="move-symbol"><TypeIcon type={move.type} className="w-4 h-4" /></span>
                   <span>{typeNames[move.type]}</span>
                   <span className="move-power">{status ? 'Durum' : 'Güç ' + powerLabel(move, skillRanks?.[move.id])}</span>
                   {move.id !== 'struggle' && <span className="move-pp" title="Kalan kullanım hakkı">PP {move.pp}/{move.maxPp}</span>}
+                </span>
+                <span className="move-rank-bar" aria-hidden="true"><i style={{ width: `${(rank / 3) * 100}%` }} /></span>
+                <span className="move-desc" data-move-desc={move.id} data-move-status={status ? 'true' : 'false'}>
+                  {moveDescription(move, moves, rank)}
                 </span>
                 <span className="move-meta">
                   <strong title={showPreview ? 'İsabet ederse beklenen hasar (kritik hariç)' : undefined}>{result}</strong>
