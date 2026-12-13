@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createPokemonAtLevel, xpNeededForLevel } from '../data/fullPokedexDb'
-import { levelAfterBattle, restoreProgression, trainerGold, wildGold } from './progression'
+import { levelAfterBattle, restoreProgression, trainerGold, wildGold, benchShareFor, BENCH_SHARE, BENCH_SHARE_BADGES } from './progression'
 import type { RpgEncounterContext } from '../types/rpg'
 
 const wildContext: RpgEncounterContext = {
@@ -98,6 +98,48 @@ describe('levelAfterBattle', () => {
     const wild = levelAfterBattle(mon(), foes, wildContext, true, false)
     const boss = levelAfterBattle(mon(), foes, { ...wildContext, kind: 'boss' }, true, false)
     expect(boss.gained).toBeGreaterThan(wild.gained)
+  })
+})
+
+describe('benchShareFor', () => {
+  it('üç rozetten önce yedek payı 0.75', () => {
+    expect(BENCH_SHARE).toBe(0.75)
+    expect(BENCH_SHARE_BADGES).toBe(3)
+    expect(benchShareFor(0)).toBe(0.75)
+    expect(benchShareFor(2)).toBe(0.75)
+  })
+
+  it('üç rozetten sonra tam pay verir', () => {
+    expect(benchShareFor(3)).toBe(1)
+    expect(benchShareFor(5)).toBe(1)
+  })
+})
+
+describe('levelAfterBattle yedek payı', () => {
+  const foes = [mon('pikachu', 10)]
+
+  it('varsayılan pay yarım', () => {
+    const active = levelAfterBattle(mon(), foes, wildContext, true, false)
+    const bench = levelAfterBattle(mon(), foes, wildContext, false, false)
+    expect(Math.abs(bench.gained - active.gained / 2)).toBeLessThanOrEqual(1)
+  })
+
+  it('0.75 pay yedek üyeye daha çok XP verir', () => {
+    const half = levelAfterBattle(mon(), foes, wildContext, false, false, 0.5)
+    const share = levelAfterBattle(mon(), foes, wildContext, false, false, benchShareFor(0))
+    expect(share.gained).toBeGreaterThan(half.gained)
+  })
+
+  it('tam pay yedek üyeyi sahaya girenle eşitler', () => {
+    const active = levelAfterBattle(mon(), foes, wildContext, true, false)
+    const bench = levelAfterBattle(mon(), foes, wildContext, false, false, benchShareFor(3))
+    expect(bench.gained).toBe(active.gained)
+  })
+
+  it('sahaya giren üyeyi pay değiştirmez', () => {
+    const half = levelAfterBattle(mon(), foes, wildContext, true, false, 0.5)
+    const full = levelAfterBattle(mon(), foes, wildContext, true, false, 1)
+    expect(full.gained).toBe(half.gained)
   })
 })
 

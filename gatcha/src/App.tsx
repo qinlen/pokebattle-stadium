@@ -4,6 +4,7 @@ import { BagAndShopModal } from './components/BagAndShopModal'
 import { BattleLogPanel } from './components/BattleLogPanel'
 import { FAINT_MS } from './components/BattlePresence'
 import { ChronoTimelineBar } from './components/ChronoTimelineBar'
+import { LevelUpSummary, levelUpEntry, type LevelUpEntry } from './components/LevelUpSummary'
 import { DRAGON_DANCE_BOOST_MS, type DragonDanceCast } from './components/DragonDance'
 import { DRAGON_PULSE_CONTACT_MS, type DragonPulseCast } from './components/DragonPulse'
 import { EvolutionModal } from './components/EvolutionModal'
@@ -34,7 +35,7 @@ import {
 } from './data/fullPokedexDb'
 import { rollWildPokemonForRegion } from './data/encounters'
 import { ivQuality } from './utils/pokemonStats'
-import { CRYSTAL_EARLY_LEVELS, levelAfterBattle, restoreProgression, trainerGold, wildGold } from './utils/progression'
+import { CRYSTAL_EARLY_LEVELS, benchShareFor, levelAfterBattle, restoreProgression, trainerGold, wildGold } from './utils/progression'
 import { changeStages, rankedMove, STAGE_LIMIT, statusNames } from './utils/moveRules'
 import {
   DEFAULT_PLAYER_TEAM,
@@ -219,6 +220,7 @@ export function App() {
   const [evoCeremony, setEvoCeremony] = useState<{ from: PokemonInstance; to: PokemonInstance } | null>(
     null,
   )
+  const [levelUpSummary, setLevelUpSummary] = useState<LevelUpEntry[] | null>(null)
 
   const currentRegion = useMemo(() => {
     const region = WORLD_REGIONS.find(r => r.id === currentRegionId) ?? WORLD_REGIONS[0]
@@ -492,6 +494,7 @@ export function App() {
       busyRef.current = false
       setRpgEncounter(context)
       participants.current = new Set([usableParty[leadIdx].uid])
+      setLevelUpSummary(null)
       setCapturedBall(null)
       setOpponent(oppMeta)
       setDifficulty(diff)
@@ -666,19 +669,33 @@ export function App() {
   const awardBattle = useCallback((
     team: PokemonInstance[], foes: PokemonInstance[], encounter: RpgEncounterContext, caught = false,
   ) => {
+    const benchShare = benchShareFor(badges.length)
     const results = team.map(mon => {
       const base = persistentForm(mon, rpgParty)
-      return levelAfterBattle(base, foes, encounter, participants.current.has(mon.uid), caught)
+      return levelAfterBattle(base, foes, encounter, participants.current.has(mon.uid), caught, benchShare)
     })
     const party = results.map(r => r.pokemon)
     const changes: string[] = []
+    const levelUps: LevelUpEntry[] = []
     for (const [i, result] of results.entries()) {
       if (result.evolution) {
         markPokedex(result.pokemon.speciesId, 'caught')
         setEvoCeremony(current => current ?? result.evolution)
       }
+      if (result.gained > 0) {
+        levelUps.push(levelUpEntry(
+          team[i],
+          result.pokemon,
+          result.gained,
+          result.learned.map(id => getMoveById(id)?.name ?? id),
+          result.evolution?.to.name,
+        ))
+      }
       if (result.pokemon.level > team[i].level) changes.push(`${result.pokemon.name} Lv.${result.pokemon.level}`)
       if (result.learned.length) changes.push(`${result.pokemon.name} yeni hamle öğrendi · ${result.learned.map(id => getMoveById(id)?.name).join(', ')}`)
+    }
+    if (levelUps.some(entry => entry.toLevel > entry.fromLevel || entry.learned.length > 0)) {
+      setLevelUpSummary(levelUps)
     }
 
     const { npcId, rewardBadge } = encounter
@@ -697,7 +714,7 @@ export function App() {
     const summary = [...changes, ...rewards].join(' · ')
     setMapBanner(summary)
     return { party, summary }
-  }, [markPokedex, rpgParty])
+  }, [badges.length, markPokedex, rpgParty])
 
   // Throw Pokéball in Wild RPG Battle
   const handleThrowPokeball = useCallback(
@@ -2608,6 +2625,7 @@ export function App() {
         toMon={evoCeremony?.to || null}
         onClose={() => setEvoCeremony(null)}
       />
+      <LevelUpSummary entries={levelUpSummary ?? []} onClose={() => setLevelUpSummary(null)} />
       <GameGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
     </div>
   )

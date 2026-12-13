@@ -771,6 +771,19 @@
   background: var(--rule);
   position: relative;
 }
+.xp-track {
+  height: 3px;
+  margin: 0 0 4px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--rule);
+}
+.xp-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #38bdf8, #22d3ee);
+  transition: width .45s ease;
+}
 .health-details { gap: 6px; font-size: 12px; flex-wrap: wrap; font-weight: 600; }
 .encounter-info { color: var(--muted); font-size: 11px; }
 .turn-clock { align-self: center; display: grid; justify-items: center; gap: 4px; }

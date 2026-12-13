@@ -29,6 +29,7 @@ import { ItemBadgeIcon, PokeballIcon, TrainerAvatar } from './TypeIcons'
 import { damageRange, statusNames } from '../utils/moveRules'
 import { ShinyBadge } from './PokemonSprite'
 import { chanceLabel, SHINY_ODDS, tierLabel } from '../data/encounters'
+import { xpNeededForLevel } from '../data/fullPokedexDb'
 
 interface TopUtilityBarProps {
   difficulty: BotDifficulty
@@ -200,6 +201,8 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
   const activeCard = (mon: PokemonInstance, foe: boolean) => {
     const hp = foe ? remainingAfterPreviewPct : Math.max(0, Math.min(100, playerRatio * 100))
     const hiddenItem = foe && !mon.itemConsumed
+    const xpCap = mon.nextLevelXp || xpNeededForLevel(mon.level)
+    const xpPct = mon.level >= 100 ? 100 : xpCap > 0 ? Math.min(100, Math.max(0, ((mon.xp ?? 0) / xpCap) * 100)) : 0
     return (
       <section className={`health-panel ${foe ? 'foe' : 'player'}`}>
         <div className="health-row">
@@ -220,6 +223,19 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
           )}
           <div className={`h-full rounded-full transition-all duration-500 ${hpBarColor(foe ? foeRatio : playerRatio)}`} style={{ width: `${hp}%` }} />
         </div>
+        {!foe && (
+          <div
+            className="xp-track"
+            role="meter"
+            aria-label={`${mon.name} deneyim`}
+            aria-valuemin={0}
+            aria-valuemax={xpCap || 1}
+            aria-valuenow={mon.xp ?? 0}
+            title={mon.level >= 100 ? 'Maksimum seviye' : `Deneyim ${mon.xp ?? 0} / ${xpCap} · Sonraki seviyeye ${Math.max(0, xpCap - (mon.xp ?? 0))} XP`}
+          >
+            <div className="xp-fill" style={{ width: `${xpPct}%` }} />
+          </div>
+        )}
         <div className="health-details">
           <strong className="tabular-nums">{mon.currentHp}/{mon.maxHp} HP</strong>
           {foe && hoveredPreview && hoveredPreview.maxDamage > 0 && (

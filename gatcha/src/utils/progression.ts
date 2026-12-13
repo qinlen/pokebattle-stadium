@@ -7,6 +7,15 @@ import type { RpgEncounterContext } from '../types/rpg'
 
 export const CRYSTAL_EARLY_LEVELS = 5
 
+// Yedekte bekleyen üyeler sahaya girenlerin bu oranı kadar XP alır.
+// Üç rozetten sonra takım tam pay alır; tek Pokémon'a bağlı oynamayı önler.
+export const BENCH_SHARE = 0.75
+export const BENCH_SHARE_BADGES = 3
+
+export function benchShareFor(badgeCount: number) {
+  return badgeCount >= BENCH_SHARE_BADGES ? 1 : BENCH_SHARE
+}
+
 export function restoreProgression(mon: PokemonInstance): PokemonInstance {
   const template = findPokedexTemplate(mon.speciesId)
   const base = mon.baseStats ?? template?.baseStats
@@ -51,14 +60,14 @@ export function wildGold(foe: PokemonInstance, teamLevel: number) {
 }
 
 export function levelAfterBattle(mon: PokemonInstance, foes: PokemonInstance[], context: RpgEncounterContext,
-  participated: boolean, caught: boolean) {
+  participated: boolean, caught: boolean, benchShare = 0.5) {
   const base = context.kind === 'boss' ? 1.65 : context.kind === 'npc' ? 1.3 : 1
   const multiplier = base * (caught ? 0.5 : context.rematch ? 0.55 : 1)
   const total = foes.reduce((sum, foe) => {
     const value = Math.min(1.65, Math.max(0.72, Math.sqrt(baseXp[foe.dexNumber] / 100)))
     return sum + (22 + 4.5 * foe.level) * value * difficulty(foe.level, mon.level)
   }, 0)
-  let gained = mon.fainted || mon.level >= 100 ? 0 : Math.round(total * multiplier * (participated ? 1 : 0.5))
+  let gained = mon.fainted || mon.level >= 100 ? 0 : Math.round(total * multiplier * (participated ? 1 : benchShare))
   let level = mon.level
   let xp = (mon.xp ?? 0) + gained
   while (level < 100 && xp >= xpNeededForLevel(level)) {
