@@ -18,7 +18,7 @@ interface Particle {
   size: number
 }
 
-export const MapAmbience: React.FC<{ biomeId: string }> = ({ biomeId }) => {
+export const MapAmbience: React.FC<{ biomeId: string; weather?: string }> = ({ biomeId, weather = 'clear' }) => {
   const particles = useMemo<Particle[]>(() => {
     const rng = seededRandom(biomeId.split('').reduce((a, c) => a + c.charCodeAt(0) * 31, 7))
     return Array.from({ length: 14 }, (_, id) => ({
@@ -32,7 +32,59 @@ export const MapAmbience: React.FC<{ biomeId: string }> = ({ biomeId }) => {
   }, [biomeId])
 
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden z-[90]">
+    <div className="pointer-events-none absolute inset-0 overflow-hidden z-[90]" data-map-weather={weather}>
+      {weather === 'rain' && (
+        <>
+          <div className="absolute inset-0 bg-sky-900/10" />
+          {Array.from({ length: 18 }, (_, i) => (
+            <span
+              key={`rain-${i}`}
+              className="absolute w-[1.5px] h-7 bg-gradient-to-b from-transparent via-sky-100/80 to-transparent rotate-[18deg] animate-rain-streak"
+              style={{ left: `${(i * 37) % 100}%`, top: `${(i * 53) % 100}%`, animationDelay: `${(i % 7) * 0.19}s` }}
+            />
+          ))}
+        </>
+      )}
+      {weather === 'sand' && (
+        <>
+          <div className="absolute inset-0 bg-amber-700/15" />
+          {Array.from({ length: 18 }, (_, i) => (
+            <span
+              key={`sand-${i}`}
+              className="absolute rounded-full bg-amber-200/80 animate-sand-drift"
+              style={{
+                left: `${(i * 41) % 100}%`,
+                top: `${(i * 59) % 100}%`,
+                width: 3 + (i % 3),
+                height: 3 + (i % 3),
+                animationDelay: `${(i % 6) * 0.35}s`,
+              }}
+            />
+          ))}
+        </>
+      )}
+      {weather === 'aether' && (
+        <>
+          <div className="absolute inset-0 bg-fuchsia-900/10" />
+          {Array.from({ length: 18 }, (_, i) => (
+            <span
+              key={`snow-${i}`}
+              className="absolute rounded-full bg-fuchsia-100/90 animate-snow-fall"
+              style={{
+                left: `${(i * 43) % 100}%`,
+                top: `${(i * 61) % 100}%`,
+                width: 3 + (i % 4),
+                height: 3 + (i % 4),
+                boxShadow: '0 0 6px rgba(232, 121, 249, 0.8)',
+                animationDelay: `${(i % 8) * 0.42}s`,
+              }}
+            />
+          ))}
+        </>
+      )}
+      {weather === 'sun' && (
+        <div className="absolute -inset-y-10 left-[6%] w-[62%] rotate-[20deg] bg-gradient-to-r from-transparent via-amber-100/25 to-transparent" />
+      )}
       {/* Sunlit Meadow: drifting leaves/pollen, sunbeams, soft clouds */}
       {biomeId === 'verdant-meadow' && (
         <>

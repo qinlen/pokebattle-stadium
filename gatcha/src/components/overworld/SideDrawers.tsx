@@ -24,7 +24,7 @@ export const PartyPanelContent: React.FC<PartyPanelContentProps> = ({
   <div className="space-y-2.5">
     <div className="flex items-center justify-between">
       <h2 className="flex items-center gap-2 text-[15px] font-extrabold text-slate-800">
-        <Users size={17} className="text-teal-600" /> Takımın <span className="text-xs text-slate-500">{party.length}/4</span>
+        <Users size={17} className="text-teal-600" /> Takımın <span className="text-ui-bases text-slate-500">{party.length}/4</span>
       </h2>
       <button
         type="button"
@@ -118,12 +118,14 @@ export const PartyPanelContent: React.FC<PartyPanelContentProps> = ({
 interface TrainersPanelContentProps {
   region: WorldRegion
   defeatedNpcIds: string[]
+  exploredPercent: number
   onChallengeNpc: (npc: MapNpc) => void
 }
 
 export const TrainersPanelContent: React.FC<TrainersPanelContentProps> = ({
   region,
   defeatedNpcIds,
+  exploredPercent,
   onChallengeNpc,
 }) => (
   <div className="space-y-4">
@@ -148,7 +150,7 @@ export const TrainersPanelContent: React.FC<TrainersPanelContentProps> = ({
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     {isBoss && <Crown className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />}
-                    <span className="font-extrabold text-[13px] text-slate-900 truncate">{npc.name}</span>
+                    <span className="font-extrabold text-ui-sm text-slate-900 truncate">{npc.name}</span>
                   </div>
                   <div className="text-[11px] mt-0.5 font-semibold text-slate-500">
                     {npc.title} · {npc.teamSpec.length} Pokémon
@@ -184,7 +186,7 @@ export const TrainersPanelContent: React.FC<TrainersPanelContentProps> = ({
 
     <div className="border-t border-slate-200 pt-3 space-y-2.5">
       <div className="text-[11px] font-extrabold uppercase text-slate-500">Vahşi Türler</div>
-      <p className="text-xs leading-relaxed text-slate-600">{region.subtitle}</p>
+      <p className="text-ui-bases leading-relaxed text-slate-600">{region.subtitle}</p>
       <div className="flex flex-wrap gap-1">
         {region.preferredTypes.map((t) => (
           <span
@@ -197,6 +199,20 @@ export const TrainersPanelContent: React.FC<TrainersPanelContentProps> = ({
         ))}
       </div>
       <EncounterList region={region} />
+      <div className="border-t border-slate-200 pt-2.5">
+        <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-600">
+          <span>Bölge keşfi</span>
+          <span data-explored-percent={exploredPercent}>{exploredPercent}%</span>
+        </div>
+        <div className="mt-1 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+          <div className="h-full bg-teal-500" style={{ width: `${exploredPercent}%` }} />
+        </div>
+        <p className="mt-1 text-[10px] font-semibold text-slate-500">
+          {exploredPercent >= 100
+            ? 'Keşif tamamlandı · +1 Evo Kristal kazanıldı'
+            : 'Tüm yürünebilir karoları gez · tamamlayınca +1 Evo Kristal'}
+        </p>
+      </div>
     </div>
   </div>
 )

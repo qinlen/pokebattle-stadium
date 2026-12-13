@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Dices, Shield, Sparkles, Swords, X } from 'lucide-react'
+import { Dices, Gem, Shield, Sparkles, Swords, X } from 'lucide-react'
 import { FULL_POKEDEX, getAbilityDefinition } from '../data/fullPokedexDb'
 import { DEFAULT_PLAYER_TEAM, OPPONENT_PRESETS } from '../data/pokemonData'
 import { typeNames, TYPE_STYLES } from '../data/typeChart'
@@ -16,6 +16,16 @@ import { ivQuality, statRows } from '../utils/pokemonStats'
 import { damageRange, describeMove, rankBonusText, powerLabel } from '../utils/moveRules'
 import { PokemonSprite, ShinyBadge } from './PokemonSprite'
 import { ItemBadgeIcon, TypeIcon } from './TypeIcons'
+import {
+  GACHA_PITY_LIMIT,
+  gachaCost,
+  loadGachaState,
+  rarityStyle,
+  rollGacha,
+  saveGachaState,
+  type GachaCost,
+  type GachaState,
+} from '../utils/gacha'
 
 interface MoveInfoModalProps {
   move: MoveInstance | null
@@ -32,11 +42,11 @@ export const MoveInfoModal: React.FC<MoveInfoModalProps> = ({ move, moves, rank 
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[var(--scrim)] backdrop-blur-[2px] flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm max-h-[90vh] rounded-3xl bg-white border border-slate-200 shadow-2xl overflow-y-auto"
+        className="w-full max-w-sm max-h-[90vh] rounded-3xl bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)] shadow-[var(--shadow-2)] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div
@@ -44,11 +54,8 @@ export const MoveInfoModal: React.FC<MoveInfoModalProps> = ({ move, moves, rank 
           style={{ background: style.cardBg, color: style.text }}
         >
           <div className="flex items-center gap-2.5">
-            <div
-              className="w-8 h-8 rounded-full bg-white flex items-center justify-center shadow-sm"
-              style={{ color: style.iconColor }}
-            >
-              <TypeIcon type={move.type} className="w-4 h-4" />
+            <div className="w-8 h-8 rounded-full bg-[var(--paper)] flex items-center justify-center shadow-[var(--shadow-1)]">
+              <TypeIcon type={move.type} className="w-4 h-4" colored />
             </div>
             <div>
               <h3 className="font-extrabold text-base leading-tight">{move.name}</h3>
@@ -60,7 +67,7 @@ export const MoveInfoModal: React.FC<MoveInfoModalProps> = ({ move, moves, rank 
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-full bg-white/85 text-slate-700 flex items-center justify-center hover:bg-white"
+            className="w-7 h-7 rounded-full bg-[var(--elev-1)] text-[var(--ink)] flex items-center justify-center hover:bg-[var(--paper)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -68,36 +75,36 @@ export const MoveInfoModal: React.FC<MoveInfoModalProps> = ({ move, moves, rank 
 
         <div className="p-5 space-y-4">
           <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
-              <div className="text-[10px] font-bold text-slate-400 uppercase">Güç</div>
-              <div className="text-base font-extrabold text-slate-800">
+            <div className="rounded-xl bg-[var(--soft)] border border-[var(--rule)] p-2.5">
+              <div className="text-[10px] font-bold text-[var(--muted)] uppercase">Güç</div>
+              <div className="text-base font-extrabold text-[var(--ink)]">
                 {powerLabel(move, rank)}
               </div>
             </div>
-            <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
-              <div className="text-[10px] font-bold text-slate-400 uppercase">İsabet</div>
-              <div className="text-base font-extrabold text-slate-800">%{move.accuracy}</div>
+            <div className="rounded-xl bg-[var(--soft)] border border-[var(--rule)] p-2.5">
+              <div className="text-[10px] font-bold text-[var(--muted)] uppercase">İsabet</div>
+              <div className="text-base font-extrabold text-[var(--ink)]">%{move.accuracy}</div>
             </div>
-            <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
-              <div className="text-[10px] font-bold text-slate-400 uppercase">Kullanım (PP)</div>
-              <div className="text-base font-extrabold text-slate-800">
+            <div className="rounded-xl bg-[var(--soft)] border border-[var(--rule)] p-2.5">
+              <div className="text-[10px] font-bold text-[var(--muted)] uppercase">Kullanım (PP)</div>
+              <div className="text-base font-extrabold text-[var(--ink)]">
                 {move.id === 'struggle' ? '—' : `${move.pp}/${move.maxPp}`}
               </div>
             </div>
           </div>
 
-          <p className="text-sm text-slate-700 leading-relaxed">{describeMove(move, rank, moves)}</p>
+          <p className="text-sm text-[var(--ink)] leading-relaxed">{describeMove(move, rank, moves)}</p>
           {(move.selfStatChange || move.foeStatChange) && (
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-[var(--muted)]">
               İlk kademe artışı %30 güçlendirir, ilk düşüş yaklaşık %23 zayıflatır.
               En fazla 4 kademe değişir. Sahadan ayrılınca sıfırlanır.
             </p>
           )}
           {rank > 1 && (
-            <p className="text-xs font-semibold text-violet-700">R{rank} toplam bonusu · {rankBonusText(move, rank)}</p>
+            <p className="text-xs font-semibold text-[var(--special)]">R{rank} toplam bonusu · {rankBonusText(move, rank)}</p>
           )}
           {preview && move.category !== 'Status' && (
-            <p className="text-xs font-semibold text-slate-700">
+            <p className="text-xs font-semibold text-[var(--ink)]">
               {preview.effectiveness === 0
                 ? 'Bu rakip hamleye bağışık.'
                 : <>İsabet ederse rakip {damageRange(preview)} kaybeder. Kritik vuruş hariç.</>}
@@ -120,26 +127,26 @@ export const PokemonInfoModal: React.FC<PokemonInfoModalProps> = ({ mon, isFoe, 
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[var(--scrim)] backdrop-blur-[2px] flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-3xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
+        className="w-full max-w-md rounded-3xl bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)] shadow-[var(--shadow-2)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 bg-gradient-to-r from-slate-50 to-teal-50/70 border-b border-slate-100 flex items-center justify-between">
+        <div className="px-5 py-4 bg-gradient-to-r from-[var(--soft)] to-[var(--accent-soft)] border-b border-[var(--rule)] flex items-center justify-between">
           <div className="flex items-center gap-3">
             <PokemonSprite speciesId={mon.speciesId} shiny={mon.shiny} name={mon.name} side="icon" className="w-12 h-12" />
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-mono text-xs font-bold text-slate-400">
+                <span className="font-mono text-xs font-bold text-[var(--muted)]">
                   #{String(mon.dexNumber).padStart(4, '0')}
                 </span>
-                <h3 className="font-extrabold text-lg text-slate-900">{mon.name}</h3>
+                <h3 className="font-extrabold text-lg text-[var(--ink)]">{mon.name}</h3>
                 {mon.shiny && <ShinyBadge />}
-                <span className="text-xs font-bold text-slate-500">Lv. {mon.level}</span>
+                <span className="text-xs font-bold text-[var(--muted)]">Lv. {mon.level}</span>
                 {mon.gen && (
-                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">
+                  <span className="px-1.5 py-0.5 rounded bg-[var(--elev-2)] text-[var(--muted)] text-[10px] font-bold">
                     Gen {mon.gen}
                   </span>
                 )}
@@ -164,7 +171,7 @@ export const PokemonInfoModal: React.FC<PokemonInfoModalProps> = ({ mon, isFoe, 
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-full bg-white border border-slate-200 text-slate-600 flex items-center justify-center hover:bg-slate-50"
+            className="w-7 h-7 rounded-full bg-[var(--paper)] border border-[var(--rule)] text-[var(--muted)] flex items-center justify-center hover:bg-[var(--soft)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -173,28 +180,28 @@ export const PokemonInfoModal: React.FC<PokemonInfoModalProps> = ({ mon, isFoe, 
         <div className="p-5 space-y-4">
           {/* Ability & Item */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div className="rounded-2xl bg-slate-50 border border-slate-100 p-3">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-400 uppercase">
-                <Shield className="w-3.5 h-3.5 text-teal-600" /> Yetenek
+            <div className="rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-3">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--muted)] uppercase">
+                <Shield className="w-3.5 h-3.5 text-[var(--accent)]" /> Yetenek
               </div>
-              <div className="mt-1 font-bold text-sm text-slate-800">{mon.ability.name}</div>
-              <p className="mt-0.5 text-xs text-slate-500">{getAbilityDefinition(mon.ability.name).description}</p>
+              <div className="mt-1 font-bold text-sm text-[var(--ink)]">{mon.ability.name}</div>
+              <p className="mt-0.5 text-xs text-[var(--muted)]">{getAbilityDefinition(mon.ability.name).description}</p>
             </div>
-            <div className="rounded-2xl bg-slate-50 border border-slate-100 p-3">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-400 uppercase">
+            <div className="rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-3">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--muted)] uppercase">
                 <ItemBadgeIcon kind={mon.item.iconKind} className="w-3.5 h-3.5" /> Tutulan Eşya
               </div>
-              <div className="mt-1 font-bold text-sm text-slate-800">{mon.item.name}</div>
-              <p className="mt-0.5 text-xs text-slate-500">{mon.item.description}</p>
+              <div className="mt-1 font-bold text-sm text-[var(--ink)]">{mon.item.name}</div>
+              <p className="mt-0.5 text-xs text-[var(--muted)]">{mon.item.description}</p>
             </div>
           </div>
 
           {/* Base Stats & Effective Stats */}
           <div>
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 uppercase mb-2">
+            <div className="flex items-center justify-between text-[11px] font-bold text-[var(--muted)] uppercase mb-2">
               <span>{isFoe ? 'Tahmini Savaş Statları' : 'Canlı Savaş Statları'}</span>
               {mon.baseStats && (
-                <span className="font-mono text-slate-500">
+                <span className="font-mono text-[var(--muted)]">
                   {!isFoe && mon.ivs && `IV %${ivQuality(mon.ivs).percent} · `}BST {mon.bst || Object.values(mon.baseStats).reduce((a, b) => a + b, 0)}
                 </span>
               )}
@@ -208,23 +215,23 @@ export const PokemonInfoModal: React.FC<PokemonInfoModalProps> = ({ mon, isFoe, 
                 const pct = Math.min(100, Math.round((val / 340) * 100))
                 return (
                   <div key={k} className="flex items-center gap-2.5 text-xs">
-                    <span className="w-20 font-bold text-slate-500">{label}</span>
+                    <span className="w-20 font-bold text-[var(--muted)]">{label}</span>
                     {baseVal !== undefined && (
-                      <span className="w-12 whitespace-nowrap font-mono text-[10px] text-slate-500 text-right">
+                      <span className="w-12 whitespace-nowrap font-mono text-[10px] text-[var(--muted)] text-right">
                         Baz {baseVal}
                       </span>
                     )}
-                    <div className="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="flex-1 h-2 rounded-full bg-[var(--elev-2)] overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-teal-400 to-emerald-500"
+                        className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] to-[var(--success)]"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
-                    <span className="w-10 text-right font-mono font-bold text-slate-700">{val}</span>
+                    <span className="w-10 text-right font-mono font-bold text-[var(--ink)]">{val}</span>
                     {stage !== 0 && (
                       <span
                         className={`text-[10px] font-bold px-1.5 rounded ${
-                          stage > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                          stage > 0 ? 'bg-[var(--success-soft)] text-[var(--success)]' : 'bg-[var(--danger-soft)] text-[var(--danger)]'
                         }`}
                       >
                         {stage > 0 ? `+${stage}` : stage}
@@ -245,6 +252,9 @@ interface SettingsGachaModalProps {
   open: boolean
   difficulty: BotDifficulty
   selectedOpponentId: string
+  crystals: number
+  gold: number
+  onSpendGacha: (cost: GachaCost) => void
   onClose: () => void
   onStartCustomBattle: (
     playerTeam: PokemonTemplate[],
@@ -257,6 +267,9 @@ export const SettingsGachaModal: React.FC<SettingsGachaModalProps> = ({
   open,
   difficulty,
   selectedOpponentId,
+  crystals,
+  gold,
+  onSpendGacha,
   onClose,
   onStartCustomBattle,
 }) => {
@@ -264,44 +277,72 @@ export const SettingsGachaModal: React.FC<SettingsGachaModalProps> = ({
   const [oppId, setOppId] = useState<string>(selectedOpponentId)
   const [draftedTeam, setDraftedTeam] = useState<PokemonTemplate[]>(DEFAULT_PLAYER_TEAM)
   const [gachaBanner, setGachaBanner] = useState<string | null>(null)
+  const [gachaState, setGachaState] = useState<GachaState>(() => loadGachaState())
+  const [lastPull, setLastPull] = useState<{
+    speciesId: string
+    name: string
+    dexNumber: number
+    rarity?: string
+    guaranteed: boolean
+    slot: number
+  } | null>(null)
 
   if (!open) return null
 
+  const cost = gachaCost({ evoCrystal: crystals, gold })
+  const costLabel = cost?.kind === 'crystal' ? `${cost.amount} Evo Kristal` : `${cost?.amount ?? 0} Altın`
+
   const rollGachaSlot = () => {
+    if (!cost) {
+      setGachaBanner('Yetersiz kaynak: 1 Evo Kristal veya 150 Altın gerekiyor.')
+      return
+    }
     const existingIds = new Set(draftedTeam.map((m) => m.speciesId))
     const available = FULL_POKEDEX.filter((m) => !existingIds.has(m.speciesId))
     const pool = available.length > 0 ? available : FULL_POKEDEX
-    const summoned = pool[Math.floor(Math.random() * pool.length)]
+    const { pick, guaranteed, state } = rollGacha(pool, gachaState)
     const next = [...draftedTeam]
     const replaceIdx = Math.floor(Math.random() * 3) + 1
-    next[replaceIdx] = summoned
+    next[replaceIdx] = pick
     setDraftedTeam(next)
-    setGachaBanner(`Summoned #${String(summoned.dexNumber).padStart(4, '0')} ${summoned.rarity || 'Standard'} ${summoned.name} into Slot ${replaceIdx + 1}!`)
+    setGachaState(state)
+    saveGachaState(state)
+    onSpendGacha(cost)
+    setLastPull({
+      speciesId: pick.speciesId,
+      name: pick.name,
+      dexNumber: pick.dexNumber,
+      rarity: pick.rarity,
+      guaranteed,
+      slot: replaceIdx + 1,
+    })
+    setGachaBanner(`${pick.name}, ${replaceIdx + 1}. yuvaya çağrıldı!`)
   }
 
   const resetDefaultTeam = () => {
     setDraftedTeam(DEFAULT_PLAYER_TEAM)
-    setGachaBanner('Restored classic Rayquaza / Girafarig / Tentacool / Porygon squad.')
+    setLastPull(null)
+    setGachaBanner('Klasik Rayquaza / Girafarig / Tentacool / Porygon takımı geri yüklendi.')
   }
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[var(--scrim)] backdrop-blur-[2px] flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-3xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
+        className="w-full max-w-xl rounded-3xl bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)] shadow-[var(--shadow-2)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-indigo-50/70 via-white to-teal-50/70">
+        <div className="px-6 py-4 border-b border-[var(--rule)] flex items-center justify-between bg-gradient-to-r from-[var(--indigo-soft)] via-[var(--paper)] to-[var(--accent-soft)]">
           <div className="flex items-center gap-2.5">
-            <Sparkles className="w-5 h-5 text-amber-500" />
-            <h3 className="font-extrabold text-lg text-slate-900">Arena Ayarları & Gacha Takım Seçimi</h3>
+            <Sparkles className="w-5 h-5 text-[var(--warn)]" />
+            <h3 className="font-extrabold text-lg text-[var(--ink)]">Arena Ayarları & Gacha Takım Seçimi</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-600 flex items-center justify-center hover:bg-slate-50"
+            className="w-8 h-8 rounded-full bg-[var(--paper)] border border-[var(--rule)] text-[var(--muted)] flex items-center justify-center hover:bg-[var(--soft)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -310,7 +351,7 @@ export const SettingsGachaModal: React.FC<SettingsGachaModalProps> = ({
         <div className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
           {/* Bot Difficulty */}
           <div>
-            <label className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+            <label className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
               Bot Yapay Zekâ Zorluğu
             </label>
             <div className="mt-2 grid grid-cols-3 gap-2">
@@ -321,8 +362,8 @@ export const SettingsGachaModal: React.FC<SettingsGachaModalProps> = ({
                   onClick={() => setDiff(d)}
                   className={`py-2 px-3 rounded-xl font-bold text-sm border transition-all ${
                     diff === d
-                      ? 'bg-[#1D243B] text-white border-[#1D243B] shadow-sm'
-                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      ? 'bg-[var(--ink)] text-[var(--paper)] border-[var(--ink)] shadow-[var(--shadow-1)]'
+                      : 'bg-[var(--soft)] text-[var(--muted)] border-[var(--rule)] hover:bg-[var(--elev-2)]'
                   }`}
                 >
                   Bot · {d}
@@ -333,7 +374,7 @@ export const SettingsGachaModal: React.FC<SettingsGachaModalProps> = ({
 
           {/* Opponent Selector */}
           <div>
-            <label className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+            <label className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
               Rakip Eğitmen Seç
             </label>
             <div className="mt-2 grid grid-cols-2 gap-2.5">
@@ -344,12 +385,12 @@ export const SettingsGachaModal: React.FC<SettingsGachaModalProps> = ({
                   onClick={() => setOppId(preset.id)}
                   className={`p-3 rounded-2xl border text-left transition-all ${
                     oppId === preset.id
-                      ? 'bg-teal-50/70 border-teal-400 ring-2 ring-teal-200'
-                      : 'bg-white border-slate-200 hover:border-slate-300'
+                      ? 'bg-[var(--accent-soft)] border-[var(--accent-line)] ring-2 ring-[var(--accent-line)]'
+                      : 'bg-[var(--paper)] border-[var(--rule)] hover:border-[var(--rule)]'
                   }`}
                 >
-                  <div className="font-extrabold text-sm text-slate-900">{preset.name}</div>
-                  <div className="text-xs text-slate-500">{preset.title} · 4 Pokémon</div>
+                  <div className="font-extrabold text-sm text-[var(--ink)]">{preset.name}</div>
+                  <div className="text-xs text-[var(--muted)]">{preset.title} · 4 Pokémon</div>
                 </button>
               ))}
             </div>
@@ -358,30 +399,77 @@ export const SettingsGachaModal: React.FC<SettingsGachaModalProps> = ({
           {/* Gacha Summon Squad */}
           <div>
             <div className="flex items-center justify-between">
-              <label className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+              <label className="text-xs font-extrabold uppercase tracking-wider text-[var(--muted)]">
                 Aktif Takımın
               </label>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={resetDefaultTeam}
-                  className="text-xs font-bold text-slate-500 hover:text-slate-800"
+                  className="text-xs font-bold text-[var(--muted)] hover:text-[var(--ink)]"
                 >
                   Klasik Takım
                 </button>
                 <button
                   type="button"
                   onClick={rollGachaSlot}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-400 text-amber-950 font-extrabold text-xs shadow-sm hover:brightness-105"
+                  disabled={!cost}
+                  data-gacha-cost={cost ? `${cost.amount} ${cost.kind}` : 'none'}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[var(--cta-from)] to-[var(--cta-to)] text-[var(--cta-ink)] font-extrabold text-xs shadow-[var(--shadow-1)] hover:brightness-105 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <Dices className="w-3.5 h-3.5" /> Gacha Çekilişi
+                  <Dices className="w-3.5 h-3.5" /> Çekiliş · {costLabel}
                 </button>
               </div>
             </div>
 
+            <div className="mt-2 flex items-center gap-2 text-[11px] font-bold text-[var(--muted)]">
+              <Gem className="w-3.5 h-3.5 text-[var(--warn)]" />
+              <span>{crystals} kristal · {gold} altın</span>
+              <span className="ml-auto" data-gacha-pity={gachaState.pity}>
+                Garanti sayacı {gachaState.pity}/{GACHA_PITY_LIMIT}
+              </span>
+            </div>
+            <div className="mt-1 h-1.5 rounded-full bg-[var(--soft)] border border-[var(--rule)] overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-[var(--cta-from)] to-[var(--cta-to)]"
+                style={{ width: `${(gachaState.pity / GACHA_PITY_LIMIT) * 100}%` }}
+              />
+            </div>
+
             {gachaBanner && (
-              <div className="mt-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
+              <div className="mt-2 px-3 py-1.5 rounded-xl bg-[var(--warn-soft)] border border-[var(--warn-line)] text-[var(--warn)] text-xs font-bold">
                 {gachaBanner}
+              </div>
+            )}
+
+            {lastPull && (
+              <div
+                data-gacha-result={lastPull.speciesId}
+                className="mt-2 flex items-center gap-3 rounded-2xl border p-2.5"
+                style={{ background: rarityStyle(lastPull.rarity).bg, borderColor: rarityStyle(lastPull.rarity).border }}
+              >
+                <PokemonSprite speciesId={lastPull.speciesId} name={lastPull.name} side="icon" className="w-12 h-12" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-extrabold text-sm" style={{ color: rarityStyle(lastPull.rarity).color }}>
+                      {lastPull.name}
+                    </span>
+                    <span
+                      className="px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase"
+                      style={{ background: rarityStyle(lastPull.rarity).border, color: '#fff' }}
+                    >
+                      {rarityStyle(lastPull.rarity).label}
+                    </span>
+                    {lastPull.guaranteed && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-[var(--ink)] text-[var(--paper)] text-[10px] font-black uppercase">
+                        Garanti
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] font-bold" style={{ color: rarityStyle(lastPull.rarity).color }}>
+                    #{String(lastPull.dexNumber).padStart(4, '0')} · {lastPull.slot}. yuva
+                  </div>
+                </div>
               </div>
             )}
 
@@ -389,22 +477,22 @@ export const SettingsGachaModal: React.FC<SettingsGachaModalProps> = ({
               {draftedTeam.map((m) => (
                 <div
                   key={m.speciesId}
-                  className="rounded-2xl border border-slate-200 bg-slate-50/80 p-2.5 flex flex-col items-center text-center"
+                  className="rounded-2xl border border-[var(--rule)] bg-[var(--soft)] p-2.5 flex flex-col items-center text-center"
                 >
                   <PokemonSprite speciesId={m.speciesId} name={m.name} side="icon" className="w-11 h-11" />
-                  <div className="mt-1 font-bold text-xs text-slate-800">{m.name}</div>
-                  <div className="text-[10px] text-slate-500">{m.types.join(' / ')}</div>
+                  <div className="mt-1 font-bold text-xs text-[var(--ink)]">{m.name}</div>
+                  <div className="text-[10px] text-[var(--muted)]">{m.types.join(' / ')}</div>
                 </div>
               ))}
             </div>
           </div>
         </div>
 
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
+        <div className="px-6 py-4 bg-[var(--soft)] border-t border-[var(--rule)] flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl font-bold text-sm text-slate-600 hover:bg-slate-200/60"
+            className="px-4 py-2 rounded-xl font-bold text-sm text-[var(--muted)] hover:bg-[var(--elev-2)]"
           >
             Vazgeç
           </button>
@@ -415,7 +503,7 @@ export const SettingsGachaModal: React.FC<SettingsGachaModalProps> = ({
               onStartCustomBattle(draftedTeam, opp, diff)
               onClose()
             }}
-            className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#1D243B] hover:bg-slate-800 text-white font-bold text-sm shadow-sm"
+            className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[var(--ink)] hover:bg-[var(--ink)] text-[var(--paper)] font-bold text-sm shadow-[var(--shadow-1)]"
           >
             <Swords className="w-4 h-4" /> Savaşı Başlat
           </button>
