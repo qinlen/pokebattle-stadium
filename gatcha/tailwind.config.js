@@ -11,6 +11,18 @@ export default {
         display: ['Fredoka', '"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'monospace'],
       },
+      fontSize: {
+        'ui-xs': ['var(--text-xs)', { lineHeight: 'var(--leading-snug)' }],
+        'ui-sm': ['var(--text-sm)', { lineHeight: 'var(--leading-snug)' }],
+        'ui-base': ['var(--text-base)', { lineHeight: 'var(--leading-tight)' }],
+        'ui-lg': ['var(--text-lg)', { lineHeight: 'var(--leading-tight)' }],
+        'ui-xl': ['var(--text-xl)', { lineHeight: 'var(--leading-tight)' }],
+      },
+      lineHeight: {
+        'ui-tight': 'var(--leading-tight)',
+        'ui-snug': 'var(--leading-snug)',
+        'ui-normal': 'var(--leading-normal)',
+      },
       keyframes: {
         floatIdle: {
           '0%, 100%': { transform: 'translateY(0px) scale(1)' },

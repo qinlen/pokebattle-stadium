@@ -1,10 +1,17 @@
 import React from 'react'
 import { ItemDefinition, PokemonType } from '../types/battle'
+import { TYPE_STYLES } from '../data/typePalette'
 
-export const TypeIcon: React.FC<{ type: PokemonType; className?: string }> = ({
+export const TypeIcon: React.FC<{ type: PokemonType; className?: string; colored?: boolean }> = ({
   type,
   className = 'w-4 h-4',
+  colored = false,
 }) => {
+  const glyph = typeGlyph(type, className)
+  return colored ? React.cloneElement(glyph, { style: { color: TYPE_STYLES[type].iconColor }, 'data-type-color': type }) : glyph
+}
+
+function typeGlyph(type: PokemonType, className: string) {
   switch (type) {
     case 'Ground':
       return (
