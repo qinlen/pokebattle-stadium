@@ -254,6 +254,9 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
               title="Kalkan kırılırsa alınan hasar %35 artar ve hız %35 azalır.">
               {mon.brokenTurns > 0 ? <><ShieldOff size={13} /> Kalkan kırık</>
                 : <><Shield size={13} /> Kalkan {mon.shield}/{mon.maxShield}</>}
+              <em className="shield-hint">
+                {mon.brokenTurns > 0 ? 'hasar +%35 · hız −%35' : 'kırılınca hasar +%35'}
+              </em>
             </span>
           )}
         </div>

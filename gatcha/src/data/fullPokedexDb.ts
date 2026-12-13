@@ -78,8 +78,15 @@ export function statsAtLevel(base: BaseStats, level: number, ivs = PERFECT_IVS) 
   }
 }
 
+// Seviye başına gereken XP eğrisi tek kaynakta tutulur; tablo testi progression.test.ts içinde.
+export const XP_CURVE: readonly number[] = Array.from({ length: 101 }, (_, level) =>
+  level >= 100 ? 0 : Math.round(40 + 8 * level + 0.25 * level ** 2),
+)
+
 export function xpNeededForLevel(level: number): number {
-  return level >= 100 ? 0 : Math.round(40 + 8 * level + 0.25 * level ** 2)
+  if (!Number.isFinite(level) || level >= 100) return 0
+  const index = Math.max(0, Math.min(99, Math.floor(level)))
+  return XP_CURVE[index]
 }
 
 const entriesById = new Map(RAW_POKEDEX.map(p => [p.speciesId, p]))
@@ -229,7 +236,6 @@ export function createPokemonAtLevel(
     xp: 0,
     nextLevelXp: xpNeededForLevel(level),
     skillRanks: Object.fromEntries(learnsetPool.map(id => [id, 1 as const])),
-    skillXp: Object.fromEntries(learnsetPool.map(id => [id, 0])),
     caughtBall: options?.caughtBall,
     caughtBiome: options?.caughtBiome,
     stages: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },

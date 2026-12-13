@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createPokemonAtLevel, xpNeededForLevel } from '../data/fullPokedexDb'
-import { levelAfterBattle, restoreProgression, trainerGold, wildGold, benchShareFor, BENCH_SHARE, BENCH_SHARE_BADGES } from './progression'
+import { createPokemonAtLevel, XP_CURVE, xpNeededForLevel } from '../data/fullPokedexDb'
+import { levelAfterBattle, restoreProgression, trainerGold, wildGold, benchShareFor, BENCH_SHARE, BENCH_SHARE_BADGES, difficulty } from './progression'
 import type { RpgEncounterContext } from '../types/rpg'
 
 const wildContext: RpgEncounterContext = {
@@ -31,6 +31,27 @@ describe('xpNeededForLevel', () => {
     for (let level = 1; level < 99; level++) {
       expect(xpNeededForLevel(level + 1)).toBeGreaterThan(xpNeededForLevel(level))
     }
+  })
+
+  it('XP_CURVE tablosu fonksiyonla birebir aynı', () => {
+    expect(XP_CURVE).toHaveLength(101)
+    for (let level = 0; level < 100; level++) {
+      expect(XP_CURVE[level]).toBe(Math.round(40 + 8 * level + 0.25 * level ** 2))
+      expect(xpNeededForLevel(level)).toBe(XP_CURVE[level])
+    }
+    expect(XP_CURVE[100]).toBe(0)
+  })
+})
+
+describe('difficulty', () => {
+  it('geride kalan oyuncuya alt sınırın altına düşmeyen XP verir', () => {
+    expect(difficulty(22, 30)).toBeCloseTo(0.35, 5)
+    expect(difficulty(20, 40)).toBeCloseTo(0.35, 5)
+  })
+
+  it('eşit seviyede 1, güçlü rakipte 1 üstünde kalır', () => {
+    expect(difficulty(20, 20)).toBe(1)
+    expect(difficulty(30, 20)).toBeGreaterThan(1)
   })
 })
 

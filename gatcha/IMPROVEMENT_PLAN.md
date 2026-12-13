@@ -60,10 +60,10 @@ Tarih: 13 Aralık 2026. Bu plandaki her sayı çalışma ağacındaki koddan vey
 | 1.1 | **EXP Share**: savaşa girmeyen üyeler ×0.5 yerine ×0.75; 3 rozetten sonra ×1.0 | `utils/progression.ts:53` | P0 | ✅ Tamam — Faz 2, `acc2200` |
 | 1.2 | **Savaş içi XP çubuğu**: HUD'daki oyuncu kartına `xp/nextLevelXp` ince çubuk ekle | `components/TopBattleHeader.tsx` | P0 | ✅ Tamam — Faz 2, `acc2200` |
 | 1.3 | **Seviye atlama paneli**: `mapBanner` yerine, savaş sonunda üye başına satır (eski→yeni seviye, stat deltası, öğrenilen hamle) | yeni `components/LevelUpSummary.tsx` | P0 | ✅ Tamam — Faz 2, `acc2200`; çoklu üye Faz 8'de doğrulandı |
-| 1.4 | **Sonraki seviye önizlemesi**: inspector'da "Lv.20 → 21: +3 HP, +1 Atk" | `components/PokemonInspectorModal.tsx` | P1 | ⬜ Yapılmadı |
-| 1.5 | **Eğri tablosunu tek kaynağa indir**: `xpNeededForLevel` yanına `XP_CURVE` sabiti ve tablo testi | `data/fullPokedexDb.ts:81` | P1 | ⬜ Yapılmadı — `XP_CURVE` yok |
-| 1.6 | `skillXp` alanını kaldır veya skill rank ilerlemesine gerçekten bağla | `types/battle.ts:177` | P2 | ⬜ Yapılmadı — alan hâlâ yazılıyor, okunmuyor |
-| 1.7 | **Zorluk tabanlı ölçek**: `difficulty()` alt sınırı 0.08 çok sert; 8 seviye geride XP ~%8'e düşüyor, oyuncu ilerleyemiyor | `utils/progression.ts:42` | P1 | ⬜ Yapılmadı — alt sınır hâlâ 0.08 |
+| 1.4 | **Sonraki seviye önizlemesi**: inspector'da "Lv.20 → 21: +3 HP, +1 Atk" | `components/PokemonInspectorModal.tsx` | P1 | ✅ Tamam — Faz 9, `statRows` + `statsAtLevel` ile delta rozetleri |
+| 1.5 | **Eğri tablosunu tek kaynağa indir**: `xpNeededForLevel` yanına `XP_CURVE` sabiti ve tablo testi | `data/fullPokedexDb.ts:81` | P1 | ✅ Tamam — Faz 9, `XP_CURVE` + tablo testi |
+| 1.6 | `skillXp` alanını kaldır veya skill rank ilerlemesine gerçekten bağla | `types/battle.ts:177` | P2 | ✅ Tamam — Faz 9, alan tipten ve üretimden kaldırıldı |
+| 1.7 | **Zorluk tabanlı ölçek**: `difficulty()` alt sınırı 0.08 çok sert; 8 seviye geride XP ~%8'e düşüyor, oyuncu ilerleyemiyor | `utils/progression.ts:42` | P1 | ✅ Tamam — Faz 9, alt sınır 0.35 + test |
 
 **Kabul kriteri:** 6 üyeli takımda yedek üye, sahaya giren üyenin %75'inden az XP almasın; savaş sonunda her seviye atlayan üye için ayrı satır görünsün; HUD'da XP çubuğu savaş boyunca güncellensin.
 
@@ -102,8 +102,8 @@ Tarih: 13 Aralık 2026. Bu plandaki her sayı çalışma ağacındaki koddan vey
 | 2.1 | Sıra hesabını `computeTimelineSlots` içinde tekilleştir; `playerActsFirst` ondan türetilsin | `App.tsx:400`, `battleEngine.ts:602` | P0 | ✅ Tamam — Faz 3, `8f4c0a0` |
 | 2.2 | Master bot'a %8 gürültü + ikinci en iyi hamleye %20 sapma | `battleEngine.ts:727` | P0 | ✅ Tamam — Faz 3, `8f4c0a0`; birim testli, canlı doğrulanmadı |
 | 2.3 | Duruş tanımını `data/stances.ts` içine taşı; MoveDeck ve StanceAndSynergyBar aynı kaynağı okusun | `components/MoveDeck.tsx:47` | P1 | ✅ Tamam — Faz 3, `8f4c0a0` |
-| 2.4 | Chrono şeridine "gerçekleşti" durumu (`resolvedIndex`) ekle | `components/ChronoTimelineBar.tsx` | P1 | ⬜ Yapılmadı — `resolvedIndex` yok |
-| 2.5 | Combo tetiklendiğinde arena üzerinde kısa vurgu + ses | `components/StadiumViewport.tsx` | P2 | ⬜ Yapılmadı |
+| 2.4 | Chrono şeridine "gerçekleşti" durumu (`resolvedIndex`) ekle | `components/ChronoTimelineBar.tsx` | P1 | ✅ Tamam — Faz 9, `resolvedIndex` + "Gerçekleşti" rozeti |
+| 2.5 | Combo tetiklendiğinde arena üzerinde kısa vurgu + ses | `components/StadiumViewport.tsx` | P2 | ✅ Tamam — Faz 9, `is-combo` animasyonu + `playResonance`; canlı rezonans bu eşleşmede tetiklenmedi |
 | 2.6 | Kalkan kırılması sonrası `brokenTurns` sayacını HUD'da tur sayısıyla göster | `components/TopBattleHeader.tsx` | P2 | 🟡 Kısmi — "Kalkan kırık" etiketi var, tur sayısı yok |
 
 **Kabul kriteri:** Chrono şeridi ile "Önce sen" rozeti her durumda aynı sonucu versin; Master bot 10 tekrarın en az 3'ünde farklı hamle seçsin.
@@ -143,10 +143,10 @@ Tarih: 13 Aralık 2026. Bu plandaki her sayı çalışma ağacındaki koddan vey
 
 | # | İş | Dosya | Öncelik | Durum |
 |---|---|---|---|---|
-| 3.1 | Chrono şeridini `.battle-stage` içine üst-sol overlay olarak taşı; `.battle-field` iki satıra dönsün | `index.css:713`, `StadiumViewport.tsx` | P0 | ⬜ Yapılmadı — şerit hâlâ ayrı grid satırı (`grid-row: 2`) |
+| 3.1 | Chrono şeridini `.battle-stage` içine üst-sol overlay olarak taşı; `.battle-field` iki satıra dönsün | `index.css:713`, `StadiumViewport.tsx` | P0 | ✅ Tamam — Faz 9, `.chrono-overlay`; arena 360'ta 183 → 227 px |
 | 3.2 | Oyuncu HUD kartına XP çubuğu (HP çubuğunun altında, 3 px) | `components/TopBattleHeader.tsx` | P0 | ✅ Tamam — Faz 2, `acc2200` |
-| 3.3 | 520 px altında kompakt şerit: etiket yerine `Clock` ikonu + ilk 3 slot + `+2` sayacı | `components/ChronoTimelineBar.tsx` | P1 | ⬜ Yapılmadı — 520 px altında etiket ve fazla slot gizleniyor, kompakt biçim yok |
-| 3.4 | `.team-panel` yüksekliğini üye sayısına göre ayarla (`max-height: min(57%, 92px + 44px × üye)`) | `index.css:1021` | P2 | ⬜ Yapılmadı — sabit `max-height: 57%` |
+| 3.3 | 520 px altında kompakt şerit: etiket yerine `Clock` ikonu + ilk 3 slot + `+2` sayacı | `components/ChronoTimelineBar.tsx` | P1 | ✅ Tamam — Faz 9, 3 slot + `+N` sayacı |
+| 3.4 | `.team-panel` yüksekliğini üye sayısına göre ayarla (`max-height: min(57%, 92px + 44px × üye)`) | `index.css:1021` | P2 | ✅ Tamam — Faz 9, `--team-size` değişkeni |
 | 3.5 | 360 px genişlikte gerçek viewport doğrulaması (önceki turda yapılamadı) | — | P0 | ✅ Tamam — Faz 7/8, 360×640 ölçüldü, taşma 0 |
 
 **Kabul kriteri:** 596×849'da arena ≥ 400 px; 360×640'ta yatay taşma yok ve Chrono şeridi okunur.
@@ -175,9 +175,9 @@ Tarih: 13 Aralık 2026. Bu plandaki her sayı çalışma ağacındaki koddan vey
 |---|---|---|---|---|
 | 4.1 | Tüm İngilizce arayüz metinlerini Türkçeye çevir | 4 dosya (yukarıda) | P0 | ✅ Tamam — Faz 4, `53e629e` |
 | 4.2 | İlk karşılaşmada tek seferlik ipucu balonu (kalkan, rezonans, duruş) — `localStorage` ile bir kez | yeni `components/MechanicHint.tsx` | P1 | ✅ Tamam — Faz 4, `53e629e`; DOM ile doğrulandı, görüntü alınmadı |
-| 4.3 | Kalkan ve rezonans etiketlerine kalıcı kısa açıklama (title yerine görünür alt metin) | `TopBattleHeader.tsx`, `StadiumViewport.tsx` | P1 | ⬜ Yapılmadı — açıklamalar hâlâ `title` içinde |
+| 4.3 | Kalkan ve rezonans etiketlerine kalıcı kısa açıklama (title yerine görünür alt metin) | `TopBattleHeader.tsx`, `StadiumViewport.tsx` | P1 | ✅ Tamam — Faz 9, `.shield-hint` ve `.stage-resonance-hint` |
 | 4.4 | Günlük satırlarını `kind`'a göre renk/ikon ile ayır | `components/BattleLogPanel.tsx` | P2 | 🟡 Kısmi — zafer/yenilgi rengi ve yazı ağırlığı var, ikon yok |
-| 4.5 | Rehberde "ilk 5 dakika" bölümü: tek ekran, 4 madde | `components/GameGuideModal.tsx` | P2 | ⬜ Yapılmadı |
+| 4.5 | Rehberde "ilk 5 dakika" bölümü: tek ekran, 4 madde | `components/GameGuideModal.tsx` | P2 | ✅ Tamam — Faz 9, "İlk 5 Dakika" sekmesi varsayılan |
 
 **Kabul kriteri:** `grep -rn "[A-Z][a-z]* [a-z]*" src/components` ile bulunan kullanıcı metinlerinde İngilizce cümle kalmasın.
 
@@ -228,13 +228,13 @@ Sapma: 3.1 (Chrono overlay) yapılmadı, 4.1 Faz 4'te `53e629e` ile tamamlandı.
 2.1, 2.2, 2.3, 1.7. Tek sıra kaynağı, öngörülemez Master bot, tek duruş tanımı.
 Sapma: 1.7 (zorluk alt sınırı) yapılmadı.
 
-### Faz 4 — Öğretim ve cila (1 gün) — 🟡 Kısmi, `53e629e`
+### Faz 4 — Öğretim ve cila (1 gün) — ✅ Tamam, `53e629e`
 4.2, 4.3, 2.4, 3.3, 1.4, 5.3, 5.4.
-Tamam: 4.2, 5.3, 5.4. Yapılmayan: 4.3, 2.4, 3.3, 1.4.
+Tamam: 4.2, 5.3, 5.4 (Faz 4); 4.3, 2.4, 3.3, 1.4 Faz 9'da kapandı.
 
 ### Faz 5 — Yapısal (isteğe bağlı) — 🟡 Kısmi, `5d304a3`
 5.5, 2.5, 2.6, 4.4, 4.5, 3.4, 1.6.
-Tamam: 5.5. Kısmi: 2.6, 4.4. Yapılmayan: 2.5, 4.5, 3.4, 1.6.
+Tamam: 5.5; 2.5, 4.5, 3.4, 1.6 Faz 9'da kapandı. Kalan kısmi: 2.6, 4.4.
 
 ### Faz 6 — Savaş akışı ve paket (planda yoktu) — ✅ Tamam, `bfd0ecb`
 `executeSingleAttack` ve `handleUseMove` `useBattle`'a taşındı, ESLint uyarıları 0'a indi, `pokedex-data` ilk açılıştan ertelendi (`React.lazy` + `.boot-splash`). Giriş chunk'ı 421,74 kB → 2,25 kB.
@@ -244,6 +244,9 @@ Tamam: 5.5. Kısmi: 2.6, 4.4. Yapılmayan: 2.5, 4.5, 3.4, 1.6.
 
 ### Faz 8 — 360 px hamle satırı ve çoklu seviye (planda yoktu) — ✅ Tamam, `8f7f7cf`
 400 px altında hamle kartları tek satır yatay kaydırma; 360×640'ta arena 111 → 183 px, hamle paneli 261 → 189 px. `LevelUpSummary` iki üyeli takımda doğrulandı ("2 Pokémon seviye atladı!", saha +9 XP / yedek +7 XP).
+
+### Faz 9 — Kalan 11 görev (planda yoktu) — ✅ Tamam
+1.4, 1.5, 1.6, 1.7, 2.4, 2.5, 3.1, 3.3, 3.4, 4.3, 4.5. Chrono şeridi arena içine overlay oldu (arena 360'ta 227 px, 596'da 339 px, 1280'de 323 px), `resolvedIndex` ile "Gerçekleşti" rozeti, `+N` kompakt şerit, `XP_CURVE` tablosu, zorluk alt sınırı 0.35, inspector seviye önizlemesi, görünür kalkan/rezonans alt metni, "İlk 5 Dakika" sekmesi. `npm run check` 81 test, 0 uyarı.
 
 ---
 

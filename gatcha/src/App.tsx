@@ -335,6 +335,7 @@ export function App() {
     dragonDanceAura, setDragonDanceAura,
     floatingTexts, spawnFloatingText,
     secondsLeft, setSecondsLeft, timerPaused, setTimerPaused,
+    resolvedIndex, comboPulse,
     executeSingleAttack, handleUseMove,
   } = useBattle({
     initialLogs: () => {
@@ -1801,10 +1802,6 @@ export function App() {
                   }}
                 />
 
-                <div className="chrono-slot">
-                  <ChronoTimelineBar slots={timelineSlots} tacticalMode={tacticalMode} themeMode={themeMode} />
-                </div>
-
                 <div className="stance-slot">
                   <StanceAndSynergyBar
                     tacticalMode={tacticalMode}
@@ -1847,6 +1844,15 @@ export function App() {
                   regionId={currentRegion.id}
                   isRpgBattle={isRpgBattle}
                   onCycleWeather={handleCycleWeather}
+                  chronoOverlay={
+                    <ChronoTimelineBar
+                      slots={timelineSlots}
+                      tacticalMode={tacticalMode}
+                      themeMode={themeMode}
+                      resolvedIndex={resolvedIndex}
+                    />
+                  }
+                  comboPulse={comboPulse}
                 />
               </div>
               <MoveDeck

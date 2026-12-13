@@ -48,9 +48,9 @@ export function trainerGold(reward: number, rematch: boolean) {
   return rematch ? Math.round(reward * 0.2) : reward
 }
 
-function difficulty(foe: number, own: number) {
+export function difficulty(foe: number, own: number) {
   const gap = foe - own
-  return gap >= 0 ? 1 + Math.min(0.55, gap * 0.085) : Math.max(0.08, 0.83 ** Math.max(0, -gap - 2))
+  return gap >= 0 ? 1 + Math.min(0.55, gap * 0.085) : Math.max(0.35, 0.83 ** Math.max(0, -gap - 2))
 }
 
 export function wildGold(foe: PokemonInstance, teamLevel: number) {

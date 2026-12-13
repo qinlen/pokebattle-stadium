@@ -720,9 +720,27 @@
   grid-template-rows: minmax(0, 1fr) auto;
   gap: var(--gap);
 }
-.battle-field { grid-template-rows: auto auto auto minmax(0, 1fr); gap: 0; overflow: hidden; position: relative; }
-.chrono-slot { padding: 0 clamp(16px, 1.6vw, 30px) 8px; min-width: 0; }
-.chrono-slot:empty { display: none; }
+.battle-field { grid-template-rows: auto auto minmax(0, 1fr); gap: 0; overflow: hidden; position: relative; }
+.chrono-overlay {
+  position: absolute;
+  top: 8px;
+  inset-inline: 8px;
+  z-index: 31;
+  pointer-events: none;
+}
+.chrono-more {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 26px;
+  padding: 2px 5px;
+  border-radius: 8px;
+  border: 1px dashed currentColor;
+  font-size: 10px;
+  font-weight: 800;
+  opacity: .75;
+}
 .stance-slot { padding: 0 clamp(16px, 1.6vw, 30px) 8px; min-width: 0; }
 .stance-slot:empty { display: none; }
 .mechanic-hint {
@@ -765,15 +783,17 @@
   .mechanic-hint { width: calc(100% - 24px); left: 12px; bottom: 8px; font-size: 10px; }
 }
 .battle-field > .battle-hud { grid-row: 1; }
-.battle-field > .chrono-slot { grid-row: 2; }
-.battle-field > .stance-slot { grid-row: 3; }
-.battle-field > .battle-stage { grid-row: 4; }
+.battle-field > .stance-slot { grid-row: 2; }
+.battle-field > .battle-stage { grid-row: 3; }
 @media (max-width: 520px) {
   .chrono-label { display: none; }
-  .chrono-slots > *:nth-child(n+6) { display: none; }
+  .chrono-chip[data-index="3"], .chrono-arrow[data-arrow-after="2"] { display: none; }
+  .chrono-more { display: inline-flex; }
   .chrono-name { max-width: 44px; }
-  .chrono-slot { padding-bottom: 6px; }
-  .chrono-slot > div { padding-block: 4px; }
+  .chrono-overlay { top: 6px; inset-inline: 6px; }
+  .chrono-overlay > div { padding-block: 4px; }
+  .battle-stage .chrono-overlay ~ .stage-info { top: 52px; }
+  .shield-hint { display: none; }
   .stance-slot { padding-bottom: 6px; }
   .stance-slot > div { padding: 5px 8px; gap: 5px; border-radius: 14px; }
   .stance-label { display: none; }
@@ -975,9 +995,24 @@
 .stage-order svg, .stage-weather svg { color: #ffda6e; }
 .stage-weather[data-weather=rain] svg { color: #7ddaff; }
 .stage-resonance { background: #392861e6; }
+.stage-resonance-hint {
+  font-style: normal;
+  font-weight: 600;
+  opacity: .82;
+  border-left: 1px solid #ffffff61;
+  padding-left: 6px;
+}
+@keyframes combo-flash {
+  0% { box-shadow: inset 0 0 0 0 rgba(251, 191, 36, 0); }
+  30% { box-shadow: inset 0 0 0 3px rgba(251, 191, 36, .85), inset 0 0 60px rgba(251, 191, 36, .35); }
+  100% { box-shadow: inset 0 0 0 0 rgba(251, 191, 36, 0); }
+}
+.battle-stage.is-combo { animation: combo-flash 700ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .battle-stage.is-combo { animation: none; } }
 .stage-location svg { color: #76f1ce; }
 .weather-effect { font-weight: 600; border-left: 1px solid #ffffff61; padding-left: 7px; }
 .stage-hazards { top: auto; bottom: 5px; }
+.battle-stage .chrono-overlay ~ .stage-info { top: 62px; }
 .stage-hazards span { background: #63310dec; font-size: 11px; }
 @container (width < 795px) {
   .stage-info > * { font-size: 11px; gap: 4px; padding: 5px 7px; }
@@ -997,7 +1032,8 @@
     border-radius: 6px;
     border: 0;
   }
-  .stage-resonance { order: 1; position: absolute; right: 0; top: 30px; }
+  .stage-resonance { order: 1; position: absolute; right: 0; top: 30px; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .stage-resonance-hint { border-left: 0; padding-left: 0; font-size: 9px; }
 }
 @container (width < 370px) {
   .stage-info > *, .stage-hazards span { font-size: 10px; padding: 4px; }
@@ -1107,7 +1143,7 @@
 .move-dock > button { flex: 1; }
 .battle-panels { display: flex; flex-direction: column; gap: var(--gap); height: 100%; min-height: 0; }
 .team-panel, .log-panel { display: flex; flex-direction: column; min-height: 0; }
-.team-panel { flex: none; padding: 12px; gap: 9px; max-height: 57%; overflow-y: auto; }
+.team-panel { flex: none; padding: 12px; gap: 9px; max-height: min(57%, calc(92px + 44px * var(--team-size, 6))); overflow-y: auto; }
 .team-keys { color: var(--muted); justify-content: space-between; }
 @media (pointer: coarse) {
   .team-keys, .map-keys { display: none; }
@@ -1203,6 +1239,7 @@
   .turn-clock button, .turn-clock svg { width: 40px; height: 40px; }
   .turn-clock button span { font-size: 10px; }
   .shield-count { gap: 2px; }
+.shield-hint { font-style: normal; font-weight: 600; opacity: .72; font-size: 9px; white-space: nowrap; }
   .battle-hud { gap: 7px; padding: 7px 9px; }
   .inspect-mon { width: 20px; }
   .stance-controls { width: 100%; justify-content: space-between; gap: 4px; }

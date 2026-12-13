@@ -30,7 +30,7 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
 }) => {
   const isCyber = themeMode === 'cyber'
   return (
-    <aside className="team-panel game-panel battle-scroll">
+    <aside className="team-panel game-panel battle-scroll" style={{ '--team-size': team.length } as React.CSSProperties}>
       <div className="flex items-center justify-between px-1">
         <h2 className="flex items-center gap-2 font-extrabold text-[15px]">
           <Users size={17} className="text-teal-500" /> Takımın

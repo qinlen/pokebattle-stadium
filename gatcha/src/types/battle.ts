@@ -174,7 +174,6 @@ export interface PokemonInstance {
   xp?: number
   nextLevelXp?: number
   skillRanks?: Record<string, 1 | 2 | 3>
-  skillXp?: Record<string, number>
   caughtBall?: BallType
   caughtBiome?: string
   stages: Record<StatKey, number> & Partial<Record<'accuracy' | 'evasion', number>>

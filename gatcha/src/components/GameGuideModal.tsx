@@ -26,7 +26,7 @@ interface GameGuideModalProps {
   onClose: () => void
 }
 
-type GuideTab = 'battle' | 'types' | 'rpg' | 'controls'
+type GuideTab = 'start' | 'battle' | 'types' | 'rpg' | 'controls'
 
 const ALL_TYPES: PokemonType[] = [
   'Normal',
@@ -113,7 +113,7 @@ const RESONANCE_COMBOS: { t1: PokemonType; t2: PokemonType }[] = [
 ]
 
 export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose }) => {
-  const [tab, setTab] = useState<GuideTab>('battle')
+  const [tab, setTab] = useState<GuideTab>('start')
 
   // Interactive Aegis Shield simulator
   const [simShield, setSimShield] = useState(3)
@@ -231,6 +231,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
         {/* Navigation Tabs */}
         <div className="px-5 py-2.5 bg-slate-50 border-b border-slate-200/80 flex items-center gap-2 overflow-x-auto">
           {[
+            { id: 'start' as const, label: 'İlk 5 Dakika', icon: Sparkles },
             { id: 'battle' as const, label: 'Savaş Mekanikleri', icon: Swords },
             { id: 'types' as const, label: 'Tür & Hasar Matrisi', icon: Layers },
             { id: 'rpg' as const, label: 'RPG, Yakalama & Evrim', icon: Compass },
@@ -258,6 +259,56 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
 
         {/* Body Content */}
         <div className="p-5 overflow-y-auto space-y-5 battle-scroll bg-gradient-to-b from-white to-slate-50/60">
+          {/* TAB 0: FIRST FIVE MINUTES */}
+          {tab === 'start' && (
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-teal-200/80 bg-gradient-to-br from-teal-50/80 via-white to-emerald-50/60 p-4">
+                <h3 className="font-black text-sm text-slate-900">İlk 5 dakikada dört şey yeter</h3>
+                <p className="mt-1 text-[11px] font-semibold text-slate-600">
+                  Bu ekranı okuduktan sonra arenaya dönebilirsin. Ayrıntılar diğer sekmelerde.
+                </p>
+              </div>
+              {[
+                {
+                  icon: Swords,
+                  title: '1. Duruşunu seç',
+                  body: 'Saldırı hasarı büyütür, Savunma gelen hasarı azaltır, Hız sırayı öne çeker. Q tuşu duruşu değiştirir.',
+                },
+                {
+                  icon: Shield,
+                  title: '2. Kalkanı kır',
+                  body: 'Her Pokémon 3 kalkanla başlar. Kalkan kırılınca alınan hasar %35 artar, hız %35 düşer.',
+                },
+                {
+                  icon: Zap,
+                  title: '3. Rezonans zincirini kur',
+                  body: 'Uyumlu iki türü art arda kullanırsan rezonans tetiklenir: +%20-24 hasar ve ekstra kalkan kırma.',
+                },
+                {
+                  icon: Gauge,
+                  title: '4. Sıra şeridini oku',
+                  body: 'Arena üstündeki şerit bu tur kimin önce vurduğunu gösterir. Gerçekleşen hamleler işaretlenir.',
+                },
+              ].map((item) => {
+                const Icon = item.icon
+                return (
+                  <div
+                    key={item.title}
+                    className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xs"
+                  >
+                    <div className="w-8 h-8 rounded-xl bg-[#1D243B] text-amber-300 flex items-center justify-center flex-shrink-0">
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-black text-slate-900">{item.title}</h4>
+                      <p className="mt-0.5 text-[11px] font-semibold leading-relaxed text-slate-600">{item.body}</p>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
           {/* TAB 1: BATTLE MECHANICS */}
           {tab === 'battle' && (
             <div className="space-y-5">

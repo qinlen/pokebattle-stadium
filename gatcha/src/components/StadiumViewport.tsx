@@ -44,6 +44,8 @@ interface StadiumViewportProps {
   regionId?: string
   isRpgBattle?: boolean
   onCycleWeather?: () => void
+  chronoOverlay?: React.ReactNode
+  comboPulse?: boolean
 }
 
 const WEATHER_LABELS = WEATHER_DEFS
@@ -102,6 +104,8 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
   regionId = 'verdant-meadow',
   isRpgBattle = false,
   onCycleWeather,
+  chronoOverlay,
+  comboPulse = false,
 }) => {
   const [freeArenaStageIdx, setFreeArenaStageIdx] = useState(0)
   const playerArt = useRef<HTMLDivElement>(null)
@@ -130,10 +134,12 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
       data-powered={playerMon.awakened || overdriveActive}
       className={`battle-stage relative w-full overflow-hidden bg-slate-900 select-none transition-transform duration-300 ${
         arenaShake ? 'animate-arena-shake' : ''
-      } ${shieldBreakBanner ? 'scale-[1.018]' : ''}`}
+      } ${shieldBreakBanner ? 'scale-[1.018]' : ''} ${comboPulse ? 'is-combo' : ''}`}
     >
       <img className="battle-landscape" src={stage.image} alt={stage.label} />
       <BattleWeather weather={weather} />
+
+      {chronoOverlay && <div className="chrono-overlay">{chronoOverlay}</div>}
 
       <div className="stage-info">
         {!isRpgBattle && (
@@ -154,6 +160,7 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
         {!result && tacticalMode && resonance?.lastType && (
           <span className="stage-resonance" title="Son hamlenin türü, uyumlu bir sonraki hamleyle rezonans oluşturur">
             {typeNames[resonance.lastType]} alanı
+            <em className="stage-resonance-hint">uyumlu hamle +%20-24 hasar</em>
           </span>
         )}
         {tacticalMode && !result && (

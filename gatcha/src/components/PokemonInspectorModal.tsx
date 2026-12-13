@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { ArrowUpCircle, Columns3, Shield, Sparkles, Star, Swords, X } from 'lucide-react'
-import { findPokedexTemplate, getAbilityDefinition, getMoveById } from '../data/fullPokedexDb'
+import { findPokedexTemplate, getAbilityDefinition, getMoveById, statsAtLevel } from '../data/fullPokedexDb'
 import { ITEMS } from '../data/pokemonData'
 import { TYPE_STYLES } from '../data/typeChart'
 import { PokemonInstance } from '../types/battle'
@@ -55,6 +55,20 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
     .filter((m): m is NonNullable<typeof m> => Boolean(m))
   const learnset = findPokedexTemplate(mon.speciesId)?.learnset ?? {}
   const upcoming = Object.entries(learnset).filter(([id, level]) => level > mon.level && !mon.learnsetPool?.includes(id))
+
+  const nextLevelStats = mon.level < 100 && mon.baseStats
+    ? statsAtLevel(mon.baseStats, mon.level + 1, ivs)
+    : null
+  const nextLevelDeltas: { key: string; label: string; delta: number }[] = []
+  if (nextLevelStats) {
+    const hpDelta = nextLevelStats.maxHp - mon.maxHp
+    if (hpDelta > 0) nextLevelDeltas.push({ key: 'hp', label: 'HP', delta: hpDelta })
+    for (const row of statRows) {
+      if (row.key === 'hp') continue
+      const delta = nextLevelStats.stats[row.key] - mon.stats[row.key]
+      if (delta > 0) nextLevelDeltas.push({ key: row.key, label: row.label, delta })
+    }
+  }
 
   return (
     <div
@@ -206,8 +220,23 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                 ))}
               </div>
               <p className="mt-3 text-[11px] text-slate-600 leading-relaxed">
-                BST, türün baz statları toplamıdır. IV bu Pokémon’a özeldir ve evrimde korunur. ★ 31 en yüksek değerdir.
+                BST, türün baz statları toplamıdır. IV bu Pokémon'a özeldir ve evrimde korunur. ★ 31 en yüksek değerdir.
               </p>
+              {nextLevelDeltas.length > 0 && (
+                <div className="mt-2 flex flex-wrap items-center gap-1">
+                  <span className="text-[10px] font-extrabold text-teal-700">
+                    Lv.{mon.level} → {mon.level + 1}
+                  </span>
+                  {nextLevelDeltas.map((delta) => (
+                    <span
+                      key={delta.key}
+                      className="px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 text-[10px] font-bold tabular-nums"
+                    >
+                      {delta.label} +{delta.delta}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="space-y-3">

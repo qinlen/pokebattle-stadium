@@ -149,6 +149,9 @@ export interface BattleState {
   setTimerPaused: Dispatch<SetStateAction<boolean>>
   resetTimer: () => void
 
+  resolvedIndex: number
+  comboPulse: boolean
+
   executeSingleAttack: (
     attackerSide: 'player' | 'foe',
     move: MoveInstance,
@@ -220,6 +223,8 @@ export function useBattle(options: UseBattleOptions): BattleState {
 
   const [secondsLeft, setSecondsLeft] = useState(TURN_SECONDS)
   const [timerPaused, setTimerPaused] = useState(false)
+  const [resolvedIndex, setResolvedIndex] = useState(0)
+  const [comboPulse, setComboPulse] = useState(false)
 
   const weatherRef = useRef(weather)
   useEffect(() => { weatherRef.current = weather }, [weather])
@@ -668,6 +673,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
       setSwitchMode(false)
       setHoveredMoveIdx(null)
       setPhase('ANIMATING')
+      setResolvedIndex(0)
 
       let pTeam = [...playerTeam]
       let fTeam = [...foeTeam]
@@ -709,6 +715,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
         fTeam = res1.fTeam
         fieldType = res1.nextFieldType
         if (res1.triggeredReaction) comboCount += 1
+        setResolvedIndex(1)
 
         if (res1.defenderFainted) {
           const rep = await handleFoeReplacement(fTeam, currentTurn)
@@ -737,6 +744,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
           pTeam = res2.pTeam
           fTeam = res2.fTeam
           fieldType = res2.nextFieldType
+          setResolvedIndex(2)
 
           if (res2.attackerFainted) {
             const rep = await handleFoeReplacement(fTeam, currentTurn)
@@ -772,6 +780,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
         pTeam = res1.pTeam
         fTeam = res1.fTeam
         fieldType = res1.nextFieldType
+        setResolvedIndex(1)
 
         if (res1.attackerFainted) {
           const rep = await handleFoeReplacement(fTeam, currentTurn)
@@ -809,6 +818,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
             fTeam = res2.fTeam
             fieldType = res2.nextFieldType
             if (res2.triggeredReaction) comboCount += 1
+            setResolvedIndex(2)
 
             if (res2.defenderFainted) {
               const rep = await handleFoeReplacement(fTeam, currentTurn)
@@ -825,6 +835,11 @@ export function useBattle(options: UseBattleOptions): BattleState {
       }
 
       setResonance({ lastType: fieldType, comboCount })
+      if (comboCount > resonance.comboCount) {
+        setComboPulse(true)
+        soundEngine.playResonance()
+        window.setTimeout(() => setComboPulse(false), 700)
+      }
       const eot = await applyEndOfTurnEffects(pTeam, fTeam, pIdx, fIdx, currentTurn)
       pTeam = eot.pTeam
       fTeam = eot.fTeam
@@ -914,6 +929,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     dragonDanceAura, setDragonDanceAura,
     floatingTexts, spawnFloatingText,
     secondsLeft, setSecondsLeft, timerPaused, setTimerPaused, resetTimer,
+    resolvedIndex, comboPulse,
     executeSingleAttack, handleUseMove,
   }
 }
