@@ -165,7 +165,13 @@ function loadSavedRpg(): PersistedRpg | null {
     if (!raw) return null
     const parsed = JSON.parse(raw) as PersistedRpg
     if (!parsed.party || parsed.party.length === 0) return null
-    return { ...parsed, party: parsed.party.map(restoreProgression), pcBox: (parsed.pcBox ?? []).map(restoreProgression) }
+    // Tek bir bozuk Pokémon kaydı tüm macerayı silmesin: yüklenemeyenler atlanır.
+    const restore = (list: PokemonInstance[] | undefined) => (Array.isArray(list) ? list : []).flatMap(mon => {
+      try { return [restoreProgression(mon)] } catch { return [] }
+    })
+    const party = restore(parsed.party)
+    if (party.length === 0) return null
+    return { ...parsed, party, pcBox: restore(parsed.pcBox) }
   } catch {
     return null
   }
@@ -236,11 +242,15 @@ export function App() {
       inventory,
       pokedex: pokedexDiscovery,
     }
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(payload))
-    } catch {
-      // ignore storage quota
-    }
+    // Her adımda yazmak yerine kısa bir gecikmeyle birleştirilir.
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(payload))
+      } catch {
+        // ignore storage quota
+      }
+    }, 400)
+    return () => window.clearTimeout(timer)
   }, [
     badges,
     currentRegionId,

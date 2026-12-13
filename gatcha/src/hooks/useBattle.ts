@@ -24,6 +24,7 @@ import {
   resolveMoveEffects,
   turnOrder,
 } from '../utils/battleEngine'
+import { resolveActionStatus } from '../utils/moveRules'
 import { soundEngine } from '../utils/soundEngine'
 
 export const TURN_SECONDS = 18
@@ -284,10 +285,12 @@ export function useBattle(options: UseBattleOptions): BattleState {
       }
     }
 
-    const incapacitated = attacker.status === 'FRZ' || (attacker.status === 'SLP' && !['sleeptalk', 'snore'].includes(move.id))
+    // Uyku birkaç tur sürer (her denemede 1/3 uyanma), donma ise her denemede %20 çözülür.
+    // Uyanan/çözülen Pokémon aynı turda hamlesini yapar.
+    const { incapacitated, recovers } = resolveActionStatus(attacker.status, move.id, Math.random())
     if (attacker.flinched || incapacitated) {
       const reason = attacker.flinched ? 'İrkildi' : attacker.status === 'SLP' ? 'Uyuyor' : 'Dondu'
-      const ready: PokemonInstance = { ...attacker, hasActed: true, flinched: false, status: incapacitated ? 'none' : attacker.status }
+      const ready: PokemonInstance = { ...attacker, hasActed: true, flinched: false, status: attacker.status }
       if (attackerSide === 'player') {
         pTeam = pTeam.map((m, i) => i === pIdx ? ready : m)
         setPlayerTeam(pTeam)
@@ -306,7 +309,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
       m.id === move.id ? { ...m, pp: Math.max(0, m.pp - 1) } : m,
     )
     const updatedAttacker: PokemonInstance = { ...attacker, moves: nextAttackerMoves, hasActed: true,
-      status: attacker.status === 'SLP' ? 'none' : attacker.status }
+      status: recovers ? 'none' : attacker.status }
     if (attackerSide === 'player') {
       pTeam = pTeam.map((m, i) => (i === pIdx ? updatedAttacker : m))
       setPlayerTeam(pTeam)
@@ -663,7 +666,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     tacticalMode,
   ])
 
-  const handleUseMove = useCallback(
+  const resolveTurn = useCallback(
     async (moveIndex: number) => {
       if (busyRef.current || phase !== 'IDLE') return
       const move = battleMoves[moveIndex]
@@ -915,6 +918,19 @@ export function useBattle(options: UseBattleOptions): BattleState {
       turn,
     ],
   )
+
+  // Tur çözümü sırasında beklenmedik bir hata olursa kilit açılır; aksi halde
+  // busyRef ve 'ANIMATING' evresi takılı kalır ve oyuncu hamle yapamaz.
+  const handleUseMove = useCallback(async (moveIndex: number) => {
+    try {
+      await resolveTurn(moveIndex)
+    } catch (error) {
+      console.error('Tur çözümü başarısız oldu', error)
+      busyRef.current = false
+      setPhase('IDLE')
+      setPromptText('Bir hata oluştu, hamleni tekrar seç.')
+    }
+  }, [busyRef, resolveTurn, setPhase, setPromptText])
 
   return {
     logs, setLogs, appendLog,

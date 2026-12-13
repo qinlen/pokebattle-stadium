@@ -8,6 +8,7 @@ import {
   moveAccuracy,
   rankedMove,
   rankedPower,
+  resolveActionStatus,
   STAGE_LIMIT,
   supportHealing,
   targetsOpponent,
@@ -154,5 +155,25 @@ describe('supportHealing', () => {
   it('rank başına %5 iyileştirme ekler', () => {
     expect(supportHealing({ ...tackle, healPercent: 35 }, 1)).toBe(35)
     expect(supportHealing({ ...tackle, healPercent: 35 }, 3)).toBe(45)
+  })
+})
+
+describe('uyku ve donma', () => {
+  it('uyurken düşük zarda uyanır, yüksek zarda hamle yapamaz', () => {
+    expect(resolveActionStatus('SLP', 'tackle', 0.1)).toEqual({ incapacitated: false, recovers: true })
+    expect(resolveActionStatus('SLP', 'tackle', 0.9)).toEqual({ incapacitated: true, recovers: false })
+  })
+  it('donukken %20 ihtimalle çözülür', () => {
+    expect(resolveActionStatus('FRZ', 'tackle', 0.19)).toEqual({ incapacitated: false, recovers: true })
+    expect(resolveActionStatus('FRZ', 'tackle', 0.2)).toEqual({ incapacitated: true, recovers: false })
+  })
+  it('Sleep Talk ve Snore uyurken kullanılabilir ve uykuyu bozmaz', () => {
+    expect(resolveActionStatus('SLP', 'sleeptalk', 0.99)).toEqual({ incapacitated: false, recovers: false })
+    expect(resolveActionStatus('SLP', 'snore', 0.99)).toEqual({ incapacitated: false, recovers: false })
+  })
+  it('diğer durumlar hamleyi engellemez', () => {
+    for (const s of ['none', 'BRN', 'PAR', 'PSN'] as const) {
+      expect(resolveActionStatus(s, 'tackle', 0.99)).toEqual({ incapacitated: false, recovers: false })
+    }
   })
 })

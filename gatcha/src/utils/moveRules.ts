@@ -240,6 +240,17 @@ export function canApplyStatus(mon: PokemonInstance, condition: Exclude<StatusCo
   return !mon.types.includes('Steel') && !mon.types.includes('Poison')
 }
 
+export const SLEEP_WAKE_CHANCE = 1 / 3
+export const FREEZE_THAW_CHANCE = 0.2
+
+// Uyku/donma durumundaki Pokémon hamle denerken: hamle yapamaz mı, durumdan çıkar mı?
+// Sleep Talk ve Snore uyurken kullanılabilir. `roll` [0,1) aralığında bir rastgele sayıdır.
+export function resolveActionStatus(status: StatusCondition, moveId: string, roll: number) {
+  const stuck = status === 'FRZ' || (status === 'SLP' && !['sleeptalk', 'snore'].includes(moveId))
+  const recovers = stuck && roll < (status === 'SLP' ? SLEEP_WAKE_CHANCE : FREEZE_THAW_CHANCE)
+  return { incapacitated: stuck && !recovers, recovers }
+}
+
 function describeChanges(changes: Changes, target: string, chance: number) {
   const parts: string[] = []
   for (const delta of new Set(Object.values(changes))) {
@@ -282,8 +293,8 @@ export function describeMove(move: MoveDefinition, rank = 1, moves?: MoveDefinit
       BRN: 'yakar. Fiziksel saldırısı yarıya iner ve tur sonunda azami canının 1/16’sını kaybeder. Ateş türleri bağışıktır.',
       PSN: 'zehirler. Tur sonunda azami canının 1/8’ini kaybeder. Zehir ve Çelik türleri bağışıktır.',
       PAR: 'felç eder. Hızı yarıya iner. Elektrik türleri bağışıktır.',
-      SLP: 'uyutur. Sıradaki hamlesini kaçırır.',
-      FRZ: 'dondurur. Sıradaki hamlesini kaçırır. Buz türleri bağışıktır.',
+      SLP: 'uyutur. Her tur 1/3 ihtimalle uyanır; uyurken hamle yapamaz.',
+      FRZ: 'dondurur. Her tur %20 ihtimalle çözülür; donukken hamle yapamaz. Buz türleri bağışıktır.',
     }[condition]
     parts.push(`Rakibi ${chance < 1 ? `%${Math.round(chance * 100)} ihtimalle ` : ''}${effect}`)
   }
