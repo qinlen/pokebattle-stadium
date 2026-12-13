@@ -40,9 +40,15 @@ export function BattleWeather({ weather }: { weather: WeatherBiome }) {
             const y = endY - (1 - age) * (endY + 35)
             const x = endX + (endY - y) * 0.29
             const length = (0.024 + d * 0.052) * Math.min(height, 520)
-            c.globalAlpha = 0.25 + d * 0.53
-            c.lineWidth = 0.7 + d * 1.1
+            c.globalAlpha = 0.21 + d * 0.45
+            c.lineWidth = 0.5 + d * 1.15
             c.moveTo(x, y)
+            c.lineTo(x + length * 0.16, y - length * 0.55)
+            c.stroke()
+            c.beginPath()
+            c.globalAlpha *= 0.55
+            c.lineWidth *= 0.7
+            c.moveTo(x + length * 0.16, y - length * 0.55)
             c.lineTo(x + length * 0.29, y - length)
           } else {
             const ring = (age - 1) * 0.76 / 0.24
@@ -55,10 +61,10 @@ export function BattleWeather({ weather }: { weather: WeatherBiome }) {
         } else if (weather === 'sand') {
           const x = fract(p.x + t * (0.32 + d * 0.57)) * (width + 80) - 40
           const y = height * (p.y + 0.036 * Math.sin(t * 4 + p.phase * 20 + x / 110))
-          const trail = i % 5 ? 1 + d * 4 : 12 + d * 42
+          const trail = i % 8 ? 0.4 + d * 2 : 7 + d * 19
           c.globalAlpha = 0.25 + d * 0.5
           c.strokeStyle = i % 3 ? '#ffde89' : '#99501e'
-          c.lineWidth = 0.7 + d * 2
+          c.lineWidth = 0.5 + d * 1.6
           c.beginPath()
           c.moveTo(x, y)
           c.lineTo(x + trail, y - trail * 0.11)

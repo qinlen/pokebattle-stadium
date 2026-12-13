@@ -11,6 +11,7 @@ import type {
   StanceType,
   WeatherBiome,
 } from '../types/battle'
+import { MEGA_TURNS } from '../types/battle'
 import { FAINT_MS } from '../components/BattlePresence'
 import { DRAGON_DANCE_BOOST_MS, type DragonDanceCast } from '../components/DragonDance'
 import { DRAGON_PULSE_CONTACT_MS, type DragonPulseCast } from '../components/DragonPulse'
@@ -18,10 +19,13 @@ import { FOCUS_BLAST_CONTACT_MS, type FocusBlastCast } from '../components/Focus
 import { MOVE_CONTACT_MS, type MoveCast } from '../components/MoveEffect'
 import { OVERHEAT_AFTERGLOW_MS, OVERHEAT_CONTACT_MS, type OverheatCast } from '../components/Overheat'
 import {
+  awakenMonster,
   calculateDamage,
   getVfxForMove,
   pickBotMove,
   resolveMoveEffects,
+  shouldFoeAwaken,
+  tickMegaTurns,
   turnOrder,
 } from '../utils/battleEngine'
 import { resolveActionStatus } from '../utils/moveRules'
@@ -98,6 +102,9 @@ interface UseBattleOptions {
   setOverdriveCharge: Dispatch<SetStateAction<number>>
   setTurn: Dispatch<SetStateAction<number>>
   setShieldBreakBanner: Dispatch<SetStateAction<boolean>>
+  onShieldBreak?: (side: 'player' | 'foe') => void
+  onFaint?: (side: 'player' | 'foe') => void
+  onFoeAwaken?: (mon: PokemonInstance) => void
 
   handleFoeReplacement: (
     fTeam: PokemonInstance[],
@@ -203,6 +210,9 @@ export function useBattle(options: UseBattleOptions): BattleState {
     setOverdriveCharge,
     setTurn,
     setShieldBreakBanner,
+    onShieldBreak,
+    onFaint,
+    onFoeAwaken,
     handleFoeReplacement,
     applyEndOfTurnEffects,
     finishVictory,
@@ -525,16 +535,11 @@ export function useBattle(options: UseBattleOptions): BattleState {
     }
 
     const dmgLabel = `-${result.damage} HP`
-    const subLabel =
-      result.reaction
-        ? `REZONANS: ${result.reaction.name.toUpperCase()}!`
-        : result.effectiveness >= 2
-        ? 'SÜPER ETKİLİ!'
-        : result.effectiveness < 1
-        ? 'Pek etkili değil...'
-        : result.isCrit
-        ? 'KRİTİK VURUŞ!'
-        : undefined
+    const subLabel = [
+      result.isCrit && 'Kritik vuruş',
+      result.reaction ? 'Rezonans' : result.effectiveness >= 2 ? 'Süper etkili'
+        : result.effectiveness < 1 ? 'Az etkili' : '',
+    ].filter(Boolean).join(' · ')
     const tone: FloatingText['tone'] =
       result.reaction || result.effectiveness >= 2
         ? 'super'
@@ -575,11 +580,12 @@ export function useBattle(options: UseBattleOptions): BattleState {
     if (triggeredBreak) {
       setShieldBreakBanner(true)
       setArenaShake(true)
+      onShieldBreak?.(defSide)
       appendLog({
         turn: currentTurn,
         side: attackerSide === 'player' ? 'you' : 'foe',
         kind: 'ability',
-        text: `KALKAN KIRILDI! ${defender.name} gelecek turun sonuna kadar %35 fazla hasar alacak.`,
+        text: `${defender.name} kalkanını kaybetti. Gelecek turun sonuna kadar %35 fazla hasar alır.`,
       })
       setTimeout(() => {
         setShieldBreakBanner(false)
@@ -605,6 +611,24 @@ export function useBattle(options: UseBattleOptions): BattleState {
 
     let latestAttacker = applyEffects(nextDefender)
     let attackerFainted = latestAttacker.fainted
+
+    if (defSide === 'foe' && !defFainted && shouldFoeAwaken(latestAttacker, latestAttacker.currentHp / latestAttacker.maxHp)) {
+      const mega = awakenMonster(latestAttacker)
+      if (mega) {
+        latestAttacker = mega
+        fTeam = fTeam.map((m, i) => (i === fIdx ? mega : m))
+        setFoeTeam(fTeam)
+        onFoeAwaken?.(mega)
+        appendLog({
+          turn: currentTurn,
+          side: 'foe',
+          kind: 'ability',
+          text: `${mega.name} mega uyanışa geçti! ${MEGA_TURNS} tur sürecek.`,
+        })
+        await sleep(700)
+      }
+    }
+
     if (move.isSelfKO) {
       latestAttacker = { ...latestAttacker, currentHp: 0, fainted: true }
       attackerFainted = true
@@ -645,6 +669,8 @@ export function useBattle(options: UseBattleOptions): BattleState {
     }
   }, [
     appendLog,
+    onShieldBreak,
+    onFoeAwaken,
     relicIds,
     rocks,
     setActiveVfx,
@@ -764,7 +790,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
             turn: currentTurn,
             side: 'foe',
             kind: 'status',
-            text: `${fTeam[fIdx].name} KIRILDI ve bu tur hamle yapamıyor!`,
+            text: `${fTeam[fIdx].name} kalkanı kırıldığı için bu tur hamle yapamadı.`,
           })
         }
       } else {
@@ -802,7 +828,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
               turn: currentTurn,
               side: 'you',
               kind: 'status',
-              text: `${pTeam[pIdx].name} KIRILDI ve bu tur sersemledi!`,
+              text: `${pTeam[pIdx].name} kalkanı kırıldığı için bu tur hamle yapamadı.`,
             })
           } else {
             await sleep(BETWEEN_ATTACKS_MS)
@@ -847,7 +873,20 @@ export function useBattle(options: UseBattleOptions): BattleState {
       pTeam = eot.pTeam
       fTeam = eot.fTeam
 
+      const megaTick = tickMegaTurns(pTeam, fTeam)
+      pTeam = megaTick.pTeam
+      fTeam = megaTick.fTeam
+      for (const gone of megaTick.expired) {
+        appendLog({
+          turn: currentTurn,
+          side: gone.side === 'player' ? 'you' : 'foe',
+          kind: 'ability',
+          text: `${gone.name} mega formundan geri döndü.`,
+        })
+      }
+
       if (fTeam[fIdx].fainted && pTeam.some(mon => !mon.fainted)) {
+        onFaint?.('foe')
         const rep = await handleFoeReplacement(fTeam, currentTurn)
         if (rep.allDefeated) {
           finishVictory(currentTurn, pTeam, fTeam)
@@ -864,6 +903,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
       }
 
       if (pTeam[pIdx].fainted) {
+        onFaint?.('player')
         const anyAlive = pTeam.some((m) => !m.fainted)
         if (!anyAlive) {
           finishDefeat(currentTurn, pTeam)
@@ -896,6 +936,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
       foeActiveIndex,
       foeTeam,
       handleFoeReplacement,
+      onFaint,
       overdriveActive,
       phase,
       playerActiveIndex,

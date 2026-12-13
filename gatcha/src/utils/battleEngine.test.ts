@@ -7,6 +7,7 @@ import {
   pickBotMove,
   playerActsFirst,
   previewMoveOutcome,
+  statusVfxKind,
   turnOrder,
 } from './battleEngine'
 import type { MoveInstance } from '../types/battle'
@@ -257,5 +258,30 @@ describe('previewMoveOutcome', () => {
     const defender = { ...mon('pikachu'), currentHp: 3 }
     const preview = previewMoveOutcome(mon('charmander', 60), defender, tackle, { tacticalMode: false, weather: 'clear' as const, lastFieldType: null })
     expect(preview.maxDamage).toBeLessThanOrEqual(defender.currentHp)
+  })
+})
+
+describe('statusVfxKind', () => {
+  const status = { ...tackle, category: 'Status' as const, power: 0 }
+
+  it('can yenileyen hamleyi heal sayar', () => {
+    expect(statusVfxKind({ ...status, healPercent: 50 })).toBe('heal')
+  })
+
+  it('durum efekti ve tuzakları bind sayar', () => {
+    expect(statusVfxKind({ ...status, statusEffect: { condition: 'burn', chance: 100 } })).toBe('bind')
+    expect(statusVfxKind({ ...status, setsHazard: 'Stealth Rock' })).toBe('bind')
+  })
+
+  it('rakip statını düşüreni debuff sayar', () => {
+    expect(statusVfxKind({ ...status, foeStatChange: { atk: -1 } })).toBe('debuff')
+  })
+
+  it('kendi statını yükselteni buff sayar', () => {
+    expect(statusVfxKind({ ...status, selfStatChange: { spa: 2 } })).toBe('buff')
+  })
+
+  it('nötr durum hamlesi buff çizer', () => {
+    expect(statusVfxKind(status)).toBe('buff')
   })
 })

@@ -193,6 +193,22 @@ export interface PokemonInstance {
   maxShield: number
   brokenTurns: number
   awakened: boolean
+  megaTurnsLeft?: number
+  preMega?: MegaSnapshot
+}
+
+export const MEGA_TURNS = 3
+
+export interface MegaSnapshot {
+  speciesId: string
+  name: string
+  dexNumber: number
+  types: [PokemonType] | [PokemonType, PokemonType]
+  baseStats?: BaseStats
+  bst?: number
+  stats: Omit<BaseStats, 'hp'>
+  ability: AbilityDefinition
+  maxHp: number
 }
 
 export type BallType = 'pokeball' | 'greatball' | 'ultraball' | 'masterball'

@@ -18,7 +18,7 @@ const HINTS = [
   {
     icon: Sparkles,
     title: 'Rezonans',
-    text: 'Aynı türle üst üste vurursan kombo sayacı büyür ve hasar bonusu kazanırsın.',
+    text: 'Son hamlenin türüyle uyumlu bir hamle seçersen ek hasar verirsin. Kartta Rezonans yazar.',
   },
   {
     icon: Gauge,

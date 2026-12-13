@@ -1,4 +1,4 @@
-import { FULL_POKEDEX, struggle, weightKg } from '../data/fullPokedexDb'
+import { FULL_POKEDEX, statsAtLevel, struggle, weightKg } from '../data/fullPokedexDb'
 import { getTypeEffectiveness } from '../data/typeChart'
 import { applyStageMove, boostForMoveset, canApplyStatus, changeStages, getStageMultiplier, moveAccuracy, moveWeather, rankedPower, statusNames, supportHealing } from './moveRules'
 export { getStageMultiplier } from './moveRules'
@@ -16,6 +16,7 @@ import {
   VfxType,
   WeatherBiome,
 } from '../types/battle'
+import { MEGA_TURNS } from '../types/battle'
 
 export const TACTICAL_RELICS: RelicDefinition[] = [
   {
@@ -666,6 +667,40 @@ export function computeTimelineSlots(
   return [fSlot(0), pSlot(0), fSlot(1), pSlot(1), fSlot(2)]
 }
 
+export function megaFormLabel(name: string) {
+  const at = name.search(/-Mega\b/i)
+  return at < 0 ? 'Uyanış' : name.slice(at + 1).replace(/-/g, ' ')
+}
+
+export function tickMegaTurns(pTeam: PokemonInstance[], fTeam: PokemonInstance[]) {
+  const expired: { side: 'player' | 'foe'; name: string }[] = []
+  const tick = (team: PokemonInstance[], side: 'player' | 'foe') =>
+    team.map((mon) => {
+      if (!mon.awakened || mon.megaTurnsLeft === undefined || !mon.preMega) return mon
+      const left = mon.megaTurnsLeft - 1
+      if (left > 0) return { ...mon, megaTurnsLeft: left }
+      const snap = mon.preMega
+      expired.push({ side, name: snap.name })
+      return {
+        ...mon,
+        speciesId: snap.speciesId,
+        name: snap.name,
+        dexNumber: snap.dexNumber,
+        types: snap.types,
+        baseStats: snap.baseStats,
+        bst: snap.bst,
+        stats: snap.stats,
+        ability: snap.ability,
+        maxHp: snap.maxHp,
+        currentHp: Math.min(mon.currentHp, snap.maxHp),
+        awakened: false,
+        megaTurnsLeft: 0,
+        preMega: undefined,
+      }
+    })
+  return { pTeam: tick(pTeam, 'player'), fTeam: tick(fTeam, 'foe'), expired }
+}
+
 export function resolveAwakeningForm(mon: PokemonInstance): {
   transformed: boolean
   megaName?: string
@@ -684,6 +719,47 @@ export function resolveAwakeningForm(mon: PokemonInstance): {
     }
   }
   return { transformed: false }
+}
+
+export function awakenMonster(mon: PokemonInstance): PokemonInstance | null {
+  if (mon.awakened || mon.fainted) return null
+  const res = resolveAwakeningForm(mon)
+  if (!res.transformed || !res.megaTemplate) return null
+  const tpl = res.megaTemplate
+  const megaBase = tpl.baseStats
+  if (!megaBase) return null
+  return {
+    ...mon,
+    speciesId: tpl.speciesId,
+    name: tpl.name,
+    dexNumber: tpl.dexNumber ?? mon.dexNumber,
+    types: tpl.types,
+    baseStats: megaBase,
+    bst: tpl.bst,
+    stats: statsAtLevel(megaBase, mon.level, mon.ivs).stats,
+    ability: tpl.ability,
+    shield: mon.maxShield,
+    brokenTurns: 0,
+    awakened: true,
+    megaTurnsLeft: MEGA_TURNS,
+    preMega: {
+      speciesId: mon.speciesId,
+      name: mon.name,
+      dexNumber: mon.dexNumber,
+      types: mon.types,
+      baseStats: mon.baseStats,
+      bst: mon.bst,
+      stats: mon.stats,
+      ability: mon.ability,
+      maxHp: mon.maxHp,
+    },
+  }
+}
+
+export function shouldFoeAwaken(mon: PokemonInstance, hpRatio: number) {
+  if (mon.awakened || mon.fainted) return false
+  if (hpRatio > 0.5) return false
+  return resolveAwakeningForm(mon).transformed
 }
 
 export function getVfxForMove(move: MoveInstance): VfxType {
@@ -714,6 +790,25 @@ export function getVfxForMove(move: MoveInstance): VfxType {
     default:
       return 'normal'
   }
+}
+
+export type StatusVfxKind = 'heal' | 'buff' | 'debuff' | 'bind'
+
+export function statusVfxKind(move: {
+  healPercent?: number
+  statusEffect?: { condition: string; chance: number }
+  setsHazard?: string
+  foeStatChange?: Partial<Record<StageKey, number>>
+  selfStatChange?: Partial<Record<StageKey, number>>
+}): StatusVfxKind {
+  if (move.healPercent) return 'heal'
+  if (move.statusEffect || move.setsHazard) return 'bind'
+  const foeDrops = move.foeStatChange && Object.values(move.foeStatChange).some((v) => (v ?? 0) < 0)
+  if (foeDrops) return 'debuff'
+  const selfRises = move.selfStatChange && Object.values(move.selfStatChange).some((v) => (v ?? 0) > 0)
+  if (selfRises) return 'buff'
+  if (move.foeStatChange) return 'debuff'
+  return 'buff'
 }
 
 export function pickBotMove(

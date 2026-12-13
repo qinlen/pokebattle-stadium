@@ -1,10 +1,31 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { PokemonInstance, StatusCondition } from '../types/battle'
-import { clamp, glow, line, shard, spark, TAU } from './move-effects-core'
+import { acquireParticlePool, clamp, glow, line, releaseParticlePool, shard, spark, TAU, type ParticlePool, type PooledParticle } from './move-effects-core'
+import { vfxScale } from '../utils/vfxQuality'
+
+let Q = 1
+const count = (base: number) => Math.max(1, Math.round(base * Q))
 import { PokemonSprite } from './PokemonSprite'
 
 export const FAINT_MS = 820
 const { sin, cos, PI } = Math
+
+function slots(pool: ParticlePool | undefined, want: number): PooledParticle[] {
+  if (pool) {
+    const out: PooledParticle[] = []
+    pool.forEachActive((slot) => out.push(slot))
+    if (out.length > 0) return out
+  }
+  return Array.from({ length: want }, (_, i) => ({
+    angle: i * 2.4,
+    radius: ((i * 17) % 37) / 37,
+    size: ((i * 13) % 29) / 29,
+    delay: 0,
+    duration: 1,
+    index: i,
+    active: true,
+  }))
+}
 type Context = CanvasRenderingContext2D
 type Props = {
   mon: PokemonInstance
@@ -14,7 +35,7 @@ type Props = {
   lingerUntil?: number
 }
 
-function transfer(ctx: Context, t: number, faint: boolean, dir: number, color: string) {
+function transfer(ctx: Context, t: number, faint: boolean, dir: number, color: string, pool?: ParticlePool) {
   const burst = faint ? 0.59 : 0.26
   const energy = clamp(1 - Math.abs(t - burst) * (faint ? 3.5 : 2.7))
   const travel = faint ? clamp((t - burst) / 0.41) : clamp(1 - t / burst)
@@ -29,9 +50,9 @@ function transfer(ctx: Context, t: number, faint: boolean, dir: number, color: s
     ctx.restore()
   }
 
-  for (let i = 0; i < 36; i++) {
-    const a = i * 2.4
-    const speed = (i * 17 % 37) / 37
+  for (const p of slots(pool, count(36))) {
+    const a = p.angle
+    const speed = p.radius
     const u = faint ? (t - 0.33 - speed * 0.24) / 0.42 : (t - 0.17 - speed * 0.13) / 0.66
     if (u <= 0 || u >= 1) continue
     const fade = sin(PI * u)
@@ -39,7 +60,7 @@ function transfer(ctx: Context, t: number, faint: boolean, dir: number, color: s
     const x = cos(a + u * 0.4) * r + (faint ? dir * 55 * u ** 2 : 0)
     const y = lift + sin(a) * r * 0.72 + (faint ? -94 * u ** 2 : u * (u * 41 - 20))
     glow(ctx, x, y, 6 + 8 * speed, color, 0.93 * fade)
-    if (i % 3) shard(ctx, x, y, faint ? -1.57 + dir * 0.5 : a, 14 * fade, 3.4, color, '#ffffff', fade)
+    if (p.index % 3) shard(ctx, x, y, faint ? -1.57 + dir * 0.5 : a, 14 * fade, 3.4, color, '#ffffff', fade)
     else spark(ctx, x, y, 10 * fade, '#ffffff')
   }
 
@@ -67,15 +88,15 @@ function transfer(ctx: Context, t: number, faint: boolean, dir: number, color: s
   ctx.restore()
 }
 
-function stagger(ctx: Context, age: number, top: number) {
+function stagger(ctx: Context, age: number, top: number, pool?: ParticlePool) {
   const u = clamp(age / 0.53)
   if (u < 1) {
-    for (let i = 0; i < 15; i++) {
-      const a = i * TAU / 15
-      const r = 43 + (37 + 18 * cos(i * 4)) * u
+    for (const p of slots(pool, count(15))) {
+      const a = (p.index * TAU) / 15
+      const r = 43 + (37 + 18 * cos(p.index * 4)) * u
       const x = cos(a) * r, y = sin(a) * r * 0.72 + 68 * u ** 2
       glow(ctx, x, y, 18, '#56cbff', 1 - u)
-      shard(ctx, x, y, a + u * 3, 17 + 11 * cos(i), 10, '#298ad9', '#e3ffff', 1 - u)
+      shard(ctx, x, y, a + u * 3, 17 + 11 * cos(p.index), 10, '#298ad9', '#e3ffff', 1 - u)
     }
   }
   for (let i = 0; i < 3; i++) {
@@ -106,11 +127,11 @@ function stagger(ctx: Context, age: number, top: number) {
   }
 }
 
-function condition(ctx: Context, status: StatusCondition, t: number, heal: number) {
+function condition(ctx: Context, status: StatusCondition, t: number, heal: number, pool?: ParticlePool) {
   if (heal >= 0 && heal < 0.68) {
     const u = heal / 0.68
-    for (let i = 0; i < 8; i++) {
-      const x = cos(i * 2.4 + u) * 51, y = 47 - u * 90 + 13 * sin(i * 4)
+    for (const p of slots(pool, count(8))) {
+      const x = cos(p.index * 2.4 + u) * 51, y = 47 - u * 90 + 13 * sin(p.index * 4)
       const s = 6 * sin(u * PI)
       glow(ctx, x, y, s * 3, '#34ffae')
       line(ctx, x - s, y, x + s, y, s * 0.55, '#edfff4')
@@ -119,13 +140,13 @@ function condition(ctx: Context, status: StatusCondition, t: number, heal: numbe
   }
   if (status === 'none') return
   if (status === 'SLP' || status === 'FRZ') {
-    for (let i = 0; i < 6; i++) {
-      const u = (i / 6 + t * 0.6) % 1
-      const x = (i % 2 ? 1 : -1) * (35 + 9 * sin(t * 2 + i))
+    for (const p of slots(pool, count(6))) {
+      const u = (p.index / 6 + t * 0.6) % 1
+      const x = (p.index % 2 ? 1 : -1) * (35 + 9 * sin(t * 2 + p.index))
       const y = 32 - u * 96
       const alpha = sin(u * PI)
       glow(ctx, x, y, 15, status === 'SLP' ? '#ba9eff' : '#67dbff', alpha)
-      if (status === 'FRZ') shard(ctx, x, y, t + i, 13, 6, '#47b5ff', '#eeffff', alpha)
+      if (status === 'FRZ') shard(ctx, x, y, t + p.index, 13, 6, '#47b5ff', '#eeffff', alpha)
       else spark(ctx, x, y, 4, '#f2e9ff', alpha)
     }
     return
@@ -146,13 +167,13 @@ function condition(ctx: Context, status: StatusCondition, t: number, heal: numbe
     }
     return
   }
-  for (let i = 0; i < 10; i++) {
-    const u = (t * 0.84 + i * 0.37) % 1
-    const x = (i % 2 ? 1 : -1) * (38 + 13 * sin(i * 2.4 + u * 4))
-    const y = 49 - u * (72 + 18 * sin(i))
+  for (const p of slots(pool, count(10))) {
+    const u = (t * 0.84 + p.index * 0.37) % 1
+    const x = (p.index % 2 ? 1 : -1) * (38 + 13 * sin(p.index * 2.4 + u * 4))
+    const y = 49 - u * (72 + 18 * sin(p.index))
     const alpha = sin(PI * u)
     if (status === 'PSN') {
-      const r = (4 + 2 * cos(i)) * alpha
+      const r = (4 + 2 * cos(p.index)) * alpha
       glow(ctx, x, y, r * 2.6, '#ae23ed', alpha)
       ctx.fillStyle = '#832adcba'
       ctx.beginPath()
@@ -162,7 +183,7 @@ function condition(ctx: Context, status: StatusCondition, t: number, heal: numbe
     } else {
       glow(ctx, x, y, 16 * alpha, '#ff4606', 0.87)
       glow(ctx, x, y, 8 * alpha, '#ffb413')
-      shard(ctx, x, y - 2, -PI / 2 + 0.34 * cos(t * 11 + i), 13 * alpha, 4, '#ff6a11', '#fff493')
+      shard(ctx, x, y - 2, -PI / 2 + 0.34 * cos(t * 11 + p.index), 13 * alpha, 4, '#ff6a11', '#fff493')
     }
   }
 }
@@ -218,26 +239,42 @@ export function BattlePresence({ mon, side, anim, aura, lingerUntil = 0 }: Props
     if (canvas.width !== size) canvas.width = canvas.height = size
     const top = -body.current.clientHeight * 0.30
     const duration = fainted ? FAINT_MS : 570
+    const poolKey = `presence:${mon.uid}`
+    const pool = acquireParticlePool(poolKey, Math.max(1, count(36)))
+    if (pool.activeCount === 0) {
+      for (let i = 0; i < Math.max(1, count(36)); i += 1) {
+        const slot = pool.spawn()
+        if (!slot) break
+        slot.angle = i * 2.4
+        slot.radius = ((i * 17) % 37) / 37
+        slot.size = ((i * 13) % 29) / 29
+        slot.index = i
+      }
+    }
     let raf = 0
     const draw = (time: number) => {
+      Q = vfxScale()
       ctx.setTransform(ratio, 0, 0, ratio, size / 2, size / 2)
       ctx.clearRect(-136, -136, 272, 272)
       ctx.lineCap = ctx.lineJoin = 'round'
       const age = (time - fx.start) / duration
       const stun = (time - fx.stun) / 1000
       const heal = (time - fx.healed) / 1000
-      if (!reduced && age >= 0 && age < 1) transfer(ctx, age, fainted, dir, color)
+      if (!reduced && age >= 0 && age < 1) transfer(ctx, age, fainted, dir, color, pool)
       if (!fainted) {
-        if (fx.broken || (!reduced && stun < 0.9)) stagger(ctx, reduced ? 0.7 : stun, top)
-        if (age > 0.53 || reduced) condition(ctx, status, reduced ? 0.11 : age * 0.57, reduced ? -1 : heal)
+        if (fx.broken || (!reduced && stun < 0.9)) stagger(ctx, reduced ? 0.7 : stun, top, pool)
+        if (age > 0.53 || reduced) condition(ctx, status, reduced ? 0.11 : age * 0.57, reduced ? -1 : heal, pool)
       }
       if (!reduced && (age < 1 || (!fainted && (status !== 'none' || fx.broken || stun < 0.9 || heal < 0.68)))) {
         raf = requestAnimationFrame(draw)
       }
     }
     draw(now)
-    return () => cancelAnimationFrame(raf)
-  }, [currentHp, brokenTurns, status, fainted, awakened, dir, color, lingerUntil])
+    return () => {
+      cancelAnimationFrame(raf)
+      releaseParticlePool(poolKey)
+    }
+  }, [currentHp, brokenTurns, status, fainted, awakened, dir, color, lingerUntil, mon.uid])
 
   return (
     <div className="relative" data-battle-side={side} data-presence={fainted ? 'faint' : anim} data-condition={brokenTurns ? 'broken' : status}>
@@ -248,6 +285,7 @@ export function BattlePresence({ mon, side, anim, aura, lingerUntil = 0 }: Props
             style={aura ? { filter: 'drop-shadow(0 0 3px #b470ed9c) drop-shadow(0 0 9px #9050e650)' } : undefined}
           >
             <PokemonSprite
+              measureFoot
               speciesId={mon.speciesId}
               shiny={mon.shiny}
               name={mon.name}

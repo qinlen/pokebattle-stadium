@@ -1,5 +1,5 @@
 import React from 'react'
-import { ArrowRight, Check, Clock, Zap } from 'lucide-react'
+import { ArrowRight, Check, Clock } from 'lucide-react'
 import { ThemeMode, TimelineSlot } from '../types/battle'
 import { PokemonSprite } from './PokemonSprite'
 
@@ -22,7 +22,7 @@ export const ChronoTimelineBar: React.FC<ChronoTimelineBarProps> = ({
 
   return (
     <div
-      className={`w-full rounded-2xl px-3.5 py-2 border flex items-center justify-between gap-2 transition-colors ${
+      className={`rounded-xl px-2 py-0.5 border flex items-center justify-between gap-2 transition-colors ${
         isCyber
           ? 'bg-slate-900/85 border-cyan-500/30 text-slate-100'
           : 'bg-white/90 border-slate-200/80 text-slate-700 shadow-2xs'
@@ -30,7 +30,7 @@ export const ChronoTimelineBar: React.FC<ChronoTimelineBarProps> = ({
     >
       <div className="flex items-center gap-1.5 flex-shrink-0 chrono-label">
         <Clock className={`w-3.5 h-3.5 ${isCyber ? 'text-cyan-400' : 'text-teal-600'}`} />
-        <span className="text-[11px] font-extrabold tracking-wide uppercase">Sıra</span>
+        <span className="text-[11px] font-extrabold tracking-wide uppercase">Tahmini sıra</span>
       </div>
 
       <div className="flex items-center gap-1 overflow-hidden py-0.5 chrono-slots">
@@ -40,6 +40,7 @@ export const ChronoTimelineBar: React.FC<ChronoTimelineBarProps> = ({
           return (
             <React.Fragment key={slot.id}>
               <div
+                title={`${slot.name} · ${resolved ? 'Hamle tamamlandı' : slot.label}`}
                 data-index={index}
                 data-resolved={resolved || undefined}
                 className={`chrono-chip inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border text-[11px] font-bold transition-all flex-shrink-0 ${
@@ -69,18 +70,7 @@ export const ChronoTimelineBar: React.FC<ChronoTimelineBarProps> = ({
                     className="w-4 h-4"
                   />
                 )}
-                <span className="max-w-[64px] truncate chrono-name">
-                  {resolved ? (
-                    <span className="chrono-done">Gerçekleşti</span>
-                  ) : index === 0 ? (
-                    <span className="inline-flex items-center gap-0.5">
-                      <Zap className="w-2.5 h-2.5 text-amber-500" />
-                      {slot.label}
-                    </span>
-                  ) : (
-                    slot.name
-                  )}
-                </span>
+                <span className="chrono-name">{isPlayer ? 'Sen' : 'Rakip'}</span>
               </div>
               {index < 3 && (
                 <ArrowRight

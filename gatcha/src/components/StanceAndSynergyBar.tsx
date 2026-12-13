@@ -1,5 +1,5 @@
 import React from 'react'
-import { TYPE_STYLES } from '../data/typeChart'
+import { typeNames, TYPE_STYLES } from '../data/typeChart'
 import { STANCE_DEFS } from '../data/stances'
 import { WEATHER_DEFS } from '../data/weather'
 import { ResonanceState, StanceType, ThemeMode, WeatherBiome } from '../types/battle'
@@ -53,7 +53,8 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
               key={st.id}
               type="button"
               onClick={() => onChangeStance(st.id)}
-              title={st.hint}
+              aria-pressed={active}
+              title={`${st.hint} [Q]`}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold transition-all ${
                 active
                   ? st.activeClass
@@ -75,7 +76,8 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold ${
             isCyber ? 'bg-slate-800/90 border-slate-700' : 'bg-slate-50 border-slate-200'
           }`}
-          title="Elemental Rezonans: Aynı türle devam et, kombo tepkimesi tetikle!"
+          data-active={!!resonance.lastType}
+          title="Alan, son hamlenin türünü gösterir. Uyumlu bir sonraki hamle rezonans oluşturur."
         >
           <span className="opacity-65">Alan:</span>
           {resonance.lastType ? (
@@ -86,14 +88,14 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
                 color: TYPE_STYLES[resonance.lastType].text,
               }}
             >
-              {resonance.lastType}
+              {typeNames[resonance.lastType]}
             </span>
           ) : (
             <span className="opacity-50">Nötr</span>
           )}
           {resonance.comboCount > 0 && (
             <span className="px-1.5 py-0.2 rounded-full bg-amber-400/20 text-amber-600 font-extrabold text-[10px]">
-              Combo ×{resonance.comboCount}
+              Kombo ×{resonance.comboCount}
             </span>
           )}
         </div>
@@ -101,8 +103,8 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
         <button
           type="button"
           onClick={onCycleWeather}
-          title="Arena biyomunu / hava durumunu değiştir (veya W)"
-          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold transition-transform hover:scale-[1.02] ${wMeta.badge}`}
+          title="Hava durumunu değiştir [W]"
+          className={`stage-weather inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold transition-transform hover:scale-[1.02] ${wMeta.badge}`}
         >
           <WeatherIcon className="w-3 h-3" />
           <span>{wMeta.label}</span>
