@@ -42,7 +42,7 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
     >
       {/* Tactical Stance Selector */}
       <div className="flex items-center gap-1.5 flex-wrap">
-        <span className="text-[10px] font-extrabold uppercase tracking-wider opacity-60 mr-0.5">
+        <span className="text-[10px] font-extrabold uppercase tracking-wider opacity-60 mr-0.5 stance-label">
           Duruş [Q]
         </span>
         {STANCES.map((st) => {

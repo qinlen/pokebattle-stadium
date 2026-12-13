@@ -720,9 +720,11 @@
   grid-template-rows: minmax(0, 1fr) auto;
   gap: var(--gap);
 }
-.battle-field { grid-template-rows: auto auto minmax(0, 1fr); gap: 0; overflow: hidden; position: relative; }
+.battle-field { grid-template-rows: auto auto auto minmax(0, 1fr); gap: 0; overflow: hidden; position: relative; }
 .chrono-slot { padding: 0 clamp(16px, 1.6vw, 30px) 8px; min-width: 0; }
 .chrono-slot:empty { display: none; }
+.stance-slot { padding: 0 clamp(16px, 1.6vw, 30px) 8px; min-width: 0; }
+.stance-slot:empty { display: none; }
 .mechanic-hint {
   position: absolute;
   left: clamp(16px, 1.6vw, 30px);
@@ -764,12 +766,28 @@
 }
 .battle-field > .battle-hud { grid-row: 1; }
 .battle-field > .chrono-slot { grid-row: 2; }
-.battle-field > .battle-stage { grid-row: 3; }
+.battle-field > .stance-slot { grid-row: 3; }
+.battle-field > .battle-stage { grid-row: 4; }
 @media (max-width: 520px) {
   .chrono-label { display: none; }
   .chrono-slots > *:nth-child(n+6) { display: none; }
   .chrono-name { max-width: 44px; }
+  .chrono-slot { padding-bottom: 6px; }
+  .chrono-slot > div { padding-block: 4px; }
+  .stance-slot { padding-bottom: 6px; }
+  .stance-slot > div { padding: 5px 8px; gap: 5px; border-radius: 14px; }
+  .stance-label { display: none; }
+  .stance-slot button { padding: 3px 7px; font-size: 10px; gap: 3px; }
+  .stance-slot button svg { width: 11px; height: 11px; }
 }
+@media (max-width: 400px) {
+  .move-deck { padding: 7px; gap: 6px; }
+  .move-action { padding: 6px; gap: 4px; }
+  .move-name { font-size: 13px; }
+  .move-meta strong { font-size: 12px; }
+  .move-dock > button { height: 38px; font-size: 10px; }
+}
+
 .battle-hud {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -838,7 +856,16 @@
 .turn-clock { align-self: center; display: grid; justify-items: center; gap: 4px; }
 .turn-clock > span { font-weight: 800; color: var(--muted); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
 
-.battle-stage { isolation: isolate; container-type: size; }
+.battle-stage { isolation: isolate; container-type: size; overflow: hidden; }
+.presence-layer {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(272px, 100%);
+  height: min(272px, 100%);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
 .battle-landscape, .weather-light, .weather-particles {
   position: absolute;
   inset: 0;
@@ -1254,3 +1281,11 @@
 
 
 
+
+@media (max-width: 400px) {
+  .move-deck { padding: 7px; gap: 6px; }
+  .move-action { padding: 6px; gap: 4px; }
+  .move-name { font-size: 13px; }
+  .move-meta strong { font-size: 12px; }
+  .move-dock > button { height: 38px; font-size: 10px; }
+}

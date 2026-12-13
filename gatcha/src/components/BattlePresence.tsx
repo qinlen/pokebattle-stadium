@@ -267,7 +267,7 @@ export function BattlePresence({ mon, side, anim, aura, lingerUntil = 0 }: Props
           </div>
         </div>
       </div>
-      <canvas ref={layer} aria-hidden="true" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none w-[272px] h-[272px]" />
+      <canvas ref={layer} aria-hidden="true" className="presence-layer" />
     </div>
   )
 }

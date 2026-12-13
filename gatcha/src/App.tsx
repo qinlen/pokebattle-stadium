@@ -16,6 +16,7 @@ import { OverworldMapView } from './components/OverworldMapView'
 import { PokedexModal } from './components/PokedexModal'
 import { PokemonInspectorModal } from './components/PokemonInspectorModal'
 import { StadiumViewport } from './components/StadiumViewport'
+import { StanceAndSynergyBar } from './components/StanceAndSynergyBar'
 import { StarterLabModal } from './components/StarterLabModal'
 import { TeamRosterPanel } from './components/TeamRosterPanel'
 import { ActiveHudRow, MatchupHeaderBar, TopUtilityBar } from './components/TopBattleHeader'
@@ -1323,7 +1324,7 @@ export function App() {
     })
   }
 
-    function finishDefeat(currentTurn: number, finalTeam: PokemonInstance[]) {
+  function finishDefeat(currentTurn: number, finalTeam: PokemonInstance[]) {
     setPhase('DEFEAT')
     setRating((r) => Math.max(800, r - 18))
     if (isRpgBattle) {
@@ -1802,6 +1803,21 @@ export function App() {
 
                 <div className="chrono-slot">
                   <ChronoTimelineBar slots={timelineSlots} tacticalMode={tacticalMode} themeMode={themeMode} />
+                </div>
+
+                <div className="stance-slot">
+                  <StanceAndSynergyBar
+                    tacticalMode={tacticalMode}
+                    themeMode={themeMode}
+                    stance={stance}
+                    weather={weather}
+                    resonance={resonance}
+                    onChangeStance={(next) => {
+                      soundEngine.playClick()
+                      setStance(next)
+                    }}
+                    onCycleWeather={handleCycleWeather}
+                  />
                 </div>
 
                 <MechanicHint themeMode={themeMode} tacticalMode={tacticalMode} />
