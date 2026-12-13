@@ -7,15 +7,16 @@ import { ChronoTimelineBar } from './components/ChronoTimelineBar'
 import { LevelUpSummary, levelUpEntry, type LevelUpEntry } from './components/LevelUpSummary'
 import { MechanicHint } from './components/MechanicHint'
 import { DRAGON_DANCE_BOOST_MS, type DragonDanceCast } from './components/DragonDance'
-import { DRAGON_PULSE_CONTACT_MS, type DragonPulseCast } from './components/DragonPulse'
+import { DRAGON_PULSE_CONTACT_MS } from './components/DragonPulse'
 import { EvolutionModal } from './components/EvolutionModal'
-import { FOCUS_BLAST_CONTACT_MS, type FocusBlastCast } from './components/FocusBlast'
+import { FOCUS_BLAST_CONTACT_MS } from './components/FocusBlast'
 import { GameGuideModal } from './components/GameGuideModal'
 import { GauntletDraftModal } from './components/GauntletDraftModal'
 import { MoveInfoModal, PokemonInfoModal, SettingsGachaModal } from './components/InfoModal'
 import { MoveDeck } from './components/MoveDeck'
 import { MOVE_CONTACT_MS, type MoveCast } from './components/MoveEffect'
-import { OVERHEAT_AFTERGLOW_MS, OVERHEAT_CONTACT_MS, type OverheatCast } from './components/Overheat'
+import { OVERHEAT_AFTERGLOW_MS, OVERHEAT_CONTACT_MS } from './components/Overheat'
+import { useBattle } from './hooks/useBattle'
 import { OverworldMapView } from './components/OverworldMapView'
 import { PokedexModal } from './components/PokedexModal'
 import { PokemonInspectorModal } from './components/PokemonInspectorModal'
@@ -286,10 +287,28 @@ export function App() {
   const [switchMode, setSwitchMode] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
   const [promptText, setPromptText] = useState('Rayquaza ne yapacak?')
-  const [logs, setLogs] = useState<LogEntry[]>(() => {
-    const p = instantiateTeam(DEFAULT_PLAYER_TEAM, false)
-    const f = instantiateTeam(OPPONENT_PRESETS[0].team, true)
-    return createInitialLogs(p[0], f[0], OPPONENT_PRESETS[0])
+
+  const {
+    logs, setLogs, appendLog,
+    playerAnim, setPlayerAnim,
+    foeAnim, setFoeAnim,
+    arenaShake, setArenaShake,
+    activeVfx, setActiveVfx,
+    overheat, setOverheat,
+    focusBlast, setFocusBlast,
+    dragonPulse, setDragonPulse,
+    dragonDance, setDragonDance,
+    dragonDanceAura, setDragonDanceAura,
+    floatingTexts, spawnFloatingText,
+    secondsLeft, setSecondsLeft, timerPaused, setTimerPaused,
+  } = useBattle({
+    initialLogs: () => {
+      const p = instantiateTeam(DEFAULT_PLAYER_TEAM, false)
+      const f = instantiateTeam(OPPONENT_PRESETS[0].team, true)
+      return createInitialLogs(p[0], f[0], OPPONENT_PRESETS[0])
+    },
+    active: screen === 'rpg-battle' || screen === 'free-arena',
+    phase,
   })
 
   // Tactical 2.0 States
@@ -306,18 +325,6 @@ export function App() {
   const [gauntletRelics, setGauntletRelics] = useState<RelicDefinition[]>([])
   const [gauntletDraftOpen, setGauntletDraftOpen] = useState(false)
 
-  // Stadium VFX states
-  const [playerAnim, setPlayerAnim] = useState<'idle' | 'lunge' | 'hit' | 'enter'>('idle')
-  const [foeAnim, setFoeAnim] = useState<'idle' | 'lunge' | 'hit' | 'enter'>('idle')
-  const [arenaShake, setArenaShake] = useState(false)
-  const [activeVfx, setActiveVfx] = useState<MoveCast | null>(null)
-  const [overheat, setOverheat] = useState<OverheatCast | null>(null)
-  const [focusBlast, setFocusBlast] = useState<FocusBlastCast | null>(null)
-  const [dragonPulse, setDragonPulse] = useState<DragonPulseCast | null>(null)
-  const [dragonDance, setDragonDance] = useState<DragonDanceCast | null>(null)
-  const [dragonDanceAura, setDragonDanceAura] = useState<{ casterUid: string; atk: boolean; spe: boolean } | null>(null)
-  const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([])
-
   // Hazards & Overdrive
   // Both actions of a turn must see traps placed or cleared by the first action.
   const rocks = useRef({ player: false, foe: false })
@@ -326,8 +333,6 @@ export function App() {
   const [overdriveActive, setOverdriveActive] = useState(false)
 
   // Timer & Audio
-  const [secondsLeft, setSecondsLeft] = useState(18)
-  const [timerPaused, setTimerPaused] = useState(false)
   const [soundEnabled, setSoundEnabled] = useState(true)
 
   // Modals
@@ -363,7 +368,7 @@ export function App() {
       if (!atk && !spe) return null
       return atk === current.atk && spe === current.spe ? current : { ...current, atk, spe }
     })
-  }, [canKeepAura, playerUid, hasAttackBoost, hasSpeedBoost])
+  }, [canKeepAura, playerUid, hasAttackBoost, hasSpeedBoost, setDragonDanceAura])
 
   const markPokedex = useCallback((speciesId: string, status: PokedexDiscoveryStatus) => {
     setPokedexDiscovery((prev) => {
@@ -419,24 +424,6 @@ export function App() {
       relicIds.includes('chronoGear'),
     )
   }, [battleMoves, foeActive, hoveredMoveIdx, phase, playerActive, relicIds, stance, tacticalMode])
-
-  const appendLog = useCallback((entry: Omit<LogEntry, 'id'>) => {
-    setLogs((prev) => [
-      ...prev,
-      { ...entry, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` },
-    ])
-  }, [])
-
-  const spawnFloatingText = useCallback(
-    (side: 'player' | 'foe', text: string, tone: FloatingText['tone'], subtext?: string) => {
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-      setFloatingTexts((prev) => [...prev, { id, side, text, tone, subtext }])
-      setTimeout(() => {
-        setFloatingTexts((prev) => prev.filter((item) => item.id !== id))
-      }, 1300)
-    },
-    [],
-  )
 
   // RPG: Start New Adventure from Starter Lab
   const handleSelectStarter = (speciesId: string, name: string) => {
@@ -517,7 +504,7 @@ export function App() {
         setFoeAnim('idle')
       }, 480)
     },
-    [currentRegion.biomeWeather, markPokedex, rpgParty],
+    [currentRegion.biomeWeather, markPokedex, rpgParty, setFoeAnim, setLogs, setPlayerAnim, setSecondsLeft],
   )
 
   const triggerWildEncounter = useCallback(
@@ -841,6 +828,7 @@ export function App() {
       playerTeam,
       resonance.lastType,
       rpgEncounter,
+      setFoeAnim,
       stance,
       tacticalMode,
       weather,
@@ -1031,7 +1019,7 @@ export function App() {
         setFoeAnim('idle')
       }, 480)
     },
-    [difficulty, gauntletRelics, opponent, playerTemplates],
+    [difficulty, gauntletRelics, opponent, playerTemplates, setFoeAnim, setLogs, setPlayerAnim, setSecondsLeft],
   )
 
   const handleStartGauntlet = () => {
@@ -1127,6 +1115,7 @@ export function App() {
     phase,
     playerActiveIndex,
     playerTeam,
+    setPlayerAnim,
     spawnFloatingText,
     turn,
   ])
@@ -1952,6 +1941,7 @@ export function App() {
       relicIds,
       resonance.comboCount,
       resonance.lastType,
+      setSecondsLeft,
       stance,
       tacticalMode,
       weather,
@@ -2123,6 +2113,8 @@ export function App() {
       playerTeam,
       relicIds,
       resonance.lastType,
+      setPlayerAnim,
+      setSecondsLeft,
       spawnFloatingText,
       stance,
       tacticalMode,
@@ -2130,14 +2122,6 @@ export function App() {
       turn,
     ],
   )
-
-  useEffect(() => {
-    if ((screen !== 'rpg-battle' && screen !== 'free-arena') || phase !== 'IDLE' || timerPaused) return
-    const interval = setInterval(() => {
-      setSecondsLeft((prev) => (prev <= 1 ? 18 : prev - 1))
-    }, 1000)
-    return () => clearInterval(interval)
-  }, [phase, screen, timerPaused])
 
   const handleCycleWeather = useCallback(() => {
     soundEngine.playClick()
