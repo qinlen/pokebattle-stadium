@@ -1,3 +1,4 @@
+import { useMenuLayer } from '../hooks/useMenuLayer'
 import React, { useEffect, useMemo, useState } from 'react'
 import {
   Award,
@@ -13,15 +14,19 @@ import {
   Leaf,
   MapPin,
   Package,
-  RefreshCw,
+  Menu,
+  Settings,
+  RotateCcw,
+  X,
   Search,
   Swords,
   Users,
   Warehouse,
 } from 'lucide-react'
-import { WORLD_REGIONS } from '../data/worldMaps'
+import { regionGate, WORLD_REGIONS } from '../data/worldMaps'
 import { ivQuality } from '../utils/pokemonStats'
-import { MAP_TINT_INTERVAL_MS, mapTint } from '../utils/dayNight'
+import { DaylightClock, type Daylight } from './Daylight'
+import { mapTint } from '../utils/dayNight'
 import { soundEngine, type AmbienceKind } from '../utils/soundEngine'
 import { PokemonInstance } from '../types/battle'
 import { InventoryState, MapNpc, PokedexDiscoveryStatus, WorldRegion } from '../types/rpg'
@@ -30,12 +35,16 @@ import { TrainerAvatar } from './TrainerAvatar'
 import { HudControls, InteractHint } from './overworld/HudControls'
 import { DialogueBox } from './overworld/DialogueBox'
 import { MapStage } from './overworld/MapStage'
+import type { TrailRoute } from '../utils/trail'
+import type { WorldMark } from '../utils/worldMarks'
+import { EVENT_PHASE_LABEL, eventPhaseAt, eventProfile, eventRemainingMs, type NaturalEvent } from '../utils/naturalEvents'
 import {
   PartyPanelContent,
   SlideOverDrawer,
   TrainersPanelContent,
 } from './overworld/SideDrawers'
 import { useOverworldMovement } from './overworld/useOverworldMovement'
+import type { ExplorationMap } from '../utils/exploration'
 
 const AMBIENCE_BY_REGION: Record<string, AmbienceKind> = {
   'verdant-meadow': 'wind',
@@ -47,6 +56,7 @@ const AMBIENCE_BY_REGION: Record<string, AmbienceKind> = {
 }
 
 interface OverworldMapViewProps {
+  daylight: Daylight
   trainerName: string
   region: WorldRegion
   playerPos: { x: number; y: number }
@@ -66,16 +76,25 @@ interface OverworldMapViewProps {
   onOpenBag: (mode: 'bag' | 'shop') => void
   onOpenPokedex: () => void
   onOpenGuide: () => void
+  onOpenSettings: () => void
   onInspectPokemon: (mon: PokemonInstance) => void
   onSwapPartyWithPc: (partyIdx: number, pcIdx: number) => void
   onSetLeadPokemon: (partyIdx: number) => void
   onRegionExplored?: (regionId: string) => void
+  onSaveExploration: (map: ExplorationMap) => boolean
   onSwitchToFreeArena: () => void
   onResetAdventure: () => void
+  trail?: TrailRoute | null
+  marks?: WorldMark[]
+  iceTiles?: Set<string>
+  now?: number
+  event?: NaturalEvent | null
+  eventNow?: number
 }
 
 export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   trainerName,
+  daylight,
   region,
   playerPos,
   party,
@@ -94,12 +113,20 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   onOpenBag,
   onOpenPokedex,
   onOpenGuide,
+  onOpenSettings,
   onInspectPokemon,
   onSwapPartyWithPc,
   onSetLeadPokemon,
   onRegionExplored,
+  onSaveExploration,
   onSwitchToFreeArena,
   onResetAdventure,
+  trail = null,
+  marks = [],
+  iceTiles,
+  now = Date.now(),
+  event = null,
+  eventNow = Date.now(),
 }) => {
   const [pcOpen, setPcOpen] = useState(false)
   const [selectedPartyIdx, setSelectedPartyIdx] = useState(0)
@@ -110,34 +137,39 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   const [overview, setOverview] = useState(false)
   const [showControls, setShowControls] = useState(() => window.matchMedia('(any-pointer: coarse)').matches)
   const [dialogueNpcId, setDialogueNpcId] = useState<string | null>(null)
-  const [tint, setTint] = useState(() => mapTint(region.id, new Date().getHours()))
-
-  useEffect(() => {
-    setTint(mapTint(region.id, new Date().getHours()))
-    const timer = window.setInterval(() => setTint(mapTint(region.id, new Date().getHours())), MAP_TINT_INTERVAL_MS)
-    return () => window.clearInterval(timer)
-  }, [region.id])
+  const tint = mapTint(region.id, daylight.hour)
 
   useEffect(() => {
     soundEngine.setAmbienceDuck(false)
     soundEngine.startAmbience(AMBIENCE_BY_REGION[region.id] ?? 'wind')
   }, [region.id])
 
-  useEffect(() => {
-    if (!regionMenu) return
-    const close = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setRegionMenu(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  useMenuLayer(menuOpen, () => setMenuOpen(false), '.adventure-menu')
+  useMenuLayer(regionMenu, () => setRegionMenu(false), '.region-menu')
+  useMenuLayer(pcOpen, () => setPcOpen(false))
+  useMenuLayer(partyDrawerOpen, () => setPartyDrawerOpen(false))
+  useMenuLayer(trainersDrawerOpen, () => setTrainersDrawerOpen(false))
+  useMenuLayer(dialogueNpcId !== null, () => setDialogueNpcId(null))
+
+  const gate = useMemo(() => regionGate(region, badges), [region, badges])
+
+  const eventInfo = useMemo(() => {
+    if (!event) return null
+    const profile = eventProfile(event.regionId)
+    const phase = eventPhaseAt(event, eventNow)
+    if (phase === 'closed') return null
+    const text = phase === 'omen' ? profile?.omen : phase === 'closing' ? profile?.finale : profile?.follow
+    return {
+      phase,
+      kind: event.kind,
+      label: EVENT_PHASE_LABEL[phase],
+      text: text ?? '',
+      seconds: Math.ceil(eventRemainingMs(event, eventNow) / 1000),
     }
-    window.addEventListener('keydown', close)
-    return () => window.removeEventListener('keydown', close)
-  }, [regionMenu])
+  }, [event, eventNow])
 
-  const isDebugUnlocked = useMemo(() => {
-    if (!import.meta.env.DEV || typeof window === 'undefined') return false
-    return new URLSearchParams(window.location.search).has('mapdebug')
-  }, [])
-
-  const movementLocked = inputLocked || regionMenu || pcOpen || partyDrawerOpen || trainersDrawerOpen || dialogueNpcId !== null
+  const movementLocked = inputLocked || menuOpen || regionMenu || pcOpen || partyDrawerOpen || trainersDrawerOpen || dialogueNpcId !== null
 
   const {
     facing,
@@ -160,6 +192,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
     onMoveStep,
     onChallengeNpc,
     onRegionExplored,
+    onSaveExploration,
   })
 
   // Keep B / P shortcuts active when no modal is open
@@ -199,6 +232,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   const trainers = (
     <TrainersPanelContent
       region={region}
+      period={daylight.period}
       defeatedNpcIds={defeatedNpcIds}
       exploredPercent={exploredPercent}
       onChallengeNpc={onChallengeNpc}
@@ -218,25 +252,35 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
           </div>
         </div>
         <nav className="game-nav" aria-label="Macera">
-          <button onClick={onOpenPokedex} title={`Pokédex [P] · ${caughtCount} yakalandı · ${seenCount} görüldü`}>
+          <button data-label="Pokédex" aria-label="Pokédex" onClick={onOpenPokedex} title={`Pokédex [P] · ${caughtCount} yakalandı · ${seenCount} görüldü`}>
             <BookOpen /><span>Pokédex</span><b>{caughtCount} / {seenCount}</b>
           </button>
-          <button onClick={() => onOpenBag('bag')} title={`Çanta [B] · ${ballCount} Top`}>
+          <button data-label="Çanta" aria-label="Çanta" onClick={() => onOpenBag('bag')} title={`Çanta [B] · ${ballCount} Top`}>
             <Package /><span>Çanta</span><b>{ballCount}</b>
           </button>
-          <button onClick={() => setPcOpen(true)} title={`PC Kutusu (${pcBox.length})`}>
+          <button data-label="PC" aria-label="PC Kutusu" onClick={() => setPcOpen(true)} title={`PC Kutusu (${pcBox.length})`}>
             <Warehouse /><span>PC Kutusu</span><b>{pcBox.length}</b>
           </button>
-          <button onClick={onOpenGuide} title="Oyun Rehberi [H]">
-            <HelpCircle /><span>Rehber</span>
-          </button>
-          <button className="nav-feature" onClick={onSwitchToFreeArena} title="Serbest Savaş Arenası">
-            <Swords /><span>Serbest Arena</span>
-          </button>
-          <button className="nav-reset" aria-label="Yeni Oyun" onClick={onResetAdventure} title="Yeni Oyun · Kaydı sıfırla">
-            <RefreshCw />
+          <button data-label="Menü" aria-label="Menü" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+            <Menu /><span>Menü</span>
           </button>
         </nav>
+        {menuOpen && (
+          <div className="adventure-menu" role="dialog" aria-modal="true" aria-label="Macera menüsü"
+            onClick={e => { if (e.target === e.currentTarget) setMenuOpen(false) }}>
+            <div className="game-panel">
+              <div className="flex justify-between items-center px-3 py-1">
+                <strong>Macera</strong>
+                <button data-back aria-label="Menüyü kapat" onClick={() => setMenuOpen(false)}><X /></button>
+              </div>
+              <button onClick={onSwitchToFreeArena}><Swords /> Serbest Arena</button>
+              <button onClick={onOpenGuide}><HelpCircle /> Rehber <kbd className="ml-auto">H</kbd></button>
+              <button onClick={onOpenSettings}><Settings /> Ayarlar</button>
+              <hr className="my-2 border-[var(--rule)]" />
+              <button className="text-[var(--danger)]" onClick={onResetAdventure}><RotateCcw /> Yeni oyun</button>
+            </div>
+          </div>
+        )}
       </header>
 
       <div className="game-workspace">
@@ -248,7 +292,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                 <span className="region-level">Bölge {String(region.order).padStart(2, '0')} · Vahşi Lv. {region.levelRange.join('–')}</span>
                 <span className="flex items-center gap-2">
                   <span className="font-display font-semibold leading-tight truncate">{region.name}</span>
-                  <ChevronDown className="shrink-0 text-teal-600" size={18} />
+                  <ChevronDown className="shrink-0 text-[var(--accent)]" size={18} />
                 </span>
               </span>
             </button>
@@ -256,9 +300,10 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
               <>
                 <button className="fixed inset-0 z-30 cursor-default" aria-label="Bölgeleri kapat" onClick={() => setRegionMenu(false)} />
                 <div className="region-menu game-panel battle-scroll">
-                  <div className="px-3 py-2 text-xs font-bold text-slate-500">Bölgeler · {badges.length}/{WORLD_REGIONS.length} rozet</div>
+                  <div className="px-3 py-2 text-xs font-bold text-[var(--muted)]">Bölgeler · {badges.length}/{WORLD_REGIONS.length} rozet</div>
                   {WORLD_REGIONS.map((reg, idx) => {
-                    const unlocked = isDebugUnlocked || idx === 0 || badges.includes(WORLD_REGIONS[idx - 1].badgeId)
+                    const previous = idx ? regionGate(WORLD_REGIONS[idx - 1], badges) : null
+                    const unlocked = !previous || previous.unlocked
                     return (
                       <button
                         key={reg.id}
@@ -269,15 +314,23 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                           onTeleportRegion(reg.id)
                         }}
                       >
-                        <MapPin size={16} /> {reg.order}. {reg.name}
+                        <MapPin size={16} className="shrink-0" />
+                        <span className="text-left">
+                          {reg.order}. {reg.name}
+                          {!unlocked && <small className="block text-xs font-semibold mt-1">{previous.requirement}</small>}
+                        </span>
                         {badges.includes(reg.badgeId) && <Award className="ml-auto" size={16} color={reg.badgeColor} />}
-                        {!unlocked && <Lock size={14} className="ml-auto" />}
+                        {!unlocked && <Lock size={14} className="ml-auto shrink-0" />}
                       </button>
                     )
                   })}
                 </div>
               </>
             )}
+            <span className="compact-badges" aria-label={badges.length + ' rozet'}>
+              <Award size={14} />{badges.length}/{WORLD_REGIONS.length}
+            </span>
+            <DaylightClock light={daylight} />
             <div className="region-badges" aria-label="Rozetler">
               <span>Rozetler {badges.length}/{WORLD_REGIONS.length}</span>
               <div className="flex gap-1">
@@ -296,7 +349,9 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
           </div>
 
           <MapStage
+            gate={gate}
             region={region}
+            period={daylight.period}
             playerPos={playerPos}
             facing={facing}
             isMoving={isMoving}
@@ -307,9 +362,27 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
             pathPreview={pathPreview}
             overview={overview}
             tint={tint}
+            trail={trail}
+            marks={marks}
+            iceTiles={iceTiles}
+            now={now}
             onWalkTo={walkTo}
           >
-            <InteractHint npc={nearbyNpc} defeated={nearbyNpc ? defeatedNpcIds.includes(nearbyNpc.id) : false} />
+            {eventInfo && (
+              <div
+                className="map-event-banner"
+                data-event-phase={eventInfo.phase}
+                data-event-kind={eventInfo.kind}
+                data-event-remaining={eventInfo.seconds}
+                role="status"
+              >
+                <span className="map-event-kind">{eventInfo.kind === 'mirror' ? 'Ayna' : 'Dev'}</span>
+                <span className="map-event-phase">{eventInfo.label}</span>
+                <span className="map-event-text">{eventInfo.text}</span>
+                <span className="map-event-time">{eventInfo.seconds} sn</span>
+              </div>
+            )}
+            {nearbyNpc && <InteractHint npc={nearbyNpc} defeated={defeatedNpcIds.includes(nearbyNpc.id)} />}
             {showControls && (
               <HudControls
                 playerPos={playerPos}
@@ -326,9 +399,9 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
           </MapStage>
 
           <footer className="map-strip">
-            <div key={mapBanner} className="map-message animate-banner-fade" title={mapBanner}>
-              <Leaf size={16} className="shrink-0 text-teal-600" />
-              <span>{mapBanner || region.subtitle}</span>
+            <div key={mapBanner} className="map-message animate-banner-fade" role="status" title={mapBanner || gate.goal}>
+              <Leaf size={16} className="shrink-0 text-[var(--accent)]" />
+              <span>{mapBanner || gate.goal}</span>
             </div>
             <div className="map-keys">
               <kbd>WASD</kbd> Yürü <kbd>Shift</kbd> Koş <kbd>E</kbd> Etkileşim
@@ -345,14 +418,14 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
         </aside>
         <div className="world-actions">
           <button onClick={() => setPartyDrawerOpen(true)}><Users size={17} /> Takım ({party.length})</button>
-          <button onClick={() => setTrainersDrawerOpen(true)}><Swords size={17} /> Eğitmenler</button>
+          <button onClick={() => setTrainersDrawerOpen(true)}><Compass size={17} /> Bölge</button>
         </div>
       </div>
 
       <SlideOverDrawer open={partyDrawerOpen} side="left" title="Takımın" onClose={() => setPartyDrawerOpen(false)}>
         {team}
       </SlideOverDrawer>
-      <SlideOverDrawer open={trainersDrawerOpen} side="right" title="Bölge Eğitmenleri" onClose={() => setTrainersDrawerOpen(false)}>
+      <SlideOverDrawer open={trainersDrawerOpen} side="right" title="Bölge" onClose={() => setTrainersDrawerOpen(false)}>
         {trainers}
       </SlideOverDrawer>
 
@@ -374,40 +447,41 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="PC Depo Kutusu"
-          className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[var(--scrim)] backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setPcOpen(false)}
         >
           <div
-            className="w-full max-w-2xl rounded-3xl bg-white/90 backdrop-blur-xl border border-white/80 shadow-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto"
+            className="w-full max-w-2xl rounded-3xl bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)] shadow-[var(--shadow-2)] p-3 sm:p-5 space-y-4 max-h-[85vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-display font-bold text-lg text-slate-900">
+              <h3 className="font-display font-bold text-lg text-[var(--ink)]">
                 PC Depo Kutusu ({pcBox.length} Kayıtlı)
               </h3>
               <button
                 type="button"
                 onClick={() => setPcOpen(false)}
-                className="px-3 py-1 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 hover:bg-slate-200"
+                className="px-3 py-1 rounded-xl bg-[var(--soft)] text-xs font-bold text-[var(--ink)] hover:bg-[var(--rule)]"
               >
                 Kapat
               </button>
             </div>
 
             <div>
-              <div className="text-xs font-bold text-slate-500 mb-1.5">
+              <div className="text-xs font-bold text-[var(--muted)] mb-1.5">
                 1. Takımdan değiştirmek istediğin slotu seç:
               </div>
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {party.map((pm, idx) => (
                   <button
                     key={pm.uid}
                     type="button"
+                    aria-pressed={selectedPartyIdx === idx}
                     onClick={() => setSelectedPartyIdx(idx)}
                     className={`p-2 rounded-2xl border flex flex-col items-center ${
                       selectedPartyIdx === idx
-                        ? 'bg-teal-50 border-teal-400 ring-2 ring-teal-200'
-                        : 'bg-slate-50 border-slate-200'
+                        ? 'bg-[var(--accent-soft)] border-[var(--accent)] ring-1 ring-[var(--accent)]'
+                        : 'bg-[var(--elev-1)] border-[var(--rule)]'
                     }`}
                   >
                     <PokemonSprite
@@ -418,45 +492,48 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                       side="front"
                       className="w-11 h-11"
                     />
-                    <span className="text-[11px] font-bold truncate w-full text-center">
+                    <span className="text-xs font-bold line-clamp-2 break-words w-full text-center">
                       {pm.name}
                     </span>
-                    <span className="text-[10px] text-slate-500">Lv.{pm.level} · IV %{ivQuality(pm.ivs).percent}</span>
+                    <span className="text-xs text-[var(--muted)]">Lv.{pm.level} · IV %{ivQuality(pm.ivs).percent}</span>
                   </button>
                 ))}
               </div>
             </div>
 
             <div>
-              <div className="text-xs font-bold text-slate-500 mb-1.5">
+              <div className="text-xs font-bold text-[var(--muted)] mb-1.5">
                 2. Takım Slotu {selectedPartyIdx + 1} ile değiştirmek için bir PC Pokémon’una tıkla:
               </div>
               {pcBox.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-400 rounded-2xl border border-dashed border-slate-200">
+                <div className="p-6 text-center text-xs text-[var(--muted)] rounded-2xl border border-dashed border-[var(--rule)]">
                   PC Kutun boş. Haritada daha fazla vahşi Pokémon yakala!
                 </div>
               ) : (
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                <div className="grid grid-cols-2 min-[420px]:grid-cols-3 sm:grid-cols-5 gap-2">
                   {pcBox.map((bm, idx) => (
-                    <button
-                      key={bm.uid}
-                      type="button"
-                      onClick={() => onSwapPartyWithPc(selectedPartyIdx, idx)}
-                      className="p-2 rounded-2xl border border-slate-200 hover:border-teal-400 hover:bg-teal-50/50 flex flex-col items-center"
-                    >
-                      <PokemonSprite
-                        speciesId={bm.speciesId}
-                        shiny={bm.shiny}
-                        name={bm.name}
-                        dexNumber={bm.dexNumber}
-                        side="front"
-                        className="w-12 h-12"
-                      />
-                      <span className="text-[11px] font-extrabold truncate w-full text-center">
-                        {bm.name}
-                      </span>
-                      <span className="text-[10px] text-slate-500">Lv.{bm.level} · IV %{ivQuality(bm.ivs).percent}</span>
-                    </button>
+                    <div key={bm.uid} className="flex flex-col gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onSwapPartyWithPc(selectedPartyIdx, idx)}
+                        className="p-2 rounded-2xl border border-[var(--rule)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] flex flex-col items-center"
+                      >
+                        <PokemonSprite
+                          speciesId={bm.speciesId}
+                          shiny={bm.shiny}
+                          name={bm.name}
+                          dexNumber={bm.dexNumber}
+                          side="front"
+                          className="w-12 h-12"
+                        />
+                        <span className="text-xs font-extrabold line-clamp-2 break-words w-full text-center">
+                          {bm.name}
+                        </span>
+                        <span className="text-xs text-[var(--muted)]">Lv.{bm.level} · IV %{ivQuality(bm.ivs).percent}</span>
+                      </button>
+                      <button type="button" className="text-xs font-bold py-1 text-[var(--accent)] hover:underline"
+                        onClick={() => onInspectPokemon(bm)}>İncele</button>
+                    </div>
                   ))}
                 </div>
               )}

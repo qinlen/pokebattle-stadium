@@ -49,6 +49,7 @@ interface Props {
   cast: MoveCast
   playerArt: RefObject<HTMLDivElement>
   foeArt: RefObject<HTMLDivElement>
+  rank?: number
 }
 
 const effects = new Map<string, { kind: string; draw: (frame: MoveFrame, hostile: boolean) => void }>()
@@ -148,9 +149,10 @@ function impact(f: MoveFrame, power: number) {
   }
 }
 
-export function MoveEffect({ cast, playerArt, foeArt }: Props) {
+export function MoveEffect({ cast, playerArt, foeArt, rank = 1 }: Props) {
   const layer = useRef<HTMLCanvasElement>(null)
   const { move, attackerSide, contactAt } = cast
+  const stage = Math.min(3, Math.max(1, Math.round(rank)))
   const id = move.id === 'uTurn' && move.category === 'Special' ? 'bugbuzz' : move.id.toLowerCase()
   const poolKey = `${cast.casterUid}:${cast.startedAt}:${id}`
   const status = move.category === 'Status'
@@ -206,7 +208,7 @@ export function MoveEffect({ cast, playerArt, foeArt }: Props) {
     }
     let raf = 0
     const draw = (now: number) => {
-      Q = vfxScale()
+      Q = vfxScale() * (1 + (stage - 1) * 0.35)
       const elapsed = Math.max(0, now - cast.startedAt)
       const age = contactAt === undefined ? -1 : Math.max(0, (now - contactAt) / 1000)
       ctx.resetTransform()
@@ -262,9 +264,9 @@ export function MoveEffect({ cast, playerArt, foeArt }: Props) {
       cancelAnimationFrame(raf)
       releaseParticlePool(poolKey)
     }
-  }, [cast, attackerSide, color, contactAt, dark, drawEffect, id, kind, light, move, poolKey, self, source, status, target])
+  }, [cast, attackerSide, color, contactAt, dark, drawEffect, id, kind, light, move, poolKey, self, source, status, target, stage])
 
-  return <canvas ref={layer} aria-hidden="true" data-move-effect={id} data-phase={contactAt === undefined ? 'cast' : 'impact'}
+  return <canvas ref={layer} aria-hidden="true" data-move-effect={id} data-move-rank={stage} data-phase={contactAt === undefined ? 'cast' : 'impact'}
     data-pool-capacity={PARTICLE_POOL_CAPACITY} data-pool-active="0"
     className="absolute inset-0 w-full h-full z-30 pointer-events-none" />
 }

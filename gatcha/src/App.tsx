@@ -1,11 +1,13 @@
+import { menuIsOpen, useMenuLayer } from './hooks/useMenuLayer'
+import { GameSettings } from './components/GameSettings'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Award, X } from 'lucide-react'
 import { BagAndShopModal } from './components/BagAndShopModal'
 import { BattleLogPanel } from './components/BattleLogPanel'
+import { BattleReplay } from './components/BattleReplay'
 import { FAINT_MS } from './components/BattlePresence'
 import { ChronoTimelineBar } from './components/ChronoTimelineBar'
 import { LevelUpSummary, levelUpEntry, type LevelUpEntry } from './components/LevelUpSummary'
-import { MechanicHint } from './components/MechanicHint'
 import { EvolutionModal, EvolutionChoiceModal, EvolutionCostModal } from './components/EvolutionModal'
 import { GameGuideModal } from './components/GameGuideModal'
 import { GauntletDraftModal } from './components/GauntletDraftModal'
@@ -13,6 +15,8 @@ import { MoveInfoModal, PokemonInfoModal, SettingsGachaModal } from './component
 import { MoveDeck, type MegaStatPreview } from './components/MoveDeck'
 import { releaseAllParticlePools } from './components/move-effects-core'
 import { useBattle } from './hooks/useBattle'
+import { useDaylight } from './components/Daylight'
+import { gameTimeAt } from './utils/dayNight'
 import { OverworldMapView } from './components/OverworldMapView'
 import { PokedexModal } from './components/PokedexModal'
 import { PokemonInspectorModal } from './components/PokemonInspectorModal'
@@ -35,7 +39,7 @@ import {
 } from './data/fullPokedexDb'
 import { rollWildPokemonForRegion } from './data/encounters'
 import { ivQuality } from './utils/pokemonStats'
-import { CRYSTAL_EARLY_LEVELS, benchShareFor, levelAfterBattle, restoreProgression, trainerGold, wildGold } from './utils/progression'
+import { CRYSTAL_EARLY_LEVELS, benchShareFor, levelAfterBattle, restoreProgression, trainerRewards, wildGold } from './utils/progression'
 import { changeStages, rankedMove, STAGE_LIMIT, statusNames } from './utils/moveRules'
 import {
   DEFAULT_PLAYER_TEAM,
@@ -43,7 +47,7 @@ import {
   OPPONENT_PRESETS,
   instantiateTeam,
 } from './data/pokemonData'
-import { isWalkableTile, sanitizePlayerPos, WORLD_REGIONS } from './data/worldMaps'
+import { isWalkableTile, regionGate, sanitizePlayerPos, WORLD_REGIONS } from './data/worldMaps'
 import {
   BallType,
   BattlePhase,
@@ -80,7 +84,43 @@ import { soundEngine } from './utils/soundEngine'
 import type { AudioBus, AudioVolumes } from './utils/soundEngine'
 import { makeVfxEvent, type VfxEvent, type VfxKind, type VfxSide } from './types/vfx'
 import { prefetchSprite, spriteChain, spriteKey } from './utils/spriteLoader'
-import { cycleVfxQuality, getVfxQuality, type VfxQuality } from './utils/vfxQuality'
+import { setVfxQuality, getVfxQuality, type VfxQuality } from './utils/vfxQuality'
+import { EXPLORED_STORAGE_KEY, loadExploration, saveExploration, type ExplorationMap } from './utils/exploration'
+import { activeMarks, addMark, iceCrossing, markFromElements, type WorldMark } from './utils/worldMarks'
+import { applyField, EMPTY_FIELD, type FieldState } from './utils/battleField'
+import {
+  checkEvent,
+  eventPhaseAt,
+  eventProfile,
+  startEvent,
+  EVENT_PHASE_LABEL,
+  type NaturalEvent,
+} from './utils/naturalEvents'
+import {
+  announceMirror,
+  initialMirrorState,
+  openWindow,
+  tryCopy,
+  type MirrorState,
+} from './utils/mirrorMove'
+import {
+  announcePreparation,
+  applyGiantHit,
+  giantEligible,
+  initialGiantState,
+  GIANT_PARTS,
+  type GiantState,
+} from './utils/giantTargets'
+import type { TrailRoute } from './utils/trail'
+import { advanceTrail, planTrail, scareTrail, trailComplete, trailStep } from './utils/trail'
+import {
+  exportSaveCode,
+  importSaveCode,
+  loadSnapshots,
+  pushSnapshot,
+  restoreSnapshot,
+  type SaveSnapshot,
+} from './utils/saveHistory'
 
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms))
 const SAVE_KEY = 'pokebattle_rpg_save_v3'
@@ -159,6 +199,7 @@ function createInitialLogs(
 }
 
 interface PersistedRpg {
+  cycleMs?: number
   trainerName: string
   regionId: string
   playerPos: { x: number; y: number }
@@ -170,21 +211,28 @@ interface PersistedRpg {
   pokedex: Record<string, PokedexDiscoveryStatus>
 }
 
-function loadSavedRpg(): PersistedRpg | null {
+function loadSavedRpg(): { saved: PersistedRpg | null; blocked: boolean } {
+  const unreadable = { saved: null, blocked: true }
   try {
     const raw = localStorage.getItem(SAVE_KEY)
-    if (!raw) return null
+    if (raw === null) return { saved: null, blocked: false }
     const parsed = JSON.parse(raw) as PersistedRpg
-    if (!parsed.party || parsed.party.length === 0) return null
+    if (!Array.isArray(parsed.party) || !parsed.party.length ||
+      [parsed.pcBox, parsed.badges, parsed.defeatedNpcIds].some(list => list != null && !Array.isArray(list)) ||
+      [parsed.inventory, parsed.pokedex].some(obj => obj != null && (typeof obj !== 'object' || Array.isArray(obj)))) return unreadable
     // Tek bir bozuk Pokémon kaydı tüm macerayı silmesin: yüklenemeyenler atlanır.
     const restore = (list: PokemonInstance[] | undefined) => (Array.isArray(list) ? list : []).flatMap(mon => {
       try { return [restoreProgression(mon)] } catch { return [] }
     })
     const party = restore(parsed.party)
-    if (party.length === 0) return null
-    return { ...parsed, party, pcBox: restore(parsed.pcBox) }
+    const pcBox = restore(parsed.pcBox)
+    if (!party.length) return unreadable
+    return {
+      saved: { ...parsed, party, pcBox },
+      blocked: party.length !== parsed.party.length || pcBox.length !== (parsed.pcBox?.length ?? 0),
+    }
   } catch {
-    return null
+    return unreadable
   }
 }
 
@@ -198,13 +246,43 @@ function persistentForm(mon: PokemonInstance, party: PokemonInstance[]) {
 }
 
 export function App() {
-  const saved = useMemo(() => loadSavedRpg(), [])
+  const [{ saved, blocked }] = useState(loadSavedRpg)
+  const [saveBlocked, setSaveBlocked] = useState(blocked)
+  const [saveError, setSaveError] = useState(false)
+  const [snapshots, setSnapshots] = useState<SaveSnapshot[]>(() => loadSnapshots())
+  const [explorationError, setExplorationError] = useState(() => loadExploration() === null)
+  const [trail, setTrail] = useState<TrailRoute | null>(null)
+  const [worldMarks, setWorldMarks] = useState<WorldMark[]>([])
+  const [worldNow, setWorldNow] = useState(() => Date.now())
+  const [fieldState, setFieldState] = useState<FieldState>(EMPTY_FIELD)
+  const playerElements = useRef<PokemonType[]>([])
+  const plan4Qa = useMemo(() => new URLSearchParams(window.location.search).has('plan4'), [])
+  const [naturalEvent, setNaturalEvent] = useState<NaturalEvent | null>(null)
+  const naturalEventRef = useRef<NaturalEvent | null>(null)
+  const eventSteps = useRef(0)
+  const lastEventClosedAt = useRef<number | null>(null)
+  const [specialKind, setSpecialKind] = useState<'mirror' | 'giant' | null>(null)
+  const [mirrorState, setMirrorState] = useState<MirrorState>(initialMirrorState)
+  const [giantState, setGiantState] = useState<GiantState | null>(null)
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setWorldNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const persistExploration = useCallback((map: ExplorationMap) => {
+    if (saveBlocked) return false
+    const success = saveExploration(map)
+    setExplorationError(!success)
+    return success
+  }, [saveBlocked])
 
   // Top-level screen state: starts in Starter Lab unless saved RPG exists
   const [screen, setScreen] = useState<AppScreen>(() => (saved ? 'map' : 'starter'))
+  const playing = screen !== 'starter'
+  const { daylight, readCycleMs } = useDaylight(playing, saved?.cycleMs)
 
   // RPG Campaign Persistent State
-  const [trainerName, setTrainerName] = useState(saved?.trainerName || 'TheCzechGod')
+  const [trainerName, setTrainerName] = useState(saved?.trainerName || 'Eğitmen')
   const [currentRegionId, setCurrentRegionId] = useState(saved?.regionId || WORLD_REGIONS[0].id)
   const [playerPos, setPlayerPos] = useState(() => {
     const reg = WORLD_REGIONS.find((r) => r.id === saved?.regionId) || WORLD_REGIONS[0]
@@ -218,10 +296,14 @@ export function App() {
   const [pokedexDiscovery, setPokedexDiscovery] = useState<Record<string, PokedexDiscoveryStatus>>(
     saved?.pokedex || {},
   )
-  const [mapBanner, setMapBanner] = useState(
-    'Vahşi Pokémon bulmak için çimenlerde gez veya NPC ve Bölge Boss’larına meydan oku!',
-  )
+  const [mapBanner, setMapBanner] = useState('')
+  useEffect(() => {
+    if (screen !== 'map' || !mapBanner) return
+    const timer = window.setTimeout(() => setMapBanner(''), 4600)
+    return () => window.clearTimeout(timer)
+  }, [mapBanner, screen])
   const [rpgEncounter, setRpgEncounter] = useState<RpgEncounterContext | null>(null)
+  const encounterLocked = useRef(false)
   const participants = useRef(new Set<string>())
   const [bagModalMode, setBagModalMode] = useState<'bag' | 'shop' | 'battle-catch' | null>(null)
   const [inspectedRpgUid, setInspectedRpgUid] = useState<string | null>(null)
@@ -242,9 +324,48 @@ export function App() {
     return region
   }, [currentRegionId, badges])
 
+  const activeWorldMarks = useMemo(
+    () => activeMarks(worldMarks, worldNow, currentRegion.id),
+    [worldMarks, worldNow, currentRegion.id],
+  )
+  const iceTiles = useMemo(
+    () => iceCrossing(currentRegion, worldMarks, worldNow),
+    [currentRegion, worldMarks, worldNow],
+  )
+
+  // ?plan4=1 yalnız görsel doğrulama için iz, dünya izi ve doğa olayı tohumlar.
+  useEffect(() => {
+    if (!plan4Qa) return
+    const planned = planTrail(currentRegion, currentRegion.spawn, { now: Date.now(), length: 3 })
+    if (planned) setTrail(planned)
+    const now = Date.now()
+    const spots = planned?.steps ?? [{ x: currentRegion.spawn.x + 1, y: currentRegion.spawn.y }]
+    setWorldMarks([
+      { id: 'qa-fire', regionId: currentRegion.id, x: spots[0].x, y: spots[0].y, kind: 'fire', createdAt: now, expiresAt: now + 120_000, sourceUid: 'qa' },
+      { id: 'qa-ice', regionId: currentRegion.id, x: spots[1]?.x ?? spots[0].x, y: spots[1]?.y ?? spots[0].y, kind: 'ice', createdAt: now + 1, expiresAt: now + 120_000, sourceUid: 'qa' },
+    ])
+    const profile = eventProfile(currentRegion.id)
+    if (profile) {
+      const seeded = startEvent(currentRegion.id, profile.kind, profile.kind === 'giant' ? 'onix' : 'eevee', 'qa-event', now, 24, 0.05)
+      naturalEventRef.current = seeded
+      setNaturalEvent(seeded)
+      setSpecialKind(profile.kind)
+    }
+  }, [currentRegion, plan4Qa])
+
+  // Olay kapanınca bir oyun günü bekleme başlar; aynı anda tek olay yaşar.
+  useEffect(() => {
+    const active = naturalEvent
+    if (!active) return
+    if (eventPhaseAt(active, worldNow) !== 'closed') return
+    lastEventClosedAt.current = worldNow
+    naturalEventRef.current = null
+    setNaturalEvent(null)
+  }, [naturalEvent, worldNow])
+
   // Persist RPG Save automatically
   useEffect(() => {
-    if (rpgParty.length === 0) return
+    if (!playing || !rpgParty.length || saveBlocked) return
     const payload: PersistedRpg = {
       trainerName,
       regionId: currentRegionId,
@@ -256,16 +377,33 @@ export function App() {
       inventory,
       pokedex: pokedexDiscovery,
     }
-    // Her adımda yazmak yerine kısa bir gecikmeyle birleştirilir.
-    const timer = window.setTimeout(() => {
+    const save = () => {
       try {
-        localStorage.setItem(SAVE_KEY, JSON.stringify(payload))
+        const previous = localStorage.getItem(SAVE_KEY)
+        if (previous) setSnapshots(pushSnapshot(previous))
+        localStorage.setItem(SAVE_KEY, JSON.stringify({ ...payload, cycleMs: readCycleMs() }))
+        setSaveError(false)
       } catch {
-        // ignore storage quota
+        setSaveError(true)
       }
-    }, 400)
-    return () => window.clearTimeout(timer)
+    }
+    // Her adımda yazmak yerine kısa bir gecikmeyle birleştirilir.
+    const timer = window.setTimeout(save, 400)
+    const saveOnHide = () => {
+      if (document.hidden) {
+        window.clearTimeout(timer)
+        save()
+      }
+    }
+    document.addEventListener('visibilitychange', saveOnHide)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', saveOnHide)
+    }
   }, [
+    playing,
+    saveBlocked,
+    readCycleMs,
     badges,
     currentRegionId,
     defeatedNpcIds,
@@ -277,12 +415,58 @@ export function App() {
     trainerName,
   ])
 
+  const handleRestoreSnapshot = useCallback((id: string) => {
+    if (!window.confirm('Bu yedeğe dönülsün mü? Mevcut ilerleme yeni bir anlık görüntü olarak saklanır.')) return
+    try {
+      const current = localStorage.getItem(SAVE_KEY)
+      if (current) pushSnapshot(current, { minGapMs: 0 })
+    } catch {
+      // Mevcut kayıt okunamıyorsa geri alma yine denenir.
+    }
+    if (!restoreSnapshot(id, SAVE_KEY)) {
+      setSaveError(true)
+      return
+    }
+    window.location.reload()
+  }, [])
+
+  const handleExportSave = useCallback(() => {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY)
+      return raw ? exportSaveCode(raw) : null
+    } catch {
+      return null
+    }
+  }, [])
+
+  const handleImportSave = useCallback((code: string) => {
+    const raw = importSaveCode(code)
+    if (!raw) return 'Kod okunamadı. Yedek kodunu eksiksiz yapıştır.'
+    if (!window.confirm('Bu kod mevcut kaydın üzerine yazılsın mı?')) return null
+    try {
+      const current = localStorage.getItem(SAVE_KEY)
+      if (current) pushSnapshot(current, { minGapMs: 0 })
+      localStorage.setItem(SAVE_KEY, raw)
+      window.location.reload()
+      return null
+    } catch {
+      return 'Kayıt yazılamadı.'
+    }
+  }, [])
+
   // Battle Arena State
   const [difficulty, setDifficulty] = useState<BotDifficulty>('Easy')
   const [gameMode, setGameMode] = useState<GameMode>('tactical')
-  const [themeMode, setThemeMode] = useState<ThemeMode>('pastel')
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
+    try { return localStorage.getItem('pokebattle.theme') === 'cyber' ? 'cyber' : 'pastel' }
+    catch { return 'pastel' }
+  })
+  useEffect(() => {
+    try { localStorage.setItem('pokebattle.theme', themeMode) }
+    catch { /* Depolama kapalıysa tercih bu oturumda geçerli. */ }
+  }, [themeMode])
   const themeSwitchTimer = useRef(0)
-  const [screenFx, setScreenFx] = useState<{ kind: 'to-battle' | 'to-map'; key: number } | null>(null)
+  const [screenFx, setScreenFx] = useState<{ kind: 'to-battle' | 'to-map'; key: number; blockInput: boolean } | null>(null)
   const [opponent, setOpponent] = useState<OpponentPreset>(OPPONENT_PRESETS[0])
   const [playerTemplates, setPlayerTemplates] = useState<PokemonTemplate[]>(DEFAULT_PLAYER_TEAM)
 
@@ -299,6 +483,7 @@ export function App() {
   const [rating, setRating] = useState(1078)
   const [phase, setPhase] = useState<BattlePhase>('IDLE')
   const [capturedBall, setCapturedBall] = useState<BallType | null>(null)
+  const [catchSummary, setCatchSummary] = useState('')
   const [switchMode, setSwitchMode] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
   const [promptText, setPromptText] = useState('Rayquaza ne yapacak?')
@@ -327,8 +512,9 @@ export function App() {
   const [volumes, setVolumes] = useState<AudioVolumes>(() => soundEngine.getVolumes())
   const [vfxQuality, setVfxQualityState] = useState<VfxQuality>(() => getVfxQuality())
 
-  const handleCycleVfxQuality = () => {
-    setVfxQualityState(cycleVfxQuality())
+  const handleCycleVfxQuality = (quality: VfxQuality) => {
+    setVfxQuality(quality)
+    setVfxQualityState(quality)
     soundEngine.playClick()
   }
 
@@ -348,11 +534,18 @@ export function App() {
 
   // Modals
   const [inspectedMove, setInspectedMove] = useState<MoveInstance | null>(null)
+  const [replayOpen, setReplayOpen] = useState(false)
   const [inspectedMon, setInspectedMon] = useState<{ mon: PokemonInstance; isFoe: boolean } | null>(
     null,
   )
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [arenaOpen, setArenaOpen] = useState(false)
   const [pokedexOpen, setPokedexOpen] = useState(false)
+  const [compareCatch, setCompareCatch] = useState(false)
+  const closePokedex = () => {
+    setPokedexOpen(false)
+    setCompareCatch(false)
+  }
 
   const busyRef = useRef(false)
   const awakenHoldTimer = useRef<number | null>(null)
@@ -362,9 +555,67 @@ export function App() {
   const tacticalMode = gameMode === 'tactical'
   const relicIds = useMemo(() => screen === 'free-arena' && gauntletRound !== null
     ? gauntletRelics.map(r => r.id) : [], [gauntletRelics, gauntletRound, screen])
+  const modalOpen = !!(logOpen || guideOpen || arenaOpen || settingsOpen || gauntletDraftOpen || pokedexOpen ||
+    bagModalMode || inspectedMove || inspectedMon || inspectedRpgUid || evoCost || evoChoice || evoCeremony || levelUpSummary)
+  useMenuLayer(logOpen, () => setLogOpen(false), '.battle-side.show-log')
+  useMenuLayer(!!inspectedRpgUid, () => setInspectedRpgUid(null))
+  useMenuLayer(!!levelUpSummary, () => setLevelUpSummary(null))
+  useMenuLayer(!!evoCost, () => setEvoCost(null))
+  useMenuLayer(!!evoChoice, () => setEvoChoice(null))
+  useMenuLayer(!!evoCeremony, () => setEvoCeremony(null))
+  useMenuLayer(!!bagModalMode, () => setBagModalMode(null))
+  useMenuLayer(!!inspectedMon, () => setInspectedMon(null))
+  useMenuLayer(!!inspectedMove, () => setInspectedMove(null))
+  useMenuLayer(gauntletDraftOpen, () => setGauntletDraftOpen(false))
+  useMenuLayer(guideOpen, () => setGuideOpen(false))
+  useMenuLayer(settingsOpen, () => setSettingsOpen(false))
+  useMenuLayer(arenaOpen, () => setArenaOpen(false))
+  useMenuLayer(pokedexOpen, closePokedex)
   const isRpgBattle = screen === 'rpg-battle'
 
+  // Savaşa ait paneller savaştan çıkınca kapanır; haritada ekranı kilitlemesin.
+  useEffect(() => {
+    if (screen === 'rpg-battle' || screen === 'free-arena') return
+    setInspectedMove(null)
+    setInspectedMon(null)
+    setReplayOpen(false)
+  }, [screen])
+
   const playerActive = playerTeam[playerActiveIndex] || playerTeam[0]
+  const mirrorOn = plan4Qa || specialKind === 'mirror'
+  const giantOn = (plan4Qa || specialKind === 'giant') && giantEligible(foeTeam[foeActiveIndex]?.speciesId ?? '')
+
+  useEffect(() => {
+    if (!mirrorOn) {
+      setMirrorState(initialMirrorState())
+      return
+    }
+    setMirrorState((prev) => {
+      if (turn === 1) return announceMirror(prev, turn)
+      if (turn === 2 || turn === 4) return openWindow(prev, turn)
+      return prev
+    })
+  }, [mirrorOn, turn])
+
+  useEffect(() => {
+    const foe = foeTeam[foeActiveIndex]
+    if (!giantOn || !foe) {
+      setGiantState(null)
+      return
+    }
+    setGiantState((prev) => (prev && prev.uid === foe.uid ? prev : initialGiantState(foe.uid, foe.speciesId, foe.shield ?? 0)))
+  }, [giantOn, foeTeam, foeActiveIndex])
+
+  useEffect(() => {
+    const foe = foeTeam[foeActiveIndex]
+    if (!giantOn || !foe || turn < 2) return
+    setGiantState((prev) => {
+      if (!prev || prev.preparation !== 'none') return prev
+      const move = foe.moves[0]
+      return move ? announcePreparation(prev, move.id, turn) : prev
+    })
+  }, [giantOn, foeTeam, foeActiveIndex, turn])
+
   const battleMoves = useMemo(() => playerActive?.moves.some(m => m.pp > 0) ? playerActive.moves : [struggle], [playerActive])
   const megaPreview = useMemo<MegaStatPreview | null>(() => {
     if (!playerActive) return null
@@ -423,7 +674,7 @@ export function App() {
       const f = instantiateTeam(OPPONENT_PRESETS[0].team, true)
       return createInitialLogs(p[0], f[0], OPPONENT_PRESETS[0])
     },
-    active: screen === 'rpg-battle' || screen === 'free-arena',
+    active: !modalOpen && (screen === 'rpg-battle' || screen === 'free-arena'),
     phase,
     playerTeam,
     foeTeam,
@@ -455,6 +706,21 @@ export function App() {
     setShieldBreakBanner,
     onShieldBreak: (side) => emitVfx('shieldBreak', side),
     onFaint: (side) => emitVfx('faint', side),
+    onPlayerHit: (move, damage) => {
+      if (damage <= 0) return
+      playerElements.current.push(move.type)
+      setFieldState((prev) => applyField({ field: prev, incoming: move.type, hit: true, turn, sourceUid: playerUid }).field)
+      if (mirrorOn) {
+        setMirrorState((prev) => tryCopy({
+          state: prev, turn, move, hit: true, positiveDamage: damage > 0, immune: false, blocked: false,
+        }))
+      }
+      if (giantOn) {
+        setGiantState((prev) => (prev
+          ? applyGiantHit({ state: prev, part: prev.target, hit: true, damage, turn }).state
+          : prev))
+      }
+    },
     onFoeAwaken: (mon) => {
       soundEngine.playAwakening()
       emitVfx('awaken', 'foe', { uid: mon.uid, type: mon.types[0] })
@@ -498,6 +764,13 @@ export function App() {
         : null,
     [inspectedRpgUid, pcBox, rpgParty],
   )
+
+  const catchPartner = useMemo(() => {
+    if (!isRpgBattle || !capturedBall || !foeActive) return
+    return [...rpgParty, ...pcBox]
+      .filter(mon => mon.uid !== foeActive.uid && mon.speciesId === foeActive.speciesId)
+      .sort((a, b) => ivQuality(b.ivs).total - ivQuality(a.ivs).total)[0]
+  }, [isRpgBattle, capturedBall, foeActive, rpgParty, pcBox])
 
   const movePreviews = useMemo(() => {
     if (!playerActive || !foeActive) return []
@@ -565,6 +838,9 @@ export function App() {
       oppMeta: OpponentPreset,
       diff: BotDifficulty,
     ) => {
+      // Yürüyüş zamanlayıcısı ve tıklama aynı çizimden önce karşılaşma isteyebilir.
+      if (encounterLocked.current) return
+      encounterLocked.current = true
       const usableParty = rpgParty.map((m) => ({
         ...m,
         stages: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
@@ -609,13 +885,18 @@ export function App() {
       setPlayerAnim('enter')
       setFoeAnim('enter')
       soundEngine.playSendOut()
-      setTimeout(() => {
-        setPlayerAnim('idle')
-        setFoeAnim('idle')
-      }, 480)
     },
     [currentRegion.biomeWeather, markPokedex, rpgParty, setFoeAnim, setLogs, setPlayerAnim, setSecondsLeft],
   )
+
+  useEffect(() => {
+    if (!isRpgBattle) return
+    const timer = window.setTimeout(() => {
+      setPlayerAnim(anim => anim === 'enter' ? 'idle' : anim)
+      setFoeAnim(anim => anim === 'enter' ? 'idle' : anim)
+    }, 480)
+    return () => window.clearTimeout(timer)
+  }, [isRpgBattle, setFoeAnim, setPlayerAnim])
 
   const triggerWildEncounter = useCallback(
     (isShrine = false) => {
@@ -624,14 +905,25 @@ export function App() {
         return
       }
       const teamLevel = Math.max(...rpgParty.filter(m => !m.fainted).map(m => m.level))
-      const wild = rollWildPokemonForRegion(currentRegion, isShrine, teamLevel)
+      const { period } = gameTimeAt(readCycleMs())
+      const wild = rollWildPokemonForRegion(currentRegion, isShrine, teamLevel, period)
+      const evt = naturalEventRef.current
+      const target = evt && evt.regionId === currentRegion.id
+        ? {
+            ...createPokemonAtLevel(evt.speciesId, wild.level, { caughtBiome: currentRegion.name }),
+            shiny: wild.shiny,
+            encounterTier: wild.encounterTier,
+            encounterChance: wild.encounterChance,
+          }
+        : wild
+      setSpecialKind(naturalEventRef.current?.kind ?? null)
       const wildPreset: OpponentPreset = {
-        id: `wild-${wild.speciesId}`,
-        name: `Vahşi ${wild.shiny ? 'Shiny ' : ''}${wild.name}`,
+        id: `wild-${target.speciesId}`,
+        name: `Vahşi ${target.shiny ? 'Shiny ' : ''}${target.name}`,
         title: currentRegion.name,
-        quote: wild.shiny
-          ? `✦ Shiny ${wild.name} belirdi! ${ivQuality(wild.ivs).perfect} statı 31/31.`
-          : `${currentRegion.name} bölgesinde vahşi bir ${wild.name} (Lv.${wild.level}) belirdi!`,
+        quote: target.shiny
+          ? `✦ Shiny ${target.name} belirdi! ${ivQuality(target.ivs).perfect} statı 31/31.`
+          : `${currentRegion.name} bölgesinde vahşi bir ${target.name} (Lv.${target.level}) belirdi!`,
         avatarType: 'rick',
         defaultDifficulty: 'Easy',
         team: [],
@@ -641,14 +933,14 @@ export function App() {
           kind: 'wild',
           regionId: currentRegion.id,
           regionName: currentRegion.name,
-          rewardGold: wildGold(wild, teamLevel),
+          rewardGold: wildGold(target, teamLevel),
         },
-        [wild],
+        [target],
         wildPreset,
         'Easy',
       )
     },
-    [currentRegion, rpgParty, startRpgEncounter],
+    [currentRegion, readCycleMs, rpgParty, startRpgEncounter],
   )
 
   const handleChallengeNpc = useCallback(
@@ -678,8 +970,7 @@ export function App() {
           npcId: npc.id,
           npcName: npc.name,
           rematch,
-          rewardGold: trainerGold(npc.rewardGold, rematch),
-          rewardBadge: rematch ? undefined : npc.rewardBadge,
+          ...trainerRewards(npc, rematch),
         },
         foeMons,
         npcPreset,
@@ -706,6 +997,7 @@ export function App() {
 
   const handleMoveStep = useCallback(
     (dx: number, dy: number) => {
+      if (encounterLocked.current) return
       const nx = playerPos.x + dx
       const ny = playerPos.y + dy
       if (nx < 0 || ny < 0 || nx >= currentRegion.width || ny >= currentRegion.height) return
@@ -720,40 +1012,102 @@ export function App() {
 
       setPlayerPos({ x: nx, y: ny })
 
+      // Doğa olayı yalnız geçerli arazi adımında ilerler; menü, ışınlanma ve bekleme sayılmaz.
+      if (!naturalEventRef.current && (tile === 'ground' || tile === 'path' || tile === 'grass' || tile === 'crystal' || tile === 'bridge' || tile === 'stairs')) {
+        eventSteps.current += 1
+        const time = gameTimeAt(readCycleMs())
+        const profile = eventProfile(currentRegion.id)
+        if (profile) {
+          const check = checkEvent({
+            region: currentRegion,
+            period: time.period,
+            steps: eventSteps.current,
+            now: Date.now(),
+            remainingPeriodMs: time.remainingSeconds * 1000,
+            lastClosedAt: lastEventClosedAt.current,
+            activeEvent: null,
+            teamUsable: rpgParty.some((m) => !m.fainted && m.currentHp > 0),
+            routeFree: trail === null,
+            rand: Math.random,
+          })
+          if (check.ok) {
+            const pool = rollWildPokemonForRegion(currentRegion, false, 10, time.period)
+            const seeded = startEvent(currentRegion.id, profile.kind, pool.speciesId, `event-${Date.now()}`, Date.now(), eventSteps.current, check.roll)
+            naturalEventRef.current = seeded
+            setNaturalEvent(seeded)
+            eventSteps.current = 0
+            setMapBanner(`${EVENT_PHASE_LABEL.omen} · ${profile.omen}`)
+          }
+        }
+      }
+
       if (tile === 'heal') {
         handleHealParty()
       } else if (tile === 'shop') {
         setBagModalMode('shop')
       } else if (tile === 'portal') {
-        const boss = currentRegion.npcs.find((n) => n.role === 'boss')
-        if (boss && !defeatedNpcIds.includes(boss.id)) {
-          setMapBanner(`Geçit mühürlü! ${currentRegion.badgeName} kazanmak için önce ${boss.name}’i yenmelisin.`)
-        } else {
-          const nextReg = WORLD_REGIONS.find((r) => r.order === currentRegion.order + 1)
-          if (nextReg) {
-            setCurrentRegionId(nextReg.id)
-            setPlayerPos(nextReg.spawn)
-            setMapBanner(`${nextReg.name} bölgesine girildi! Vahşi Lv.${nextReg.levelRange[0]}–${nextReg.levelRange[1]}`)
-            soundEngine.playSendOut()
-          }
-        }
+        const gate = regionGate(currentRegion, badges)
+        if (!gate.unlocked) {
+          setMapBanner('Geçit kilitli · ' + gate.requirement)
+        } else if (gate.next) {
+          const nextReg = gate.next
+          setCurrentRegionId(nextReg.id)
+          setPlayerPos(nextReg.spawn)
+          setMapBanner(`${nextReg.name} · Vahşi Lv.${nextReg.levelRange[0]}–${nextReg.levelRange[1]}`)
+          soundEngine.playSendOut()
+        } else setMapBanner(gate.goal)
       } else if (tile === 'shrine') {
         if (Math.random() < 0.65) triggerWildEncounter(true)
         else setMapBanner('Nadir Sunak efsanevi bir enerjiyle parlıyor...')
       } else if (tile === 'grass' || tile === 'crystal') {
+        if (trail) {
+          const step = trailStep(trail, { x: nx, y: ny })
+          if (step === 'advance') {
+            const advanced = advanceTrail(trail)
+            if (trailComplete(advanced)) {
+              setTrail(null)
+              setMapBanner('İz sürüldü · birey karşında!')
+              triggerWildEncounter(false)
+              return
+            }
+            setTrail(advanced)
+            setMapBanner(`İz sürülüyor · ${advanced.stepIndex}/${advanced.steps.length}`)
+            return
+          }
+          if (step === 'wrong') {
+            setTrail(scareTrail(trail, Date.now()))
+            setMapBanner('Yanlış yön · iz ürküttü, birey kaçtı')
+            return
+          }
+        }
         if (Math.random() < 0.28) {
           triggerWildEncounter(false)
+          return
+        }
+        if (!trail && Math.random() < 0.12) {
+          const planned = planTrail(currentRegion, { x: nx, y: ny }, {
+            now: Date.now(),
+            period: gameTimeAt(readCycleMs()).period,
+            speciesId: rollWildPokemonForRegion(currentRegion, false, 10, gameTimeAt(readCycleMs()).period).speciesId,
+          })
+          if (planned) {
+            setTrail(planned)
+            setMapBanner('Taze iz bulundu · sarı noktaları sırayla izle')
+          }
         }
       }
     },
     [
       currentRegion,
-      defeatedNpcIds,
+      badges,
       handleChallengeNpc,
       handleHealParty,
       playerPos.x,
       playerPos.y,
       triggerWildEncounter,
+      trail,
+      readCycleMs,
+      rpgParty,
     ],
   )
 
@@ -791,19 +1145,19 @@ export function App() {
       setLevelUpSummary(levelUps)
     }
 
-    const { npcId, rewardBadge } = encounter
+    const { npcId, rewardBadge, rewardShards = 0, rewardCrystals = 0 } = encounter
     const gold = caught ? 0 : encounter.rewardGold
     if (npcId && !encounter.rematch) setDefeatedNpcIds(ids => [...ids, npcId])
     if (rewardBadge) setBadges(ids => [...ids, rewardBadge.id])
     if (gold || rewardBadge) {
       setInventory(inv => ({ ...inv, gold: inv.gold + gold,
-        skillShard: inv.skillShard + (rewardBadge ? 2 : 0), evoCrystal: inv.evoCrystal + (rewardBadge ? 1 : 0) }))
+        skillShard: inv.skillShard + rewardShards, evoCrystal: inv.evoCrystal + rewardCrystals }))
     }
     setPlayerTeam(party)
     setRpgParty(party)
     const rewards = results.flatMap(({ pokemon, gained }) => gained ? [`${pokemon.name} +${gained} XP`] : [])
     if (gold) rewards.unshift(`+${gold} Altın`)
-    if (rewardBadge) changes.push(rewardBadge.name, '+2 Skill Shard', '+1 Evo Crystal')
+    if (rewardBadge) changes.push(rewardBadge.name, '+' + rewardShards + ' Beceri Parçası', '+' + rewardCrystals + ' Evrim Kristali')
     const summary = [...changes, ...rewards].join(' · ')
     setMapBanner(summary)
     return { party, summary }
@@ -871,6 +1225,7 @@ export function App() {
           target.shiny && `${quality.perfect} stat 31/31`,
           party.length < 4 ? 'Takıma eklendi' : 'PC kutusuna gönderildi', summary].filter(Boolean).join(' · ')
         setMapBanner(message)
+        setCatchSummary(summary)
         setPhase('VICTORY')
         setPromptText(message)
         appendLog({
@@ -1459,6 +1814,23 @@ export function App() {
 
     if (isRpgBattle && rpgEncounter) {
       const { summary } = awardBattle(finalTeam, finalFoeTeam, rpgEncounter)
+      if (rpgEncounter.kind === 'wild') {
+        const markKind = markFromElements(playerElements.current)
+        if (markKind) {
+          setWorldMarks((prev) => addMark(prev, {
+            regionId: rpgEncounter.regionId,
+            x: playerPos.x,
+            y: playerPos.y,
+            kind: markKind,
+            now: Date.now(),
+            sourceUid: playerUid,
+          }))
+        }
+      }
+      playerElements.current = []
+      setSpecialKind(null)
+      setMirrorState(initialMirrorState())
+      setGiantState(null)
       const text = `Zafer! ${summary}`
       setPromptText(text)
       appendLog({ turn: currentTurn, side: 'system', kind: 'win', text })
@@ -1467,7 +1839,6 @@ export function App() {
 
     if (gauntletRound !== null && gauntletRound < 5) {
       setPromptText(`Gauntlet Tur ${gauntletRound}/5 Tamamlandı! Bir Tactical Relic seç!`)
-      setTimeout(() => setGauntletDraftOpen(true), 650)
     } else if (gauntletRound === 5) {
       setPromptText(`ŞAMPİYON! 5 Arena Gauntlet turunun tamamını kazandın!`)
       setGauntletRound(null)
@@ -1694,6 +2065,7 @@ export function App() {
 
   useEffect(() => {
     const onGuideKey = (e: KeyboardEvent) => {
+      if (menuIsOpen() && !guideOpen) return
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) return
       if (e.key.toLowerCase() === 'h' || e.key === '?') {
         e.preventDefault()
@@ -1715,27 +2087,7 @@ export function App() {
       }
     }
     const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        settingsOpen ||
-        pokedexOpen ||
-        gauntletDraftOpen ||
-        bagModalMode ||
-        guideOpen ||
-        inspectedMove ||
-        inspectedMon
-      ) {
-        if (e.key === 'Escape') {
-          setSettingsOpen(false)
-          setPokedexOpen(false)
-          setGauntletDraftOpen(false)
-          setBagModalMode(null)
-          setGuideOpen(false)
-          setInspectedMove(null)
-          setInspectedMon(null)
-        }
-        return
-      }
-
+      if (menuIsOpen() || modalOpen) return
       if (e.key === 'Escape') {
         setLogOpen(false)
         setSwitchMode(false)
@@ -1790,7 +2142,7 @@ export function App() {
         setMegaPreviewOpen(false)
         return
       }
-      if (phase === 'IDLE') handleTriggerAwaken()
+      if (!menuIsOpen() && phase === 'IDLE') handleTriggerAwaken()
     }
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
@@ -1799,23 +2151,17 @@ export function App() {
       window.removeEventListener('keyup', onKeyUp)
     }
   }, [
-    bagModalMode,
-    gauntletDraftOpen,
-    guideOpen,
+    modalOpen,
     handleCycleStance,
     handleCycleWeather,
     handleSwitchPokemon,
     handleTriggerAwaken,
     handleUseMove,
-    inspectedMon,
-    inspectedMove,
     isRpgBattle,
     megaPreview,
     phase,
-    pokedexOpen,
     rpgEncounter?.kind,
     screen,
-    settingsOpen,
     switchMode,
     tacticalMode,
   ])
@@ -1849,16 +2195,44 @@ export function App() {
   useEffect(() => {
     if (screen !== 'map' && screen !== 'rpg-battle' && screen !== 'free-arena') return
     const kind = screen === 'map' ? 'to-map' : 'to-battle'
-    setScreenFx({ kind, key: Date.now() })
+    setScreenFx({ kind, key: Date.now(), blockInput: encounterLocked.current })
     if (kind === 'to-battle') soundEngine.playEncounter()
-    const timer = window.setTimeout(() => setScreenFx(null), SCREEN_FX_MS)
+    const timer = window.setTimeout(() => {
+      if (screen === 'map') encounterLocked.current = false
+      setScreenFx(null)
+    }, SCREEN_FX_MS)
     return () => window.clearTimeout(timer)
   }, [screen])
 
-  const handleCycleDifficulty = () => {
+  useEffect(() => {
+    if (screen !== 'free-arena' || phase !== 'VICTORY' || !gauntletRound || gauntletRound >= 5) return
+    const timer = window.setTimeout(() => setGauntletDraftOpen(true), 650)
+    return () => window.clearTimeout(timer)
+  }, [screen, phase, gauntletRound])
+
+  const leaveBattle = () => {
+    if (busyRef.current || phase === 'ANIMATING') return
     soundEngine.playClick()
-    const order: BotDifficulty[] = ['Easy', 'Pro', 'Master']
-    setDifficulty((d) => order[(order.indexOf(d) + 1) % order.length])
+    setSwitchMode(false)
+    setLogOpen(false)
+    setGauntletRound(null)
+    setGauntletRelics([])
+    setGauntletDraftOpen(false)
+    if (isRpgBattle && phase !== 'DEFEAT' && phase !== 'VICTORY') {
+      setRpgParty(playerTeam.map(m => persistentForm(m, rpgParty)))
+      setMapBanner('Haritaya güvenle geri çekildin.')
+    }
+    setRpgEncounter(null)
+    setScreen(rpgParty.length ? 'map' : 'starter')
+  }
+
+  const toggleTheme = () => {
+    soundEngine.playClick()
+    const root = document.documentElement
+    root.classList.add('theme-switching')
+    window.clearTimeout(themeSwitchTimer.current)
+    themeSwitchTimer.current = window.setTimeout(() => root.classList.remove('theme-switching'), THEME_SWITCH_MS)
+    setThemeMode(t => t === 'pastel' ? 'cyber' : 'pastel')
   }
 
   const isCyber = themeMode === 'cyber'
@@ -1878,11 +2252,19 @@ export function App() {
           : ''
       }`}
     >
+      {(saveBlocked || saveError || explorationError) && (
+        <div role="alert" className="pointer-events-none fixed bottom-1 left-1/2 z-[200] w-max max-w-[95vw] -translate-x-1/2 rounded-lg bg-red-950 px-3 py-2 text-center text-xs font-bold text-white shadow-lg">
+          {saveBlocked ? 'Kayıt okunamadı. Mevcut veri korundu, otomatik kayıt kapalı.'
+            : saveError ? 'Oyun kaydedilemedi. Son ilerlemen kaybolabilir.'
+            : 'Keşif kaydı okunamadı veya yazılamadı. Keşif ilerlemen kaybolabilir.'}
+        </div>
+      )}
       {/* 0. EKRAN GEÇİŞİ (320 ms iris/zoom) */}
       {screenFx && (
         <div
           key={screenFx.key}
           className={`screen-iris screen-iris-${screenFx.kind}`}
+          style={screenFx.blockInput ? { pointerEvents: 'auto' } : undefined}
           data-screen-fx={screenFx.kind}
           aria-hidden="true"
         />
@@ -1902,6 +2284,7 @@ export function App() {
       {/* 2. INTERACTIVE OVERWORLD BIOME MAP */}
       {screen === 'map' && (
         <OverworldMapView
+          daylight={daylight}
           trainerName={trainerName}
           region={currentRegion}
           playerPos={playerPos}
@@ -1912,7 +2295,8 @@ export function App() {
           inventory={inventory}
           pokedex={pokedexDiscovery}
           mapBanner={mapBanner}
-          inputLocked={bagModalMode !== null || pokedexOpen || inspectedRpgUid !== null || guideOpen}
+          inputLocked={modalOpen || !!screenFx?.blockInput}
+          onOpenSettings={() => setSettingsOpen(true)}
           onMoveStep={handleMoveStep}
           onTeleportRegion={(rid) => {
             const reg = WORLD_REGIONS.find((r) => r.id === rid)
@@ -1931,17 +2315,34 @@ export function App() {
           onInspectPokemon={(mon) => setInspectedRpgUid(mon.uid)}
           onSwapPartyWithPc={handleSwapPartyWithPc}
           onSetLeadPokemon={handleSetLeadPokemon}
+          onSaveExploration={persistExploration}
+          trail={trail}
+          marks={activeWorldMarks}
+          iceTiles={iceTiles}
+          now={worldNow}
+          event={naturalEvent}
+          eventNow={worldNow}
           onRegionExplored={(rid) => {
             setInventory((inv) => ({ ...inv, evoCrystal: inv.evoCrystal + 1 }))
             const reg = WORLD_REGIONS.find((r) => r.id === rid)
-            setMapBanner(`${reg?.name ?? 'Bölge'} keşfi tamamlandı! +1 Evo Kristal`)
+            setMapBanner(`${reg?.name ?? 'Bölge'} keşfi tamamlandı! +1 Evrim Kristali`)
           }}
           onSwitchToFreeArena={() =>
             startNewBattle(playerTemplates, OPPONENT_PRESETS[0], difficulty, [], null)
           }
           onResetAdventure={() => {
-            if (!window.confirm('Mevcut macera kaydın silinecek. Yeni oyuna başlamak istiyor musun?')) return
-            localStorage.removeItem(SAVE_KEY)
+            if (!window.confirm('Takım, PC kutusu, çanta, rozetler, Pokédex, bölge keşfi ve alınan ödüller silinecek. Ses ve tema ayarların korunacak. Yeni oyuna başlamak istiyor musun?')) return
+            try {
+              localStorage.removeItem(EXPLORED_STORAGE_KEY)
+              localStorage.removeItem(SAVE_KEY)
+            } catch {
+              setSaveError(true)
+              return
+            }
+            setSaveBlocked(false)
+            setSaveError(false)
+            setExplorationError(false)
+            setRpgParty([])
             setScreen('starter')
           }}
         />
@@ -1961,38 +2362,25 @@ export function App() {
             />
             <TopUtilityBar
               onOpenLog={() => setLogOpen(true)}
-              difficulty={difficulty}
               soundEnabled={soundEnabled}
-              volumes={volumes}
-              onChangeVolume={handleChangeVolume}
-              vfxQuality={vfxQuality}
-              onCycleVfxQuality={handleCycleVfxQuality}
+              onOpenArena={() => setArenaOpen(true)}
               pokedexCount={
                 isRpgBattle
                   ? Object.values(pokedexDiscovery).filter((s) => s === 'caught').length
                   : FULL_POKEDEX.length
               }
               gameMode={gameMode}
-              themeMode={themeMode}
               gauntletRound={gauntletRound}
               isRpgBattle={isRpgBattle}
               regionName={currentRegion.name}
-              onReturnToMap={() => setScreen('map')}
+              onReturnToMap={leaveBattle}
+              returnLabel={isRpgBattle ? 'Harita' : rpgParty.length ? 'Maceraya dön' : 'Partner seçimine dön'}
+              exitLocked={phase === 'ANIMATING'}
               onToggleSound={handleToggleSound}
-              onCycleDifficulty={handleCycleDifficulty}
               onToggleGameMode={() => {
                 soundEngine.playClick()
                 setGameMode((m) => (m === 'tactical' ? 'classic' : 'tactical'))
               }}
-              onToggleThemeMode={() => {
-                soundEngine.playClick()
-                const root = document.documentElement
-                root.classList.add('theme-switching')
-                window.clearTimeout(themeSwitchTimer.current)
-                themeSwitchTimer.current = window.setTimeout(() => root.classList.remove('theme-switching'), THEME_SWITCH_MS)
-                setThemeMode((t) => (t === 'pastel' ? 'cyber' : 'pastel'))
-              }}
-              onStartGauntlet={handleStartGauntlet}
               onOpenPokedex={() => {
                 soundEngine.playClick()
                 setPokedexOpen(true)
@@ -2035,6 +2423,7 @@ export function App() {
                   timerPaused={timerPaused}
                   tacticalMode={tacticalMode}
                   themeMode={themeMode}
+                  resonanceCount={resonance.comboCount}
                   hoveredPreview={hoveredPreview}
                   onToggleTimer={() => {
                     soundEngine.playClick()
@@ -2052,6 +2441,7 @@ export function App() {
 
                 <div className="stance-slot">
                   <StanceAndSynergyBar
+                    period={daylight.period}
                     tacticalMode={tacticalMode}
                     themeMode={themeMode}
                     stance={stance}
@@ -2065,9 +2455,16 @@ export function App() {
                   />
                 </div>
 
-                <MechanicHint themeMode={themeMode} tacticalMode={tacticalMode} />
-
                 <StadiumViewport
+                  daylight={daylight}
+                  fieldType={fieldState.type}
+                  fieldTurn={fieldState.appliedAtTurn}
+                  mirrorPhase={mirrorState.phase}
+                  mirrorMoveName={mirrorState.moveId}
+                  giantPart={giantState?.target ?? null}
+                  giantParts={giantState?.parts ?? []}
+                  giantShieldBonus={giantState?.shieldBonus ?? 0}
+                  giantPreparation={giantState?.preparation ?? 'none'}
                   result={phase === 'VICTORY' ? capturedBall ?? 'victory' : phase === 'DEFEAT' ? 'defeat' : null}
                   playerMon={playerActive}
                   foeMon={foeActive}
@@ -2093,6 +2490,33 @@ export function App() {
                   isRpgBattle={isRpgBattle}
                   comboPulse={comboPulse}
                 />
+                {giantState && giantState.parts.length > 1 && (
+                  <div
+                    className="giant-part-bar"
+                    role="group"
+                    aria-label="Dev hedefi seç"
+                    data-giant-target={giantState.target}
+                  >
+                    {giantState.parts.map((part) => (
+                      <button
+                        key={part}
+                        type="button"
+                        className="giant-part-btn"
+                        data-giant-part-btn={part}
+                        aria-pressed={giantState.target === part}
+                        disabled={phase !== 'IDLE'}
+                        title={GIANT_PARTS[part].result}
+                        onClick={() => {
+                          soundEngine.playClick()
+                          setGiantState((prev) => (prev ? { ...prev, target: part } : prev))
+                        }}
+                      >
+                        <span className="giant-part-label">{GIANT_PARTS[part].label}</span>
+                        <span className="giant-part-hint">{GIANT_PARTS[part].hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <MoveDeck
                 moves={battleMoves}
@@ -2101,6 +2525,7 @@ export function App() {
                 foeTypes={foeActive.types}
                 disabled={phase !== 'IDLE'}
                 phase={phase}
+                firstTurn={turn === 1}
                 promptText={promptText}
                 switchMode={switchMode}
                 tacticalMode={tacticalMode}
@@ -2136,23 +2561,16 @@ export function App() {
                   setSwitchMode((prev) => !prev)
                 }}
                 onOpenBattleBag={() => setBagModalMode('battle-catch')}
-                onRun={() => {
-                  soundEngine.playClick()
-                  if (isRpgBattle) {
-                    setRpgParty(playerTeam.map(m => persistentForm(m, rpgParty)))
-                    setMapBanner('Haritaya güvenle geri çekildin.')
-                    setScreen('map')
-                  } else {
-                    startNewBattle()
-                  }
-                }}
-                onEndAction={() => {
-                  if (isRpgBattle) {
-                    setScreen('map')
-                  } else {
-                    startNewBattle(playerTemplates, opponent, difficulty, [], null)
-                  }
-                }}
+                catchResult={capturedBall && isRpgBattle && phase === 'VICTORY' ? {
+                  mon: foeActive, inParty: rpgParty.some(m => m.uid === foeActive.uid), summary: catchSummary,
+                } : undefined}
+                onCompareCatch={catchPartner ? () => {
+                  setCompareCatch(true)
+                  setPokedexOpen(true)
+                } : undefined}
+                onRun={leaveBattle}
+                onReplay={() => setReplayOpen(true)}
+                onEndAction={isRpgBattle ? leaveBattle : () => startNewBattle(playerTemplates, opponent, difficulty, [], null)}
                 onTriggerOverdrive={handleTriggerAwaken}
               />
             </main>
@@ -2186,6 +2604,7 @@ export function App() {
       )}
 
       {/* Global Shared Modals */}
+      {replayOpen && <BattleReplay logs={logs} onClose={() => setReplayOpen(false)} />}
       <MoveInfoModal
         move={inspectedMove}
         moves={battleMoves}
@@ -2198,8 +2617,31 @@ export function App() {
         isFoe={Boolean(inspectedMon?.isFoe)}
         onClose={() => setInspectedMon(null)}
       />
-      <SettingsGachaModal
+      <GameSettings
         open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        themeMode={themeMode}
+        onToggleThemeMode={toggleTheme}
+        volumes={volumes}
+        onChangeVolume={handleChangeVolume}
+        soundEnabled={soundEnabled}
+        onToggleSound={handleToggleSound}
+        vfxQuality={vfxQuality}
+        onCycleVfxQuality={handleCycleVfxQuality}
+        snapshots={snapshots}
+        onRestoreSnapshot={handleRestoreSnapshot}
+        onExportSave={handleExportSave}
+        onImportSave={handleImportSave}
+      />
+      <SettingsGachaModal
+        open={arenaOpen}
+        gameMode={gameMode}
+        onChangeGameMode={setGameMode}
+        onStartGauntlet={handleStartGauntlet}
+        onResetMatch={() => {
+          setArenaOpen(false)
+          startNewBattle()
+        }}
         difficulty={difficulty}
         selectedOpponentId={opponent.id}
         crystals={inventory.evoCrystal}
@@ -2211,19 +2653,20 @@ export function App() {
               : { ...inv, gold: Math.max(0, inv.gold - cost.amount) },
           )
         }
-        onClose={() => setSettingsOpen(false)}
+        onClose={() => setArenaOpen(false)}
         onStartCustomBattle={(team, opp, diff) => startNewBattle(team, opp, diff, [], null)}
       />
       <PokedexModal
         open={pokedexOpen}
         party={rpgParty}
         pcBox={pcBox}
-        compareUid={inspectedRpgUid}
+        compareUid={compareCatch ? foeActive.uid : inspectedRpgUid}
+        comparePartnerUid={compareCatch ? catchPartner?.uid : undefined}
         currentPlayerTeam={playerTemplates}
         currentOpponentTeam={opponent.team}
         discoveryMap={pokedexDiscovery}
         isRpgMode={screen === 'map' || screen === 'rpg-battle'}
-        onClose={() => setPokedexOpen(false)}
+        onClose={closePokedex}
         onApplyTeams={(nextPlayer, nextFoe) => {
           setInspectedRpgUid(null)
           const customOpponent: OpponentPreset = {
@@ -2258,7 +2701,7 @@ export function App() {
       />
       <PokemonInspectorModal
         key={inspectedRpgUid}
-        mon={pokedexOpen ? null : inspectedRpgMon}
+        mon={inspectedRpgMon}
         onCompare={() => setPokedexOpen(true)}
         skillShards={inventory.skillShard}
         evoCrystals={inventory.evoCrystal}

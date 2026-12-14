@@ -22,6 +22,7 @@ import {
   awakenMonster,
   calculateDamage,
   getVfxForMove,
+  moveImmunityReason,
   pickBotMove,
   resolveMoveEffects,
   shouldFoeAwaken,
@@ -32,6 +33,8 @@ import { resolveActionStatus } from '../utils/moveRules'
 import { soundEngine } from '../utils/soundEngine'
 
 export const TURN_SECONDS = 18
+// Bir tur çözümü bu süreden uzun sürerse kilit açılır; askıda kalan await savaşı kilitlemesin.
+export const TURN_WATCHDOG_MS = 15000
 const FLOATING_TEXT_MS = 1300
 const BETWEEN_ATTACKS_MS = 450
 const CHARMANDER_FORMS = new Set([
@@ -104,6 +107,7 @@ interface UseBattleOptions {
   setShieldBreakBanner: Dispatch<SetStateAction<boolean>>
   onShieldBreak?: (side: 'player' | 'foe') => void
   onFaint?: (side: 'player' | 'foe') => void
+  onPlayerHit?: (move: MoveInstance, damage: number) => void
   onFoeAwaken?: (mon: PokemonInstance) => void
 
   handleFoeReplacement: (
@@ -213,6 +217,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     onShieldBreak,
     onFaint,
     onFoeAwaken,
+    onPlayerHit,
     handleFoeReplacement,
     applyEndOfTurnEffects,
     finishVictory,
@@ -234,6 +239,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
 
   const [secondsLeft, setSecondsLeft] = useState(TURN_SECONDS)
   const [timerPaused, setTimerPaused] = useState(false)
+  const turnTokenRef = useRef(0)
   const [resolvedIndex, setResolvedIndex] = useState(0)
   const [comboPulse, setComboPulse] = useState(false)
 
@@ -425,12 +431,15 @@ export function useBattle(options: UseBattleOptions): BattleState {
     }
 
     if (result.effectiveness === 0) {
-      spawnFloatingText(defSide, 'ETKİSİZ', 'resisted')
+      const immuneBy = moveImmunityReason(attacker, defender, move)
+      spawnFloatingText(defSide, immuneBy ? `${immuneBy} · ETKİSİZ` : 'ETKİSİZ', 'resisted')
       appendLog({
         turn: currentTurn,
         side: attackerSide === 'player' ? 'you' : 'foe',
         kind: 'status',
-        text: `${defender.name} üzerinde hiç etkisi olmadı...`,
+        text: immuneBy
+          ? `${defender.name} · ${immuneBy} yeteneği ${move.name} hamlesini emdi.`
+          : `${defender.name} üzerinde hiç etkisi olmadı...`,
       })
       await sleep(380)
       return {
@@ -512,6 +521,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     if (overheatCast?.willHit) setFoeAnim('hit')
 
     const newDefHp = Math.max(0, defender.currentHp - result.damage)
+    if (attackerSide === 'player' && result.damage > 0 && !result.missed) onPlayerHit?.(move, result.damage)
     const defFainted = newDefHp <= 0
 
     let nextShield = defender.shield
@@ -671,6 +681,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     appendLog,
     onShieldBreak,
     onFoeAwaken,
+    onPlayerHit,
     relicIds,
     rocks,
     setActiveVfx,
@@ -693,7 +704,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
   ])
 
   const resolveTurn = useCallback(
-    async (moveIndex: number) => {
+    async (moveIndex: number, token?: number) => {
       if (busyRef.current || phase !== 'IDLE') return
       const move = battleMoves[moveIndex]
       if (!move || move.pp <= 0) return
@@ -917,6 +928,9 @@ export function useBattle(options: UseBattleOptions): BattleState {
         return
       }
 
+      // Bekçi zaman aşımına uğradıysa geç gelen sonuç yeni turu ezmesin.
+      if (token !== undefined && token !== turnTokenRef.current) return
+
       const nextTurn = currentTurn + 1
       setTurn(nextTurn)
       setSecondsLeft(TURN_SECONDS)
@@ -963,15 +977,27 @@ export function useBattle(options: UseBattleOptions): BattleState {
   // Tur çözümü sırasında beklenmedik bir hata olursa kilit açılır; aksi halde
   // busyRef ve 'ANIMATING' evresi takılı kalır ve oyuncu hamle yapamaz.
   const handleUseMove = useCallback(async (moveIndex: number) => {
+    const token = turnTokenRef.current + 1
+    turnTokenRef.current = token
+    const watchdog = window.setTimeout(() => {
+      if (turnTokenRef.current !== token || !busyRef.current) return
+      turnTokenRef.current = token + 1
+      busyRef.current = false
+      setPhase('IDLE')
+      setPromptText('Tur çözümü yanıt vermedi, hamleni tekrar seç.')
+      appendLog({ turn, side: 'system', kind: 'status', text: 'Tur çözümü yanıt vermedi; savaş kilidi açıldı.' })
+    }, TURN_WATCHDOG_MS)
     try {
-      await resolveTurn(moveIndex)
+      await resolveTurn(moveIndex, token)
     } catch (error) {
       console.error('Tur çözümü başarısız oldu', error)
       busyRef.current = false
       setPhase('IDLE')
       setPromptText('Bir hata oluştu, hamleni tekrar seç.')
+    } finally {
+      window.clearTimeout(watchdog)
     }
-  }, [busyRef, resolveTurn, setPhase, setPromptText])
+  }, [appendLog, busyRef, resolveTurn, setPhase, setPromptText, turn])
 
   return {
     logs, setLogs, appendLog,

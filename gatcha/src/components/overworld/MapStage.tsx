@@ -3,8 +3,13 @@ import { HeartPulse, Lock, ShoppingBag } from 'lucide-react'
 import { PokemonInstance } from '../../types/battle'
 import { MapNpc, MapTileType, WorldRegion } from '../../types/rpg'
 import { isWalkableTile } from '../../data/worldMaps'
+import { ambientSpeciesFor } from '../../data/encounters'
 import { PokemonSprite } from '../PokemonSprite'
 import { MapAmbience } from './MapAmbience'
+import type { EncounterPeriod, MapTint } from '../../utils/dayNight'
+import type { TrailRoute } from '../../utils/trail'
+import { markClosing, markRemainingMs, MARK_LABEL, type WorldMark } from '../../utils/worldMarks'
+import { MapLighting } from './MapLighting'
 import { MapWater } from './MapWater'
 import {
   DustPuff,
@@ -18,23 +23,28 @@ import { FacingDir } from './useOverworldMovement'
 
 interface MapStageProps {
   region: WorldRegion
+  period: EncounterPeriod
   playerPos: GridPoint
   facing: FacingDir
   isMoving: boolean
   isRunning: boolean
   stepMs: number
   leadMon?: PokemonInstance
+  gate: { unlocked: boolean; goal: string }
   defeatedNpcIds: string[]
   pathPreview: GridPoint[]
   onWalkTo: (x: number, y: number) => void
   overview: boolean
-  tint?: { phase: string; color: string; opacity: number; label: string }
+  tint?: MapTint
+  trail?: TrailRoute | null
+  marks?: WorldMark[]
+  iceTiles?: Set<string>
+  now?: number
   children?: React.ReactNode
 }
 
 interface AmbientActor {
   id: string
-  speciesId: string
   x: number
   y: number
   facingLeft: boolean
@@ -87,7 +97,7 @@ const Landscape = React.memo(({ region, unlocked }: { region: WorldRegion; unloc
   const prop = (x: number, y: number, size: number, sprite: number, className = '', badge?: React.ReactNode) => (
     <div
       className={`map-prop ${className}`}
-      style={{ left: `${100 * x / region.width}%`, top: `${100 * y / region.height}%`, width: `${100 * size / region.width}%` }}
+      style={{ left: `${100 * (x - size / 2) / region.width}%`, top: `${100 * (y - size) / region.height}%`, width: `${100 * size / region.width}%` }}
     >
       <Scenery sprite={sprite} />
       {badge && <span className="map-badge">{badge}</span>}
@@ -161,17 +171,23 @@ const Landscape = React.memo(({ region, unlocked }: { region: WorldRegion; unloc
 
 export const MapStage: React.FC<MapStageProps> = ({
   region,
+  period,
   playerPos,
   facing,
   isMoving,
   isRunning,
   stepMs,
   leadMon,
+  gate,
   defeatedNpcIds,
   pathPreview,
   onWalkTo,
   overview,
   tint,
+  trail,
+  marks = [],
+  iceTiles,
+  now = Date.now(),
   children,
 }) => {
   const stageRef = useRef<HTMLDivElement>(null)
@@ -234,8 +250,6 @@ export const MapStage: React.FC<MapStageProps> = ({
     }
   }, [region.id, region.name])
 
-  const bossNpc = useMemo(() => region.npcs.find((n) => n.role === 'boss'), [region.npcs])
-  const bossDefeated = bossNpc ? defeatedNpcIds.includes(bossNpc.id) : false
 
   // Encounter tiles for ambient decorative wild Pokémon
   const encounterTiles = useMemo<GridPoint[]>(() => {
@@ -255,18 +269,17 @@ export const MapStage: React.FC<MapStageProps> = ({
   }, [region])
 
   const [ambientActors, setAmbientActors] = useState<AmbientActor[]>([])
+  const ambientSpecies = useMemo(() => ambientSpeciesFor(region, period), [region, period])
 
   // Seed initial ambient wild Pokémon when region changes
   useEffect(() => {
-    if (encounterTiles.length === 0 || region.ambientSpecies.length === 0) {
+    if (encounterTiles.length === 0 || ambientSpecies.length === 0) {
       setAmbientActors([])
       return
     }
     const chosen: AmbientActor[] = []
     const used = new Set<string>([`${region.spawn.x},${region.spawn.y}`])
-    const speciesList = region.ambientSpecies
-
-    for (let i = 0; i < Math.min(3, speciesList.length); i++) {
+    for (let i = 0; i < Math.min(3, ambientSpecies.length); i++) {
       const startIdx = hashTile(i + 3, region.order, 99) % encounterTiles.length
       let picked: GridPoint | null = null
       for (let step = 0; step < encounterTiles.length; step++) {
@@ -281,7 +294,6 @@ export const MapStage: React.FC<MapStageProps> = ({
       if (picked) {
         chosen.push({
           id: `${region.id}-amb-${i}`,
-          speciesId: speciesList[i],
           x: picked.x,
           y: picked.y,
           facingLeft: i % 2 === 1,
@@ -289,7 +301,7 @@ export const MapStage: React.FC<MapStageProps> = ({
       }
     }
     setAmbientActors(chosen)
-  }, [encounterTiles, region.ambientSpecies, region.id, region.order, region.spawn.x, region.spawn.y])
+  }, [encounterTiles, ambientSpecies.length, region.id, region.order, region.spawn.x, region.spawn.y])
 
   // Periodically hop ambient Pokémon to an adjacent encounter tile
   useEffect(() => {
@@ -377,10 +389,10 @@ export const MapStage: React.FC<MapStageProps> = ({
     if (hoverTileType === 'shop') return 'PokéMart Shop'
     if (hoverTileType === 'shrine') return 'Rare Shrine'
     if (hoverTileType === 'portal') {
-      return bossDefeated ? 'Portal — Next Region' : 'Portal — Boss’u yen'
+      return gate.goal
     }
     return null
-  }, [bossDefeated, hoverNpc, hoverTile, hoverTileType])
+  }, [gate.goal, hoverNpc, hoverTile, hoverTileType])
 
   const playerTile = region.tiles[playerPos.y]?.[playerPos.x]
 
@@ -450,7 +462,7 @@ export const MapStage: React.FC<MapStageProps> = ({
       }
       className="map-world"
     >
-      <Landscape region={region} unlocked={bossDefeated} />
+      <Landscape region={region} unlocked={gate.unlocked} />
       <GrassField
         region={region}
         image={groundImage(region)}
@@ -459,6 +471,8 @@ export const MapStage: React.FC<MapStageProps> = ({
         stepMs={stepMs}
         running={isRunning}
       />
+
+      <MapLighting region={region} />
 
       {/* z-20: Hover Highlight & Path Preview */}
       <div className="pointer-events-none absolute inset-0 z-20">
@@ -497,7 +511,7 @@ export const MapStage: React.FC<MapStageProps> = ({
 
       {/* z-30+y: Entities (Ambient Wild Pokémon, NPCs, Follower, Player) */}
       {/* Ambient Wild Pokémon (decorative, non-clickable) */}
-      {ambientActors.map((actor) => (
+      {ambientActors.map((actor, index) => (
         <div
           key={actor.id}
           style={{
@@ -512,8 +526,8 @@ export const MapStage: React.FC<MapStageProps> = ({
           <div className="map-creature" data-water={region.tiles[actor.y]?.[actor.x] === 'water'}
             style={{ scale: actor.facingLeft ? '1' : '-1 1' }}>
             <PokemonSprite
-              speciesId={actor.speciesId}
-              name={actor.speciesId}
+              speciesId={ambientSpecies[index]}
+              name={ambientSpecies[index]}
               side="front"
               className="w-full h-full"
             />
@@ -590,8 +604,66 @@ export const MapStage: React.FC<MapStageProps> = ({
         {isRunning && isMoving && playerTile !== 'grass' && <DustPuff key={`dust-${stepCount}`} />}
       </div>
 
+      {/* z-84: Buz geçişi · z-85: av izi · z-86: dünya izleri */}
+      {iceTiles && iceTiles.size > 0 && (
+        <div className="pointer-events-none absolute inset-0 z-[84]" data-ice-count={iceTiles.size}>
+          {[...iceTiles].map((tile) => {
+            const [x, y] = tile.split(',').map(Number)
+            return (
+              <div
+                key={`ice-${tile}`}
+                data-ice-tile={tile}
+                className="map-ice-tile"
+                style={{
+                  left: `${(x / region.width) * 100}%`,
+                  top: `${(y / region.height) * 100}%`,
+                  width: `${100 / region.width}%`,
+                  height: `${100 / region.height}%`,
+                }}
+              />
+            )
+          })}
+        </div>
+      )}
+      {trail && trail.stepIndex < trail.steps.length && (
+        <div className="pointer-events-none absolute inset-0 z-[85]" data-trail-steps={trail.steps.length} data-trail-index={trail.stepIndex}>
+          {trail.steps.map((step, index) => (
+            <div
+              key={`trail-${index}`}
+              data-trail-step={index}
+              data-trail-state={index < trail.stepIndex ? 'done' : index === trail.stepIndex ? 'next' : 'ahead'}
+              className="map-trail-step"
+              style={{
+                left: `${((step.x + 0.5) / region.width) * 100}%`,
+                top: `${((step.y + 0.5) / region.height) * 100}%`,
+              }}
+            />
+          ))}
+        </div>
+      )}
+      {marks.length > 0 && (
+        <div className="pointer-events-none absolute inset-0 z-[86]" data-mark-count={marks.length}>
+          {marks.map((mark) => (
+            <div
+              key={mark.id}
+              data-mark-kind={mark.kind}
+              data-mark-closing={markClosing(mark, now) ? '1' : '0'}
+              data-mark-remaining={markRemainingMs(mark, now)}
+              className="map-mark"
+              style={{
+                left: `${((mark.x + 0.5) / region.width) * 100}%`,
+                top: `${((mark.y + 0.5) / region.height) * 100}%`,
+              }}
+            >
+              <span className="map-mark-ring" />
+              <span className="map-mark-info">{MARK_LABEL[mark.kind]} · {Math.ceil(markRemainingMs(mark, now) / 1000)} sn</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* z-90: Biome Ambience */}
-      <div className="pointer-events-none absolute inset-0 z-[90] opacity-50">
+      <div className="map-ambience pointer-events-none absolute inset-0 z-[90]">
         <MapAmbience biomeId={region.id} weather={region.biomeWeather} />
       </div>
 
@@ -624,17 +696,22 @@ export const MapStage: React.FC<MapStageProps> = ({
     <div
       className="map-window"
       data-overview={overview}
+      data-lighting={region.id}
       data-map-phase={tint?.phase ?? 'day'}
-      style={{ '--map-tint': tint?.color ?? '#ffffff' } as React.CSSProperties}
+      style={{
+        '--night': tint?.nightAmount ?? 0,
+        '--twilight': tint?.twilight ?? 0,
+        '--map-tint': tint?.color ?? '#ffffff',
+      } as React.CSSProperties}
     >
-      {overview && <img src={groundImage(region)} alt="" className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-40" />}
+      {overview && <img src={groundImage(region)} alt="" className="map-backdrop absolute inset-0 w-full h-full object-cover opacity-40" />}
       {world}
       <span
         className="map-tint-layer"
         aria-hidden="true"
         data-map-tint={tint?.color ?? '#ffffff'}
         data-map-tint-opacity={tint?.opacity ?? 0}
-        style={{ background: tint?.color ?? '#ffffff', opacity: tint?.opacity ?? 0 }}
+        style={{ opacity: (tint?.opacity ?? 0) * (tint?.twilight ?? 0) }}
       />
       {/* z-95: Region Transition Flash & Title Card */}
       {regionFlash && (

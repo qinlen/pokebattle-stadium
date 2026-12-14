@@ -1,6 +1,12 @@
 import React, { useRef, useState } from 'react'
 import { MapPin, Mountain, Sparkles, Zap } from 'lucide-react'
 import { WEATHER_DEFS } from '../data/weather'
+import { DaylightClock, type Daylight } from './Daylight'
+import { mapTint } from '../utils/dayNight'
+import { fieldLabel } from '../utils/battleField'
+import { MIRROR_PHASE_LABEL, type MirrorPhase } from '../utils/mirrorMove'
+import { GIANT_PARTS, type GiantPart } from '../utils/giantTargets'
+import type { PokemonType } from '../types/battle'
 import { BattleWeather } from './BattleWeather'
 import meadow from '../assets/maps/battle-verdant-meadow.webp'
 import coast from '../assets/maps/battle-azure-coast.webp'
@@ -21,6 +27,15 @@ import { VfxLayer } from './vfx/VfxLayer'
 import type { VfxEvent } from '../types/vfx'
 
 interface StadiumViewportProps {
+  daylight: Daylight
+  fieldType?: PokemonType | null
+  fieldTurn?: number
+  mirrorPhase?: MirrorPhase
+  mirrorMoveName?: string | null
+  giantPart?: GiantPart | null
+  giantParts?: GiantPart[]
+  giantShieldBonus?: number
+  giantPreparation?: 'none' | 'announced' | 'resolved' | 'interrupted'
   result: ArenaResult | null
   playerMon: PokemonInstance
   foeMon: PokemonInstance
@@ -49,6 +64,7 @@ interface StadiumViewportProps {
 
 const WEATHER_LABELS = WEATHER_DEFS
 
+const nightScenes = import.meta.glob<string>('../assets/maps/night-battle-*.webp', { eager: true, import: 'default' })
 const STAGES = [
   { id: 'verdant-meadow', label: 'Verdant Meadow', image: meadow },
   { id: 'azure-coast', label: 'Azure Coast', image: coast },
@@ -80,6 +96,15 @@ function placeShadow(event: React.SyntheticEvent<HTMLDivElement>) {
 
 export const StadiumViewport: React.FC<StadiumViewportProps> = ({
   result,
+  daylight,
+  fieldType = null,
+  fieldTurn = 0,
+  mirrorPhase = 'idle',
+  mirrorMoveName = null,
+  giantPart = null,
+  giantParts = [],
+  giantShieldBonus = 0,
+  giantPreparation = 'none',
   playerMon,
   foeMon,
   playerAnim,
@@ -109,6 +134,8 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
   const foeArt = useRef<HTMLDivElement>(null)
 
   const stage = isRpgBattle ? STAGES.find(s => s.id === regionId) ?? STAGES[0] : STAGES[freeArenaStageIdx]
+  const tint = mapTint(stage.id, daylight.hour)
+  const nightScene = nightScenes[`../assets/maps/night-battle-${stage.id}.webp`]
   const blocked = [playerMon, foeMon].some(mon => mon.ability.id.toLowerCase() === 'airlock')
   const weatherEffect = blocked && weather !== 'clear' ? 'Air Lock · Bonus yok' : WEATHER_LABELS[weather].effect
 
@@ -117,9 +144,12 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
 
   const wMeta = WEATHER_LABELS[weather]
   const WeatherIcon = wMeta.icon
+  const weatherName = weather === 'sun' && daylight.period === 'night' ? 'Güneş etkisi' : wMeta.label
   return (
     <div
       data-stage={stage.id}
+      data-map-phase={tint.phase}
+      style={{ '--night': tint.nightAmount, '--twilight': tint.twilight, '--map-tint': tint.color } as React.CSSProperties}
       data-weather={weather}
       data-powered={playerMon.awakened || overdriveActive}
       className={`battle-stage relative w-full overflow-hidden bg-slate-900 select-none transition-transform duration-300 ${
@@ -127,7 +157,12 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
       } ${shieldBreakBanner ? 'scale-[1.018]' : ''} ${comboPulse ? 'is-combo' : ''}`}
     >
       <img className="battle-landscape" src={stage.image} alt={stage.label} />
+      <img className="battle-landscape night-landscape" src={nightScene} alt="" />
+      <div className="twilight-light" aria-hidden="true" />
       <BattleWeather weather={weather} />
+      {fieldType && (
+        <div className="battle-field-surface" data-field-type={fieldType} data-field-turn={fieldTurn} aria-hidden="true" />
+      )}
       {vfxEvents && vfxEvents.length > 0 && <VfxLayer events={vfxEvents} />}
 
       <div className="stage-info">
@@ -138,10 +173,41 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
             <MapPin size={14} /> {stage.label}
           </button>
         )}
+        <DaylightClock light={daylight} />
+        {fieldType && (
+          <span className="stage-field-chip" data-field-chip={fieldType} title={`Zemin: ${fieldLabel(fieldType)}`}>
+            <Sparkles size={12} /> {fieldLabel(fieldType)}
+          </span>
+        )}
+        {mirrorPhase !== 'idle' && (
+          <span
+            className="stage-mirror-chip"
+            data-mirror-phase={mirrorPhase}
+            data-mirror-move={mirrorMoveName ?? ''}
+            title={MIRROR_PHASE_LABEL[mirrorPhase]}
+          >
+            <Sparkles size={12} /> Ayna · {MIRROR_PHASE_LABEL[mirrorPhase]}
+          </span>
+        )}
+        {giantPart && (
+          <span
+            className="stage-giant-chip"
+            data-giant-part={giantPart}
+            data-giant-prep={giantPreparation}
+            data-giant-bonus={giantShieldBonus}
+            title={`Dev hedefi: ${GIANT_PARTS[giantPart].label} · ${GIANT_PARTS[giantPart].result}`}
+          >
+            <Mountain size={12} /> Dev · {GIANT_PARTS[giantPart].label}
+            {giantParts.length > 1 ? ` (${giantParts.length} parça)` : ''}
+            {giantShieldBonus > 0 ? ` · kalkan +${giantShieldBonus}` : ''}
+            {giantPreparation === 'announced' ? ' · hazırlık' : ''}
+            {giantPreparation === 'interrupted' ? ' · kesildi' : ''}
+          </span>
+        )}
         {(!tacticalMode || weather !== 'clear') && (
-          <span className="stage-condition" data-weather={weather} title={`${wMeta.label} · ${weatherEffect}`}>
+          <span className="stage-condition" data-weather={weather} title={`${weatherName} · ${weatherEffect}`}>
             <WeatherIcon size={16} />
-            {tacticalMode ? weatherEffect : wMeta.label}
+            {tacticalMode ? weatherEffect : weatherName}
             {!tacticalMode && weather !== 'clear' && <span className="weather-effect">{weatherEffect}</span>}
           </span>
         )}
