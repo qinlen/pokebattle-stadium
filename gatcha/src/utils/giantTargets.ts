@@ -102,7 +102,7 @@ export interface GiantHitResult {
  * Bir çoklu vuruş, parçacık, tepkime veya ek günlük satırı tek eylemde bir parça ilerlemesi verir.
  * Iska, bağışıklık ve tur sonu hasarı ilerletmez. Kalkan kapalıysa zırh seçeneği gösterilmez.
  */
-export function applyGiantHit({ state, part, hit, damage, turn }: GiantHitInput): GiantHitResult {
+export function applyGiantHit({ state, part, hit, damage }: GiantHitInput): GiantHitResult {
   if (!hit || damage <= 0) return { state, shieldDelta: 0, interrupted: false }
   if (!state.parts.includes(part)) return { state, shieldDelta: 0, interrupted: false }
 
@@ -138,7 +138,7 @@ export function applyGiantHit({ state, part, hit, damage, turn }: GiantHitInput)
     }
   }
 
-  return { state: { ...state, target: 'body', preparationTurn: turn }, shieldDelta: 0, interrupted: false }
+  return { state: { ...state, target: 'body' }, shieldDelta: 0, interrupted: false }
 }
 
 /** İlk tur sonunda güçlü hamle ve onu kesebilecek uzuv varsa bir tur önceden ilan edilir. */
@@ -148,9 +148,12 @@ export function announcePreparation(state: GiantState, moveId: string, turn: num
   return { ...state, preparation: 'announced', preparationTurn: turn, announcedMoveId: moveId }
 }
 
+export const PREPARATION_RESOLVE_TURN = 3
+
 /** İlan edilen eylem en erken üçüncü turda gerçekleşir. */
 export function preparationResolves(state: GiantState, turn: number): boolean {
-  return state.preparation === 'announced' && turn >= state.preparationTurn + 2
+  if (state.preparation !== 'announced') return false
+  return turn >= Math.max(state.preparationTurn + 1, PREPARATION_RESOLVE_TURN)
 }
 
 export function clearGiantTransient(state: GiantState): GiantState {

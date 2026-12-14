@@ -110,7 +110,7 @@ export function chanceLabel(percent: number) {
   return percent === 0 ? '—' : '%' + percent.toLocaleString('tr-TR', { maximumSignificantDigits: 3 })
 }
 
-export function rollWildPokemonForRegion(region: WorldRegion, isShrine: boolean, teamLevel: number, period: EncounterPeriod): PokemonInstance {
+export function rollWildPokemonForRegion(region: WorldRegion, isShrine: boolean, teamLevel: number, period: EncounterPeriod, forceShiny = false): PokemonInstance {
   const table = encountersFor(region, period)
   const field = isShrine ? 'shrine' : 'normal'
   let roll = Math.random() * 100
@@ -119,7 +119,7 @@ export function rollWildPokemonForRegion(region: WorldRegion, isShrine: boolean,
   const ceiling = Math.max(min, Math.min(max, teamLevel + (isShrine ? 3 : 2)))
   const floor = Math.max(min, Math.min(ceiling, teamLevel - (isShrine ? 1 : 3)))
   const level = floor + Math.floor(Math.random() * (ceiling - floor + 1))
-  const shiny = Math.random() < 1 / SHINY_ODDS
+  const shiny = forceShiny || Math.random() < 1 / SHINY_ODDS
   return {
     ...createPokemonAtLevel(pick.mon.speciesId, level, { caughtBiome: region.name, ivs: rollWildIvs(pick.mon.baseStats, shiny) }),
     shiny, encounterTier: pick.tier, encounterChance: pick[field],

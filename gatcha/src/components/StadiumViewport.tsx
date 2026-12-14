@@ -36,6 +36,7 @@ interface StadiumViewportProps {
   giantParts?: GiantPart[]
   giantShieldBonus?: number
   giantPreparation?: 'none' | 'announced' | 'resolved' | 'interrupted'
+  giantPreparationTurn?: number
   result: ArenaResult | null
   playerMon: PokemonInstance
   foeMon: PokemonInstance
@@ -105,6 +106,7 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
   giantParts = [],
   giantShieldBonus = 0,
   giantPreparation = 'none',
+  giantPreparationTurn = 0,
   playerMon,
   foeMon,
   playerAnim,
@@ -194,6 +196,7 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
             className="stage-giant-chip"
             data-giant-part={giantPart}
             data-giant-prep={giantPreparation}
+            data-giant-prep-turn={giantPreparationTurn}
             data-giant-bonus={giantShieldBonus}
             title={`Dev hedefi: ${GIANT_PARTS[giantPart].label} · ${GIANT_PARTS[giantPart].result}`}
           >
@@ -201,6 +204,7 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
             {giantParts.length > 1 ? ` (${giantParts.length} parça)` : ''}
             {giantShieldBonus > 0 ? ` · kalkan +${giantShieldBonus}` : ''}
             {giantPreparation === 'announced' ? ' · hazırlık' : ''}
+            {giantPreparation === 'resolved' ? ' · çözüldü' : ''}
             {giantPreparation === 'interrupted' ? ' · kesildi' : ''}
           </span>
         )}

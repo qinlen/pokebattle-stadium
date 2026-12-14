@@ -109,6 +109,7 @@ import {
   applyGiantHit,
   giantEligible,
   initialGiantState,
+  preparationResolves,
   GIANT_PARTS,
   type GiantState,
 } from './utils/giantTargets'
@@ -258,6 +259,7 @@ export function App() {
   const [fieldState, setFieldState] = useState<FieldState>(EMPTY_FIELD)
   const playerElements = useRef<PokemonType[]>([])
   const plan4Qa = useMemo(() => new URLSearchParams(window.location.search).has('plan4'), [])
+  const shinyQa = useMemo(() => new URLSearchParams(window.location.search).has('shiny'), [])
   const [naturalEvent, setNaturalEvent] = useState<NaturalEvent | null>(null)
   const naturalEventRef = useRef<NaturalEvent | null>(null)
   const eventSteps = useRef(0)
@@ -609,11 +611,13 @@ export function App() {
 
   useEffect(() => {
     const foe = foeTeam[foeActiveIndex]
-    if (!giantOn || !foe || turn < 2) return
+    if (!giantOn || !foe) return
     setGiantState((prev) => {
-      if (!prev || prev.preparation !== 'none') return prev
+      const base = prev ?? initialGiantState(foe.uid, foe.speciesId, foe.shield ?? 0)
+      if (preparationResolves(base, turn)) return { ...base, preparation: 'resolved' }
+      if (base.preparation !== 'none') return base
       const move = foe.moves[0]
-      return move ? announcePreparation(prev, move.id, turn) : prev
+      return move ? announcePreparation(base, move.id, turn) : base
     })
   }, [giantOn, foeTeam, foeActiveIndex, turn])
 
@@ -911,7 +915,7 @@ export function App() {
       }
       const teamLevel = Math.max(...rpgParty.filter(m => !m.fainted).map(m => m.level))
       const { period } = gameTimeAt(readCycleMs())
-      const wild = rollWildPokemonForRegion(currentRegion, isShrine, teamLevel, period)
+      const wild = rollWildPokemonForRegion(currentRegion, isShrine, teamLevel, period, shinyQa)
       const evt = naturalEventRef.current
       const target = evt && evt.regionId === currentRegion.id
         ? {
@@ -945,7 +949,7 @@ export function App() {
         'Easy',
       )
     },
-    [currentRegion, readCycleMs, rpgParty, startRpgEncounter],
+    [currentRegion, readCycleMs, rpgParty, shinyQa, startRpgEncounter],
   )
 
   const handleChallengeNpc = useCallback(
@@ -2470,6 +2474,7 @@ export function App() {
                   giantParts={giantState?.parts ?? []}
                   giantShieldBonus={giantState?.shieldBonus ?? 0}
                   giantPreparation={giantState?.preparation ?? 'none'}
+                  giantPreparationTurn={giantState?.preparationTurn ?? 0}
                   result={phase === 'VICTORY' ? capturedBall ?? 'victory' : phase === 'DEFEAT' ? 'defeat' : null}
                   playerMon={playerActive}
                   foeMon={foeActive}

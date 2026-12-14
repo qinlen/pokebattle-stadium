@@ -74,3 +74,22 @@ describe('applyGiantHit', () => {
     expect(s.target).toBe('body')
   })
 })
+
+describe('hazırlık çözülmesi', () => {
+  it('gövde vuruşu ilan edilen turu ötelemez', () => {
+    const base = initialGiantState('u1', 'skarmory', 40)
+    const announced = announcePreparation(base, 'air-slash', 1)
+    const hit = applyGiantHit({ state: announced, part: 'body', hit: true, damage: 18, turn: 2 }).state
+    expect(hit.preparationTurn).toBe(1)
+    expect(preparationResolves(hit, 2)).toBe(false)
+    expect(preparationResolves(hit, 3)).toBe(true)
+  })
+
+  it('ilan birinci turda yapılır ve üçüncü turda çözülür', () => {
+    const base = initialGiantState('u2', 'skarmory', 40)
+    const announced = announcePreparation(base, 'air-slash', 1)
+    expect(announced.preparation).toBe('announced')
+    expect(preparationResolves(announced, 2)).toBe(false)
+    expect(preparationResolves(announced, 3)).toBe(true)
+  })
+})

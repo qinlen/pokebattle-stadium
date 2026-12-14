@@ -304,11 +304,13 @@ Pencereyi ekrandaki animasyon sayısına göre açmayın. Oyuncunun onaylanmış
 | 2.2 | Savaşın dünyada iz bırakması | ✅ | `utils/worldMarks.ts` + 16 test; canlı `data-mark-count=2`, ateş + buz |
 | 2.3 | Bireyle gelişen saldırı efektleri | ✅ | `MoveEffect` `data-move-rank`; R1 taban, R2 ×1,35, R3 ×1,70 parçacık |
 | 3.1 | Bölgeye özgü nadir doğa olayları | ✅ | `utils/naturalEvents.ts` + 13 test; altı bölgede banner `omen`, yürüyüş ve koşuda okunur |
-| 3.2 | Ayna Pokémon hamle öğretme | ✅ | `utils/mirrorMove.ts` + 11 test; tur 2 kopya `scratch`, tur 4 penceresi canlı doğrulandı |
-| 3.3 | Devasa Pokémon parça hedefleri | ✅ | `utils/giantTargets.ts` + 10 test; kanat vuruşu `preparation=interrupted` |
+| 3.2 | Ayna Pokémon hamle öğretme | ✅ | `utils/mirrorMove.ts` + 11 test; tur 2 kopya `scratch`, tur 4 penceresi, başarısız top ve Shiny varyantı canlı doğrulandı |
+| 3.3 | Devasa Pokémon parça hedefleri | ✅ | `utils/giantTargets.ts` + 12 test; kanat vuruşu `preparation=interrupted`, hazırlık tur 1 ilan → tur 3 çözülme |
 
-Doğrulama: `npm run check` 323 test / 26 dosya, ESLint 0 uyarı; `npm run build` 9,94 s; `node scripts/plan4-check.mjs`, `plan4-ui-check.mjs` ve `plan4-verify-check.mjs` hata 0.
+Doğrulama: `npm run check` 325 test / 26 dosya, ESLint 0 uyarı; `npm run build` 7,03 s; `node scripts/plan4-check.mjs`, `plan4-ui-check.mjs`, `plan4-verify-check.mjs` ve `plan4-mirror-shiny-check.mjs` hata 0.
 
 Faz 3 çıkış testi (`scripts/plan4-verify-check.mjs`, `artifacts/plan4/plan4-verify-results.json`): Ayna tur 1 `announced` → tur 2 `window` → tur 3 `copied` (`scratch`); başarısız tur 2 sonrası tur 4 `window` → tur 5 `copied`; dev tur 2 `announced` → kanat seçimi → tur 3 `interrupted`; altı bölgede banner `omen` ve `data-gait` yürüyüş/koşu ilk denemede okundu.
 
-Açık kalan: Ayna'nın başarısız top senaryosu ve Shiny varyantları, dev hazırlığının üçüncü turda kendiliğinden çözülmesi henüz oynanmadı. 2.2 buz geçişi Azure'da canlı doğrulandı (`data-ice-count=1`, 1 karo); Verdant'ta geçerli kıyı yok.
+Faz 3 kalan senaryolar (`scripts/plan4-mirror-shiny-check.mjs`, `artifacts/plan4/plan4-mirror-shiny-results.json`): Ayna başarısız tur 2 sonrası tur 3 ve tur 4 `window`, tur 5 `copied` (`scratch`); Shiny varyantında `✦ Shiny Eevee belirdi!`, halka "Shiny IV %100", tur 3 `copied` (`scratch`); dev hazırlığı tur 1 `announced` (`prepTurn=1`) → tur 2 `announced` → tur 3 `resolved`; Shiny dev varyantında `✦ Shiny Skarmory belirdi!`, parçalar `body/wing/armor`, kanat seçimi sonrası tur 2 `interrupted`.
+
+Açık kalan: yok. 2.2 buz geçişi Azure'da canlı doğrulandı (`data-ice-count=1`, 1 karo); Verdant'ta geçerli kıyı yok.
