@@ -288,3 +288,25 @@ Pencereyi ekrandaki animasyon sayısına göre açmayın. Oyuncunun onaylanmış
 7. Aynı cihaz, çözünürlük ve sahnede efektler öncesi ve sonrası kare sürelerini karşılaştır. Art arda en az 20 savaş–harita dönüşünden sonra aktif efekt, zamanlayıcı ve dinleyici sayıları birikmemeli. Görsel gecikme turu durdurmamalı. Ölçümün tarayıcı ve donanımını kaydet.
 
 **Tamamlanma koşulu** her fazın kendi kontrol listesinin ve o aşamaya kadar açılan ortak senaryoların geçmesidir. Son faz ancak eski bir kayıt ve yeni bir macera ile bütün zincir doğrulandığında tamamlanır.
+
+---
+
+## Uygulama durumu · 14 Aralık 2026
+
+Çekirdek mantık, testler ve harita/savaş bağlantıları tamamlandı. Aşağıdaki tablo yalnız bu turda yazılan ve ölçülen kapsamı gösterir.
+
+| # | Özellik | Durum | Kanıt |
+| --- | --- | --- | --- |
+| 1.1 | Canlı ekosistem ve iz sürme | ✅ | `utils/trail.ts` + 8 test; haritada `data-trail-steps=3`, 1 `next` düğümü |
+| 1.2 | Aynı türde ayırt edilebilir bireyler | ✅ | `utils/individuality.ts` + 6 test; ölçek 0,94–1,06, IV vurgusu |
+| 1.3 | Seni hatırlayan vahşiler | ✅ | `utils/wildMemory.ts` + 9 test; 2 kayıt sınırı, özel birey koruması |
+| 2.1 | Fiziksel savaş alanı ve element tepkimeleri | ✅ | `utils/battleField.ts` + 10 test; canlı `data-field-chip=Fire` |
+| 2.2 | Savaşın dünyada iz bırakması | ✅ | `utils/worldMarks.ts` + 16 test; canlı `data-mark-count=2`, ateş + buz |
+| 2.3 | Bireyle gelişen saldırı efektleri | ✅ | `MoveEffect` `data-move-rank`; R1 taban, R2 ×1,35, R3 ×1,70 parçacık |
+| 3.1 | Bölgeye özgü nadir doğa olayları | ✅ | `utils/naturalEvents.ts` + 13 test; canlı banner `data-event-phase=omen`, `data-event-kind=mirror`, kalan 96 sn |
+| 3.2 | Ayna Pokémon hamle öğretme | ✅ | `utils/mirrorMove.ts` + 11 test; canlı `data-mirror-phase=announced`, tur 2/4 penceresi |
+| 3.3 | Devasa Pokémon parça hedefleri | ✅ | `utils/giantTargets.ts` + 10 test; canlı `data-giant-part-btn=body/armor`, seçim `data-giant-target=armor` |
+
+Doğrulama: `npm run check` 323 test / 26 dosya, ESLint 0 uyarı; `npm run build` 10,43 s; `node scripts/plan4-check.mjs` ve `node scripts/plan4-ui-check.mjs` hata 0.
+
+Açık kalan: Faz 3 çıkış testindeki altı bölge × iki hareket hızı taraması, Ayna'nın dördüncü tur ve başarısız top senaryoları, dev hazırlığının kesilmesi ve Shiny varyantları henüz tek tek oynanmadı. 2.2 buz geçişi Azure'da canlı doğrulandı (`data-ice-count=1`, 1 karo); Verdant'ta geçerli kıyı yok.
