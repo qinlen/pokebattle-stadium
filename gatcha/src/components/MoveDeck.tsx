@@ -1,9 +1,12 @@
+import { ivQuality } from '../utils/pokemonStats'
+import { MechanicHint } from './MechanicHint'
 import React, { useRef } from 'react'
 import {
   Compass,
   Flag,
   Info,
   Package,
+  Play,
   RefreshCw,
   RotateCcw,
   Sparkles,
@@ -39,6 +42,7 @@ interface MoveDeckProps {
   foeTypes: PokemonType[]
   disabled: boolean
   phase: BattlePhase
+  firstTurn: boolean
   promptText: string
   switchMode: boolean
   tacticalMode: boolean
@@ -53,13 +57,18 @@ interface MoveDeckProps {
   onPreviewEnd?: () => void
   canCatchWild?: boolean
   isRpgBattle?: boolean
+  mirrorEligibleIds?: Set<string>
+  mirrorActive?: boolean
   onHoverMove: (index: number | null) => void
   onUseMove: (index: number) => void
   onInspectMove: (move: MoveInstance) => void
   onToggleSwitch: () => void
   onOpenBattleBag?: () => void
+  catchResult?: { mon: PokemonInstance; inParty: boolean; summary: string }
+  onCompareCatch?: () => void
   onRun: () => void
   onEndAction?: () => void
+  onReplay?: () => void
   onTriggerOverdrive: () => void
 }
 
@@ -89,6 +98,7 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
   foeTypes,
   disabled,
   phase,
+  firstTurn,
   promptText,
   switchMode,
   tacticalMode,
@@ -103,17 +113,23 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
   onPreviewEnd,
   canCatchWild,
   isRpgBattle,
+  mirrorEligibleIds,
+  mirrorActive = false,
   onHoverMove,
   onUseMove,
   onInspectMove,
   onToggleSwitch,
   onOpenBattleBag,
+  catchResult,
+  onCompareCatch,
   onRun,
   onEndAction,
+  onReplay,
   onTriggerOverdrive,
 }) => {
   const canOverdrive = overdriveCharge >= 3 && !overdriveActive && !disabled
   const isCyber = themeMode === 'cyber'
+  const quality = catchResult && ivQuality(catchResult.mon.ivs)
   const isFinished = phase === 'VICTORY' || phase === 'DEFEAT'
   const holdTimer = useRef<number | null>(null)
   const previewShown = useRef(false)
@@ -147,7 +163,15 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
 
   return (
     <div className="move-deck game-panel">
-      <div className="move-head">
+      <div className="move-head" data-finished={isFinished}>
+        {catchResult && quality ? (
+          <div role="status" className="catch-summary">
+            <strong>{catchResult.mon.shiny && '✦ Shiny '}{catchResult.mon.name} yakalandı!</strong>
+            <span>IV %{quality.percent} · {quality.label}{catchResult.mon.shiny && ' · ' + quality.perfect + ' stat 31/31'}</span>
+            <b>{catchResult.inParty ? 'Takıma eklendi' : 'PC kutusuna gönderildi'}</b>
+            <small>{catchResult.summary}</small>
+          </div>
+        ) : (
         <div className="flex items-center gap-2 min-w-0">
           <span
             className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${
@@ -158,8 +182,9 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
                 : 'bg-teal-500 animate-pulse'
             }`}
           />
-          <span className="battle-prompt" role="status">{switchMode && phase === 'IDLE' ? 'Takımından bir Pokémon seç.' : promptText}</span>
-        </div>
+          <MechanicHint enabled={firstTurn && tacticalMode && !switchMode && phase === 'IDLE' && !promptText.includes('Shiny')}
+            prompt={switchMode && phase === 'IDLE' ? 'Takımından bir Pokémon seç.' : promptText} />
+        </div>)}
 
         {timeline && <div className="chrono-slot">{timeline}</div>}
         <div className="stance-controls relative">
@@ -265,6 +290,18 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
             </div>
           )}
 
+          {isFinished && onCompareCatch && (
+            <button type="button" onClick={onCompareCatch}
+              className="px-3 py-2 rounded-xl font-bold text-sm bg-[var(--accent)] text-[var(--paper)]">
+              Karşılaştır
+            </button>
+          )}
+          {isFinished && onReplay && (
+            <button type="button" onClick={onReplay} data-replay-open
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--rule)] bg-[var(--soft)] text-[var(--ink)] text-xs font-extrabold hover:underline">
+              <Play size={14} /> Özeti izle
+            </button>
+          )}
           {/* Victory / Defeat Action */}
           {isFinished && onEndAction && (
             <button
@@ -286,25 +323,27 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
         </div>
       </div>
 
-      <div className="move-cards">
+      {!isFinished && <div className="move-cards">
         {moves.map((move, idx) => {
           const style = TYPE_STYLES[move.type]
           const badge = getEffectivenessBadge(move.type, move.category, foeTypes)
           const preview = movePreviews[idx]
           const unavailable = disabled || move.pp <= 0
           const status = move.category === 'Status'
-          const showPreview = tacticalMode && preview && !status && !isFinished
+          const showPreview = preview && !status && !isFinished
           const immune = showPreview && preview.effectiveness === 0
           const result = move.pp <= 0 ? 'Kullanım bitti' : status ? statusSummary(move, moves)
-            : immune ? 'Etkisiz' : showPreview ? damageRange(preview)
+            : immune ? (preview.immuneReason ? `${preview.immuneReason} · etkisiz` : 'Etkisiz') : showPreview ? damageRange(preview)
             : move.category === 'Physical' ? 'Fiziksel' : 'Özel'
-          const effect = immune || move.pp <= 0 ? '' : showPreview && preview.triggeredReaction ? 'Rezonans'
-            : showPreview && preview.isLethal ? 'Bitirici' : showPreview && preview.breaksShield ? 'Kalkan kırar'
+          const effect = immune || move.pp <= 0 ? '' : tacticalMode && showPreview && preview.triggeredReaction ? 'Rezonans'
+            : showPreview && preview.isLethal ? 'Bitirici' : tacticalMode && showPreview && preview.breaksShield ? 'Kalkan kırar'
             : move.id === 'struggle' ? 'Geri tepme' : badge.label
 
           const rank = skillRanks?.[move.id] ?? 1
+          const mirrorOk = mirrorEligibleIds ? mirrorEligibleIds.has(move.id) : null
           return (
             <div key={move.id} className={`move-card${rank >= 3 ? ' is-rank-3' : ''}`} data-rank={rank}
+              data-mirror-eligible={mirrorOk === null ? undefined : String(mirrorOk)}
               style={{ '--type-color': style.iconColor } as React.CSSProperties}>
               <button type="button" className="move-action" disabled={unavailable}
                 aria-keyshortcuts={String(idx + 1)}
@@ -328,6 +367,11 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
                 <span className="move-desc" data-move-desc={move.id} data-move-status={status ? 'true' : 'false'}>
                   {moveDescription(move, moves, rank)}
                 </span>
+                {mirrorActive && mirrorOk !== null && (
+                  <span className="move-mirror" data-mirror-ok={String(mirrorOk)}>
+                    {mirrorOk ? 'Ayna kopyalar' : 'Ayna kopyalamaz'}
+                  </span>
+                )}
                 <span className="move-meta">
                   <strong title={showPreview ? 'İsabet ederse beklenen hasar (kritik hariç)' : undefined}>{result}</strong>
                   {effect && <span className="move-effect" data-kind={showPreview && (preview.triggeredReaction || preview.isLethal || preview.breaksShield) ? 'bonus' : badge.kind}
@@ -343,10 +387,9 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
             </div>
           )
         })}
-      </div>
+      </div>}
 
-      {/* Sleek Bottom Action Dock */}
-      <div className="move-dock">
+      {!isFinished && <div className="move-dock">
         {canCatchWild && onOpenBattleBag ? (
           <button
             type="button"
@@ -369,8 +412,8 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
           disabled={disabled}
           className={`h-10 rounded-xl px-3 font-extrabold text-xs flex items-center justify-center gap-1.5 border transition-all ${
             switchMode
-              ? 'bg-teal-600 text-white border-teal-700 ring-2 ring-teal-300'
-              : 'bg-teal-50 hover:bg-teal-100 text-teal-900 border-teal-200'
+              ? 'bg-[var(--accent)] text-[var(--paper)] border-[var(--accent-line)] ring-2 ring-[var(--accent-line)]'
+              : 'bg-[var(--accent-soft)] hover:brightness-95 text-[var(--accent)] border-[var(--accent-line)]'
           } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
         >
           <RefreshCw className={`w-3.5 h-3.5 ${switchMode ? 'animate-spin' : ''}`} />
@@ -378,9 +421,10 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
           <kbd className="px-1.5 py-0.5 rounded bg-white/80 text-teal-900 text-[10px] font-mono">S</kbd>
         </button>
 
-        <button
+        {isRpgBattle && <button
           type="button"
           onClick={onRun}
+          disabled={phase === 'ANIMATING'}
           className={`h-10 rounded-xl px-3 border font-bold text-xs flex items-center justify-center gap-1.5 transition-colors ${
             isCyber
               ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-rose-950/50'
@@ -388,9 +432,9 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
           }`}
         >
           <Flag className="w-3.5 h-3.5 text-rose-500" />
-          <span>{isRpgBattle ? 'Haritaya Kaç' : 'Maçı Sıfırla'}</span>
-        </button>
-      </div>
+          <span>Haritaya Kaç</span>
+        </button>}
+      </div>}
     </div>
   )
 }

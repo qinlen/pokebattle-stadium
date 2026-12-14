@@ -1,21 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React from 'react'
 import {
   BookOpen,
-  Bot,
   Compass,
-  Flame,
-  Gauge,
   Headphones,
   HelpCircle,
   Info,
-  Moon,
   ScrollText,
   Settings,
   Shield,
   ShieldOff,
-  SlidersHorizontal,
   Sparkles,
-  Sun,
+  Swords,
   Trophy,
   VolumeX,
 } from 'lucide-react'
@@ -33,202 +28,68 @@ import { ShinyBadge } from './PokemonSprite'
 import { chanceLabel, SHINY_ODDS, tierLabel } from '../data/encounters'
 import { xpNeededForLevel } from '../data/fullPokedexDb'
 import { megaFormLabel } from '../utils/battleEngine'
-import { soundEngine } from '../utils/soundEngine'
-import type { AudioBus, AudioVolumes } from '../utils/soundEngine'
-import { VFX_QUALITY_LABEL, type VfxQuality } from '../utils/vfxQuality'
 
 interface TopUtilityBarProps {
-  difficulty: BotDifficulty
   soundEnabled: boolean
-  volumes: AudioVolumes
   pokedexCount: number
   gameMode: GameMode
-  themeMode: ThemeMode
   gauntletRound: number | null
   isRpgBattle?: boolean
   regionName?: string
   onReturnToMap?: () => void
+  returnLabel?: string
+  exitLocked?: boolean
   onToggleSound: () => void
-  onChangeVolume: (bus: AudioBus | 'master', value: number) => void
-  onCycleDifficulty: () => void
   onToggleGameMode: () => void
-  onToggleThemeMode: () => void
-  vfxQuality: VfxQuality
-  onCycleVfxQuality: () => void
-  onStartGauntlet: () => void
   onOpenPokedex: () => void
   onOpenGuide: () => void
   onOpenSettings: () => void
+  onOpenArena: () => void
   onOpenLog: () => void
 }
 
 export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
-  difficulty,
-  soundEnabled,
-  volumes,
-  pokedexCount,
-  gameMode,
-  themeMode,
-  gauntletRound,
-  isRpgBattle,
-  regionName,
-  onReturnToMap,
-  onToggleSound,
-  onChangeVolume,
-  onCycleDifficulty,
-  onToggleGameMode,
-  onToggleThemeMode,
-  vfxQuality,
-  onCycleVfxQuality,
-  onStartGauntlet,
-  onOpenPokedex,
-  onOpenGuide,
-  onOpenSettings,
-  onOpenLog,
+  soundEnabled, pokedexCount, gameMode, gauntletRound, isRpgBattle, regionName,
+  onReturnToMap, returnLabel = 'Harita', exitLocked, onToggleSound, onToggleGameMode,
+  onOpenPokedex, onOpenGuide, onOpenSettings, onOpenArena, onOpenLog,
 }) => {
-  const isCyber = themeMode === 'cyber'
-  const [volumeOpen, setVolumeOpen] = useState(false)
-  const [reducedSound, setReducedSound] = useState(() => soundEngine.reducedSound)
-  const [startMuted, setStartMuted] = useState(() => soundEngine.startMuted)
-  const volumeRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    if (!volumeOpen) return
-    const onPointerDown = (event: PointerEvent) => {
-      if (!volumeRef.current?.contains(event.target as Node)) setVolumeOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setVolumeOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [volumeOpen])
-
-  const volumeRows: { bus: AudioBus | 'master'; label: string }[] = [
-    { bus: 'master', label: 'Ana ses' },
-    { bus: 'sfx', label: 'Efektler' },
-    { bus: 'music', label: 'Müzik' },
-  ]
-
+  const soundLabel = soundEnabled ? 'Sesi kapat' : 'Sesi aç'
+  const modeLabel = gameMode === 'tactical' ? 'Taktik' : 'Klasik'
   return (
     <nav className="game-nav" aria-label="Savaş araçları">
-      {isRpgBattle && onReturnToMap ? (
-        <button data-label="Harita" onClick={onReturnToMap} title={`Harita · ${regionName}`}>
-          <Compass /><span>Harita · {regionName}</span>
+      {onReturnToMap && (
+        <button data-label={isRpgBattle ? 'Harita' : 'Geri'} disabled={exitLocked} onClick={onReturnToMap}
+          aria-label={returnLabel} title={isRpgBattle ? `Harita · ${regionName}` : returnLabel}>
+          <Compass /><span>{returnLabel}</span>
+        </button>
+      )}
+      {isRpgBattle ? (
+        <button data-label={modeLabel} onClick={onToggleGameMode} title="Taktik ve klasik mod arasında geçiş yap"
+          aria-pressed={gameMode === 'tactical'} aria-label={`Savaş modu · ${modeLabel}`}>
+          <Sparkles /><span>{modeLabel}</span>
         </button>
       ) : (
-        <button data-label="Bot" onClick={onCycleDifficulty} title={`Bot zorluğunu değiştir · ${difficulty}`}>
-          <Bot /><span>Bot · {difficulty}</span>
+        <button data-label={gauntletRound !== null ? `Seri ${gauntletRound}/5` : 'Arena'} onClick={onOpenArena}
+          className="nav-feature" aria-label="Arena hazırlığı" title="Arena hazırlığı">
+          <Swords /><span>Arena hazırlığı</span>
+          {gauntletRound !== null && <b>Gauntlet {gauntletRound}/5</b>}
         </button>
       )}
-      <button data-label="Mod" onClick={onToggleGameMode} title="Tactical 2.0 / Klasik Mod arasında geçiş yap" aria-pressed={gameMode === 'tactical'}>
-        <Sparkles /><span>{gameMode === 'tactical' ? 'Tactical 2.0' : 'Klasik'}</span>
-      </button>
-      <button data-label="Dex" onClick={onOpenPokedex} title={`Pokédex · ${pokedexCount}`}>
+      <button data-label="Dex" onClick={onOpenPokedex} aria-label="Pokédex" title={`Pokédex · ${pokedexCount}`}>
         <BookOpen /><span>Pokédex</span><b>{pokedexCount}</b>
       </button>
-      <button data-label="Rehber" onClick={onOpenGuide} title="Oyun Rehberi [H]">
+      <button data-label="Rehber" onClick={onOpenGuide} aria-label="Oyun rehberi" title="Oyun rehberi [H]">
         <HelpCircle /><span>Rehber</span>
       </button>
-      {!isRpgBattle && (
-        <button data-label="Seri" onClick={onStartGauntlet} className="nav-feature" title="Gauntlet">
-          <Flame /><span>{gauntletRound !== null ? `Gauntlet ${gauntletRound}/5` : 'Gauntlet'}</span>
-        </button>
-      )}
-      <button data-label="Tema" onClick={onToggleThemeMode} title={isCyber ? 'Pastel Gündüz Temasına Geç' : 'Cyber Gece Temasına Geç'}>
-        {isCyber ? <Sun /> : <Moon />}
+      <button data-label="Ses" onClick={onToggleSound} title={soundLabel} aria-label={soundLabel} aria-pressed={!soundEnabled}>
+        {soundEnabled ? <Headphones /> : <VolumeX />}
       </button>
-      <button
-        data-label="VFX"
-        onClick={onCycleVfxQuality}
-        title={`Efekt kalitesi: ${VFX_QUALITY_LABEL[vfxQuality]} · tıklayınca değişir`}
-        aria-label={`Efekt kalitesi ${VFX_QUALITY_LABEL[vfxQuality]}`}
-        data-vfx-quality={vfxQuality}
-      >
-        <Gauge />
+      <button data-label="Ayarlar" onClick={onOpenSettings} title="Ayarlar" aria-label="Ayarlar">
+        <Settings /><span>Ayarlar</span>
       </button>
-      <div className="nav-volume" ref={volumeRef} onPointerEnter={() => setVolumeOpen(true)} onPointerLeave={() => setVolumeOpen(false)}>
-        <button
-          data-label="Ses"
-          onClick={onToggleSound}
-          title={soundEnabled ? `Sesi Kapat · Ana ses %${Math.round(volumes.master * 100)}` : 'Sesi Aç'}
-          aria-pressed={!soundEnabled}
-          aria-label={`Ses ${soundEnabled ? 'açık' : 'kapalı'}, ana ses yüzde ${Math.round(volumes.master * 100)}`}
-          data-volume-level={Math.round(volumes.master * 100)}
-          className="nav-sound"
-        >
-          {soundEnabled ? <Headphones /> : <VolumeX />}
-          <span className="nav-sound-meter" aria-hidden="true">
-            <i style={{ height: `${Math.max(8, Math.round(volumes.master * 100))}%` }} />
-          </span>
-        </button>
-        <button
-          type="button"
-          className="nav-volume-toggle"
-          data-label="Düzey"
-          onClick={() => setVolumeOpen((open) => !open)}
-          aria-expanded={volumeOpen}
-          aria-label="Ses seviyeleri"
-          title="Ses seviyeleri"
-        >
-          <SlidersHorizontal />
-        </button>
-        {volumeOpen && (
-          <div className="nav-volume-panel" role="group" aria-label="Ses seviyeleri">
-            {volumeRows.map(({ bus, label }) => (
-              <label key={bus} className="nav-volume-row">
-                <span>{label}</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={1}
-                  value={Math.round(volumes[bus] * 100)}
-                  onChange={(event) => onChangeVolume(bus, Number(event.target.value) / 100)}
-                  aria-label={`${label} seviyesi`}
-                />
-                <b>{Math.round(volumes[bus] * 100)}</b>
-              </label>
-            ))}
-            <label className="nav-volume-row nav-volume-toggle-row">
-              <span>Azaltılmış ses</span>
-              <input
-                type="checkbox"
-                checked={reducedSound}
-                onChange={(event) => {
-                  soundEngine.reducedSound = event.target.checked
-                  setReducedSound(event.target.checked)
-                }}
-                aria-label="Azaltılmış ses"
-                data-a11y-reduced-sound={reducedSound ? 'on' : 'off'}
-              />
-              <b>{reducedSound ? 'Açık' : 'Kapalı'}</b>
-            </label>
-            <label className="nav-volume-row nav-volume-toggle-row">
-              <span>Açılışta sessiz</span>
-              <input
-                type="checkbox"
-                checked={startMuted}
-                onChange={(event) => {
-                  soundEngine.startMuted = event.target.checked
-                  setStartMuted(event.target.checked)
-                }}
-                aria-label="Açılışta sessiz başla"
-                data-a11y-start-muted={startMuted ? 'on' : 'off'}
-              />
-              <b>{startMuted ? 'Açık' : 'Kapalı'}</b>
-            </label>
-          </div>
-        )}
-      </div>
-      {!isRpgBattle && (
-        <button data-label="Ayar" onClick={onOpenSettings} title="Ayarlar & Gacha Takım Seçimi"><Settings /></button>
-      )}
-      <button className="log-toggle" data-label="Günlük" onClick={onOpenLog} title="Savaş Günlüğü"><ScrollText /><span>Günlük</span></button>
+      <button className="log-toggle" data-label="Günlük" onClick={onOpenLog} aria-label="Savaş günlüğü" title="Savaş günlüğü">
+        <ScrollText /><span>Günlük</span>
+      </button>
     </nav>
   )
 }
@@ -263,7 +124,7 @@ export const MatchupHeaderBar: React.FC<MatchupHeaderBarProps> = ({
         {foeTeam.map(m => (
           <PokeballIcon key={m.uid} state={!m.revealed ? 'unknown' : m.fainted ? 'fainted' : 'healthy'} className="w-3 h-3" />
         ))}
-        <span className="ml-1">{opponent.id.startsWith('wild-') ? 'Vahşi' : `Bot · ${difficulty}`}</span>
+        <span className="ml-1">{opponent.id.startsWith('wild-') ? 'Vahşi' : `Rakip · ${{ Easy: 'Kolay', Pro: 'Pro', Master: 'Usta' }[difficulty]}`}</span>
       </div>
     </div>
   </div>
@@ -277,6 +138,7 @@ interface ActiveHudRowProps {
   timerPaused: boolean
   tacticalMode: boolean
   themeMode: ThemeMode
+  resonanceCount?: number
   hoveredPreview: MovePreview | null
   onToggleTimer: () => void
   onInspectPlayer: () => void
@@ -297,6 +159,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
   timerPaused,
   tacticalMode,
   themeMode,
+  resonanceCount = 0,
   hoveredPreview,
   onToggleTimer,
   onInspectPlayer,
@@ -363,6 +226,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
             <span className="hp-estimate" title="Tahmini hasar · Kritik vuruş hariç">−{damageRange(hoveredPreview)}</span>
           )}
           {mon.shiny && <ShinyBadge />}
+          {!foe && tacticalMode && resonanceCount > 0 && <span className="font-bold text-[var(--special)]">Rezonans ×{resonanceCount}</span>}
           {mon.awakened && (
             <span
               className="mega-badge tabular-nums"
@@ -390,8 +254,8 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
               title={mon.brokenTurns > 0
                 ? `Kalkan ${mon.brokenTurns} tur daha kırık kalacak: alınan hasar %35 artar, hız %35 azalır.`
                 : 'Kalkan kırılırsa alınan hasar %35 artar ve hız %35 azalır.'}>
-              {mon.brokenTurns > 0 ? <><ShieldOff size={13} /> Kalkan kırık · <b className="tabular-nums">{mon.brokenTurns} tur</b></>
-                : <><Shield size={13} /> Kalkan {mon.shield}/{mon.maxShield}</>}
+              {mon.brokenTurns > 0 ? <><ShieldOff size={13} /><span>Kalkan kırık ·</span><b className="tabular-nums">{mon.brokenTurns} tur</b></>
+                : <><Shield size={13} /><span>{`Kalkan ${mon.shield}/${mon.maxShield}`}</span></>}
               <em className="shield-hint">
                 {mon.brokenTurns > 0 ? 'hasar +%35 · hız −%35' : 'kırılınca hasar +%35'}
               </em>
@@ -406,7 +270,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
     <div className="battle-hud">
       {activeCard(playerMon, false)}
       <div className="turn-clock">
-        <span>Tur {turn}</span>
+        <span data-battle-turn={turn}>Tur {turn}</span>
         <button
           type="button"
           onClick={onToggleTimer}

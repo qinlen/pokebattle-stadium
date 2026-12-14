@@ -303,10 +303,12 @@ Pencereyi ekrandaki animasyon sayısına göre açmayın. Oyuncunun onaylanmış
 | 2.1 | Fiziksel savaş alanı ve element tepkimeleri | ✅ | `utils/battleField.ts` + 10 test; canlı `data-field-chip=Fire` |
 | 2.2 | Savaşın dünyada iz bırakması | ✅ | `utils/worldMarks.ts` + 16 test; canlı `data-mark-count=2`, ateş + buz |
 | 2.3 | Bireyle gelişen saldırı efektleri | ✅ | `MoveEffect` `data-move-rank`; R1 taban, R2 ×1,35, R3 ×1,70 parçacık |
-| 3.1 | Bölgeye özgü nadir doğa olayları | ✅ | `utils/naturalEvents.ts` + 13 test; canlı banner `data-event-phase=omen`, `data-event-kind=mirror`, kalan 96 sn |
-| 3.2 | Ayna Pokémon hamle öğretme | ✅ | `utils/mirrorMove.ts` + 11 test; canlı `data-mirror-phase=announced`, tur 2/4 penceresi |
-| 3.3 | Devasa Pokémon parça hedefleri | ✅ | `utils/giantTargets.ts` + 10 test; canlı `data-giant-part-btn=body/armor`, seçim `data-giant-target=armor` |
+| 3.1 | Bölgeye özgü nadir doğa olayları | ✅ | `utils/naturalEvents.ts` + 13 test; altı bölgede banner `omen`, yürüyüş ve koşuda okunur |
+| 3.2 | Ayna Pokémon hamle öğretme | ✅ | `utils/mirrorMove.ts` + 11 test; tur 2 kopya `scratch`, tur 4 penceresi canlı doğrulandı |
+| 3.3 | Devasa Pokémon parça hedefleri | ✅ | `utils/giantTargets.ts` + 10 test; kanat vuruşu `preparation=interrupted` |
 
-Doğrulama: `npm run check` 323 test / 26 dosya, ESLint 0 uyarı; `npm run build` 10,43 s; `node scripts/plan4-check.mjs` ve `node scripts/plan4-ui-check.mjs` hata 0.
+Doğrulama: `npm run check` 323 test / 26 dosya, ESLint 0 uyarı; `npm run build` 9,94 s; `node scripts/plan4-check.mjs`, `plan4-ui-check.mjs` ve `plan4-verify-check.mjs` hata 0.
 
-Açık kalan: Faz 3 çıkış testindeki altı bölge × iki hareket hızı taraması, Ayna'nın dördüncü tur ve başarısız top senaryoları, dev hazırlığının kesilmesi ve Shiny varyantları henüz tek tek oynanmadı. 2.2 buz geçişi Azure'da canlı doğrulandı (`data-ice-count=1`, 1 karo); Verdant'ta geçerli kıyı yok.
+Faz 3 çıkış testi (`scripts/plan4-verify-check.mjs`, `artifacts/plan4/plan4-verify-results.json`): Ayna tur 1 `announced` → tur 2 `window` → tur 3 `copied` (`scratch`); başarısız tur 2 sonrası tur 4 `window` → tur 5 `copied`; dev tur 2 `announced` → kanat seçimi → tur 3 `interrupted`; altı bölgede banner `omen` ve `data-gait` yürüyüş/koşu ilk denemede okundu.
+
+Açık kalan: Ayna'nın başarısız top senaryosu ve Shiny varyantları, dev hazırlığının üçüncü turda kendiliğinden çözülmesi henüz oynanmadı. 2.2 buz geçişi Azure'da canlı doğrulandı (`data-ice-count=1`, 1 karo); Verdant'ta geçerli kıyı yok.

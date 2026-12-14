@@ -693,6 +693,23 @@
 .giant-part-label { font-size: 11px; font-weight: 800; letter-spacing: 0.02em; }
 .giant-part-hint { font-size: 9px; font-weight: 600; color: #94a3b8; line-height: 1.2; }
 
+.move-mirror {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #0c4a6e;
+  background: rgba(125, 211, 252, 0.85);
+}
+
+.move-mirror[data-mirror-ok='false'] {
+  color: #475569;
+  background: rgba(203, 213, 225, 0.85);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .map-event-banner[data-event-phase='closing'] { animation: none !important; }
 }
@@ -1846,8 +1863,10 @@
   top: 12px;
   inset-inline: 14px;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 6px;
+  row-gap: 4px;
   z-index: 30;
   white-space: nowrap;
 }

@@ -101,6 +101,7 @@ import {
   initialMirrorState,
   openWindow,
   tryCopy,
+  mirrorEligible,
   type MirrorState,
 } from './utils/mirrorMove'
 import {
@@ -346,7 +347,7 @@ export function App() {
     ])
     const profile = eventProfile(currentRegion.id)
     if (profile) {
-      const seeded = startEvent(currentRegion.id, profile.kind, profile.kind === 'giant' ? 'onix' : 'eevee', 'qa-event', now, 24, 0.05)
+      const seeded = startEvent(currentRegion.id, profile.kind, profile.kind === 'giant' ? 'skarmory' : 'eevee', 'qa-event', now, 24, 0.05)
       naturalEventRef.current = seeded
       setNaturalEvent(seeded)
       setSpecialKind(profile.kind)
@@ -617,6 +618,10 @@ export function App() {
   }, [giantOn, foeTeam, foeActiveIndex, turn])
 
   const battleMoves = useMemo(() => playerActive?.moves.some(m => m.pp > 0) ? playerActive.moves : [struggle], [playerActive])
+  const mirrorEligibleIds = useMemo(
+    () => new Set(battleMoves.filter((m) => mirrorEligible(m).ok).map((m) => m.id)),
+    [battleMoves],
+  )
   const megaPreview = useMemo<MegaStatPreview | null>(() => {
     if (!playerActive) return null
     const res = resolveAwakeningForm(playerActive)
@@ -2521,6 +2526,8 @@ export function App() {
               <MoveDeck
                 moves={battleMoves}
                 skillRanks={playerActive.skillRanks}
+                mirrorEligibleIds={mirrorEligibleIds}
+                mirrorActive={mirrorOn && mirrorState.phase !== 'idle'}
                 movePreviews={movePreviews}
                 foeTypes={foeActive.types}
                 disabled={phase !== 'IDLE'}
