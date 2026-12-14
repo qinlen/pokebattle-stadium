@@ -1,8 +1,9 @@
-import React, { useEffect } from 'react'
-import { Crown, HeartPulse, Shield, Swords, Users, X } from 'lucide-react'
+import React from 'react'
+import { Crown, HeartPulse, MoonStar, Shield, Sun, Compass, Users, X } from 'lucide-react'
 import { TYPE_STYLES } from '../../data/typeChart'
 import { chanceLabel, encountersFor, SHINY_ODDS, tierLabel } from '../../data/encounters'
-import { trainerGold } from '../../utils/progression'
+import { trainerRewards } from '../../utils/progression'
+import { PHASE_LABEL, type EncounterPeriod } from '../../utils/dayNight'
 import { ivQuality, SHINY_MIN_IV, SHINY_PERFECT_COUNT } from '../../utils/pokemonStats'
 import { PokemonInstance } from '../../types/battle'
 import { MapNpc, WorldRegion } from '../../types/rpg'
@@ -23,13 +24,13 @@ export const PartyPanelContent: React.FC<PartyPanelContentProps> = ({
 }) => (
   <div className="space-y-2.5">
     <div className="flex items-center justify-between">
-      <h2 className="flex items-center gap-2 text-[15px] font-extrabold text-slate-800">
-        <Users size={17} className="text-teal-600" /> Takımın <span className="text-ui-bases text-slate-500">{party.length}/4</span>
+      <h2 className="flex items-center gap-2 text-[15px] font-extrabold text-[var(--ink)]">
+        <Users size={17} className="text-[var(--accent)]" /> Takımın <span className="text-sm text-[var(--muted)]">{party.length}/4</span>
       </h2>
       <button
         type="button"
         onClick={onHealParty}
-        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-800 text-[11px] font-extrabold hover:bg-emerald-500/25 transition-colors"
+        className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[var(--success-soft)] text-[var(--success)] text-xs font-extrabold hover:underline"
       >
         <HeartPulse className="w-3 h-3" /> Kamp Şifası
       </button>
@@ -45,10 +46,10 @@ export const PartyPanelContent: React.FC<PartyPanelContentProps> = ({
         return (
           <div
             key={mon.uid}
-            className={`rounded-2xl p-2.5 border transition-all ${
+            className={`p-2.5 ${
               idx === 0
-                ? 'bg-teal-50/75 border-teal-400/80 shadow-xs'
-                : 'bg-slate-50 border-slate-200'
+                ? 'rounded-xl bg-[var(--accent-soft)]'
+                : 'border-t border-[var(--rule)]'
             }`}
           >
             <div className="flex items-center gap-2.5">
@@ -63,11 +64,11 @@ export const PartyPanelContent: React.FC<PartyPanelContentProps> = ({
               />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="font-extrabold text-sm text-slate-900 truncate">{mon.name}</span>
-                  <span className="shrink-0 text-[11px] font-bold text-slate-500">Lv.{mon.level} · <span className="text-teal-700">IV %{ivQuality(mon.ivs).percent}</span></span>
+                  <span className="font-extrabold text-sm text-[var(--ink)] leading-tight line-clamp-2 break-words">{mon.name}</span>
+                  <span className="shrink-0 text-xs font-bold text-[var(--muted)]">Lv.{mon.level} · <span className="text-[var(--accent)]">IV %{ivQuality(mon.ivs).percent}</span></span>
                 </div>
 
-                <div className="mt-1 h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
+                <div className="mt-1 h-1.5 rounded-full bg-[var(--rule)] overflow-hidden">
                   <div
                     className={`h-full ${
                       hpPct > 50 ? 'bg-emerald-500' : hpPct > 20 ? 'bg-amber-400' : 'bg-rose-500'
@@ -76,20 +77,20 @@ export const PartyPanelContent: React.FC<PartyPanelContentProps> = ({
                   />
                 </div>
                 <div
-                  className="mt-1 h-1 rounded-full bg-slate-200/60 overflow-hidden"
+                  className="mt-1 h-1 rounded-full bg-[var(--rule)] overflow-hidden"
                   title={mon.level >= 100 ? 'MAKS.' : `EXP ${mon.xp ?? 0} / ${mon.nextLevelXp}`}
                 >
-                  <div className="h-full bg-sky-400" style={{ width: `${xpPct}%` }} />
+                  <div className="h-full bg-[var(--info)]" style={{ width: `${xpPct}%` }} />
                 </div>
 
-                <div className="mt-1.5 flex items-center justify-between gap-1">
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1">
                   <button
                     type="button"
                     onClick={() => onInspectPokemon(mon)}
-                    className={`text-[10px] font-extrabold px-2 py-0.5 rounded-lg transition-colors ${
+                    className={`text-xs font-extrabold px-2 py-1 rounded-lg hover:underline ${
                       canEvolve
-                        ? 'bg-amber-400 text-amber-950 animate-pulse'
-                        : 'bg-white/85 border border-slate-200/80 text-slate-700 hover:bg-teal-50'
+                        ? 'bg-[var(--warn-soft)] text-[var(--warn)]'
+                        : 'bg-[var(--elev-1)] text-[var(--ink)]'
                     }`}
                   >
                     {canEvolve ? 'Evrime Hazır! ★' : 'İncele / Beceri'}
@@ -98,12 +99,12 @@ export const PartyPanelContent: React.FC<PartyPanelContentProps> = ({
                     <button
                       type="button"
                       onClick={() => onSetLeadPokemon(idx)}
-                      className="text-[10px] font-bold text-teal-700 hover:underline"
+                      className="text-xs font-bold text-[var(--accent)] hover:underline"
                     >
                       Lider Yap
                     </button>
                   ) : (
-                    <span className="text-[9px] font-black text-teal-700 uppercase">LİDER</span>
+                    <span className="text-xs font-black text-[var(--accent)] uppercase">LİDER</span>
                   )}
                 </div>
               </div>
@@ -117,6 +118,7 @@ export const PartyPanelContent: React.FC<PartyPanelContentProps> = ({
 
 interface TrainersPanelContentProps {
   region: WorldRegion
+  period: EncounterPeriod
   defeatedNpcIds: string[]
   exploredPercent: number
   onChallengeNpc: (npc: MapNpc) => void
@@ -124,35 +126,39 @@ interface TrainersPanelContentProps {
 
 export const TrainersPanelContent: React.FC<TrainersPanelContentProps> = ({
   region,
+  period,
   defeatedNpcIds,
   exploredPercent,
   onChallengeNpc,
 }) => (
   <div className="space-y-4">
     <div>
-      <h3 className="flex items-center gap-2 text-[15px] font-extrabold text-slate-800 mb-3">
-        <Swords size={17} className="text-teal-600" /> Bölge Eğitmenleri
+      <h3 className="flex items-center gap-2 text-[15px] font-extrabold text-[var(--ink)] mb-3">
+        <Compass size={17} className="text-[var(--accent)]" /> Bölge
+        <span className="ml-auto text-xs text-[var(--muted)]">{exploredPercent}% keşif</span>
       </h3>
+      <div className="text-xs font-extrabold uppercase text-[var(--muted)] mb-2">Eğitmenler</div>
       <div className="space-y-2">
         {region.npcs.map((npc) => {
           const defeated = defeatedNpcIds.includes(npc.id)
+          const rewards = trainerRewards(npc, defeated)
           const isBoss = npc.role === 'boss'
           return (
             <div
               key={npc.id}
-              className={`rounded-2xl p-2.5 border transition-all ${
+              className={`px-2.5 py-2 ${
                 isBoss
-                  ? 'bg-gradient-to-r from-amber-50/90 to-orange-50/75 border-amber-300/90'
-                  : 'bg-slate-50 border-slate-200'
+                  ? 'rounded-xl bg-[var(--warn-soft)]'
+                  : 'border-t border-[var(--rule)] first:border-0'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    {isBoss && <Crown className="w-3.5 h-3.5 text-amber-600 flex-shrink-0" />}
-                    <span className="font-extrabold text-ui-sm text-slate-900 truncate">{npc.name}</span>
+                    {isBoss && <Crown className="w-3.5 h-3.5 text-[var(--warn)] flex-shrink-0" />}
+                    <span className="font-extrabold text-sm text-[var(--ink)] leading-tight line-clamp-2 break-words">{npc.name}</span>
                   </div>
-                  <div className="text-[11px] mt-0.5 font-semibold text-slate-500">
+                  <div className="text-xs mt-0.5 font-semibold text-[var(--muted)]">
                     {npc.title} · {npc.teamSpec.length} Pokémon
                   </div>
                 </div>
@@ -160,22 +166,23 @@ export const TrainersPanelContent: React.FC<TrainersPanelContentProps> = ({
                   <button
                     type="button"
                     onClick={() => onChallengeNpc(npc)}
-                    className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold flex-shrink-0 transition-all ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex-shrink-0 transition-all ${
                       defeated
-                        ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
+                        ? 'bg-[var(--success-soft)] text-[var(--success)] hover:underline'
                         : isBoss
-                        ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-xs'
-                        : 'bg-[#1D243B] hover:bg-slate-800 text-white'
+                        ? 'bg-[var(--accent)] text-[var(--paper)] hover:underline'
+                        : 'bg-[var(--accent-soft)] text-[var(--accent)] hover:underline'
                     }`}
                   >
                     {defeated ? 'Rövanş' : 'Savaş'}
                   </button>
-                  <span className="text-[10px] font-extrabold text-amber-700">{trainerGold(npc.rewardGold, defeated)} G</span>
+                  <span className="text-xs font-extrabold text-[var(--warn)]">{rewards.rewardGold} G</span>
                 </div>
               </div>
-              {npc.rewardBadge && !defeated && (
-                <div className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-bold text-amber-700">
-                  <Shield className="w-3 h-3" /> Ödül: {npc.rewardBadge.name}
+              {rewards.rewardBadge && (
+                <div className="mt-2 space-y-1 text-xs font-bold text-[var(--warn)]">
+                  <span className="flex items-center gap-1"><Shield size={14} /> İlk zafer · {rewards.rewardBadge.name}</span>
+                  <span className="block">{rewards.rewardShards} Beceri Parçası · {rewards.rewardCrystals} Evrim Kristali</span>
                 </div>
               )}
             </div>
@@ -184,54 +191,82 @@ export const TrainersPanelContent: React.FC<TrainersPanelContentProps> = ({
       </div>
     </div>
 
-    <div className="border-t border-slate-200 pt-3 space-y-2.5">
-      <div className="text-[11px] font-extrabold uppercase text-slate-500">Vahşi Türler</div>
-      <p className="text-ui-bases leading-relaxed text-slate-600">{region.subtitle}</p>
+    <div className="border-t border-[var(--rule)] pt-3 space-y-2.5">
+      <div className="text-xs font-extrabold uppercase text-[var(--muted)]">Vahşi Türler</div>
+      <p className="text-sm leading-relaxed text-[var(--muted)]">{region.subtitle}</p>
       <div className="flex flex-wrap gap-1">
         {region.preferredTypes.map((t) => (
           <span
             key={t}
-            className="px-2 py-0.5 rounded-full text-[10px] font-extrabold"
+            className="px-2 py-0.5 rounded-full text-xs font-extrabold"
             style={{ background: TYPE_STYLES[t].cardBg, color: TYPE_STYLES[t].text }}
           >
             {t}
           </span>
         ))}
       </div>
-      <EncounterList region={region} />
-      <div className="border-t border-slate-200 pt-2.5">
-        <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-600">
+      <EncounterList region={region} period={period} />
+      <div className="border-t border-[var(--rule)] pt-2.5">
+        <div className="flex items-center justify-between text-xs font-extrabold text-[var(--muted)]">
           <span>Bölge keşfi</span>
           <span data-explored-percent={exploredPercent}>{exploredPercent}%</span>
         </div>
-        <div className="mt-1 h-1.5 rounded-full bg-slate-200 overflow-hidden">
-          <div className="h-full bg-teal-500" style={{ width: `${exploredPercent}%` }} />
+        <div className="mt-1 h-1.5 rounded-full bg-[var(--rule)] overflow-hidden">
+          <div className="h-full bg-[var(--accent)]" style={{ width: `${exploredPercent}%` }} />
         </div>
-        <p className="mt-1 text-[10px] font-semibold text-slate-500">
+        <p className="mt-1 text-xs font-semibold text-[var(--muted)]">
           {exploredPercent >= 100
-            ? 'Keşif tamamlandı · +1 Evo Kristal kazanıldı'
-            : 'Tüm yürünebilir karoları gez · tamamlayınca +1 Evo Kristal'}
+            ? 'Keşif tamamlandı · +1 Evrim Kristali kazanıldı'
+            : 'Tüm yürünebilir karoları gez · tamamlayınca +1 Evrim Kristali'}
         </p>
       </div>
     </div>
   </div>
 )
 
-const EncounterList = React.memo(({ region }: { region: WorldRegion }) => {
+const EncounterList = React.memo(({ region, period }: { region: WorldRegion; period: EncounterPeriod }) => {
   const [open, setOpen] = React.useState(false)
-  const table = encountersFor(region)
+  const [preview, setPreview] = React.useState<EncounterPeriod | null>(null)
+  const shown = preview ?? period
+  const table = encountersFor(region, shown)
   return (
-    <details onToggle={event => setOpen(event.currentTarget.open)} className="text-[11px] text-slate-700">
-      <summary className="cursor-pointer font-bold">Görülme oranları · {table.length} tür</summary>
+    <details onToggle={event => {
+      setOpen(event.currentTarget.open)
+      if (!event.currentTarget.open) setPreview(null)
+    }} className="text-xs text-[var(--ink)]">
+      <summary className="cursor-pointer font-bold">Görülme oranları · Şu an {PHASE_LABEL[period].toLocaleLowerCase('tr-TR')} · {encountersFor(region, period).length} tür</summary>
       {open && <>
+        <div className="flex gap-1 mt-2" role="group" aria-label="Karşılaşma listesi">
+          {(['day', 'night'] as const).map(time => {
+            const Icon = time === 'day' ? Sun : MoonStar
+            return (
+              <button key={time} type="button" aria-pressed={time === shown}
+                onClick={() => setPreview(time === period ? null : time)}
+                className={`flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg font-bold ${time !== shown
+                  ? 'bg-[var(--soft)] text-[var(--muted)]' : time === 'day' ? 'bg-[var(--warn-soft)] text-[var(--warn)] ring-1 ring-inset ring-[var(--warn)]' : 'bg-[var(--indigo-soft)] text-[var(--indigo)] ring-1 ring-inset ring-[var(--indigo)]'}`}>
+                <Icon size={14} /> {PHASE_LABEL[time]} · {encountersFor(region, time).length}
+              </button>
+            )
+          })}
+        </div>
+        <p className="mt-2 font-bold text-[var(--accent)]" role="status">
+          {shown === period ? 'Şu an · ' + PHASE_LABEL[period] : 'Önizleme · ' + PHASE_LABEL[shown] + ' / Şu an · ' + PHASE_LABEL[period]}
+        </p>
+        <p className="mt-1">Ortak türler her iki vakitte de çıkar. {shown !== period && 'Önizleme oyun saatini değiştirmez.'}</p>
         <p className="my-2">✦ Shiny şansı 1/{SHINY_ODDS}. En az {SHINY_PERFECT_COUNT} stat 31 IV, diğerleri en az {SHINY_MIN_IV} IV.</p>
-        <div className="max-h-52 overflow-y-auto battle-scroll">
+        <div key={shown} className="max-h-52 overflow-y-auto battle-scroll">
           <table className="w-full text-right tabular-nums">
-            <thead className="sticky top-0 bg-slate-100"><tr><th className="text-left">Pokémon</th><th>Normal</th><th>Sunak</th></tr></thead>
-            <tbody>{table.map(({ mon, tier, normal, shrine }, i) => (
+            <thead className="sticky top-0 bg-[var(--soft)]"><tr><th className="text-left">Pokémon</th><th className="text-left">Vakit</th><th>Normal</th><th>Sunak</th></tr></thead>
+            <tbody>{table.map(({ mon, tier, availability, normal, shrine }, i) => (
               <React.Fragment key={mon.speciesId}>
-                {table[i - 1]?.tier !== tier && <tr><th colSpan={3} className="text-left pt-2 text-teal-700">{tierLabel[tier]}</th></tr>}
-                <tr><td className="text-left">{mon.name}</td><td>{chanceLabel(normal)}</td><td>{chanceLabel(shrine)}</td></tr>
+                {table[i - 1]?.tier !== tier && <tr><th colSpan={4} className="text-left pt-2 text-[var(--accent)]">{tierLabel[tier]}</th></tr>}
+                <tr>
+                  <td className="text-left">{mon.name}</td>
+                  <td className={`text-left ${availability === 'both' ? 'text-[var(--muted)]' : availability === 'day' ? 'font-bold text-[var(--warn)]' : 'font-bold text-[var(--indigo)]'}`}>
+                    {availability === 'both' ? 'Ortak' : PHASE_LABEL[availability]}
+                  </td>
+                  <td>{chanceLabel(normal)}</td><td>{chanceLabel(shrine)}</td>
+                </tr>
               </React.Fragment>
             ))}</tbody>
           </table>
@@ -248,20 +283,11 @@ export const SlideOverDrawer: React.FC<{
   onClose: () => void
   children: React.ReactNode
 }> = ({ open, side, title, onClose, children }) => {
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
-
   if (!open) return null
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-xs flex"
+      className="fixed inset-0 z-50 bg-[var(--scrim)] backdrop-blur-xs flex"
       onClick={onClose}
     >
       <div
@@ -269,7 +295,7 @@ export const SlideOverDrawer: React.FC<{
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className={`world-drawer relative h-full w-[352px] max-w-[94vw] bg-white/95 backdrop-blur-xl border-white/70 shadow-2xl p-4 overflow-y-auto ${
+        className={`world-drawer relative h-full w-[352px] max-w-[94vw] bg-[var(--paper)] text-[var(--ink)] border-[var(--rule)] shadow-[var(--shadow-2)] p-4 overflow-y-auto ${
           side === 'right' ? 'ml-auto border-l' : 'mr-auto border-r'
         }`}
       >
@@ -277,7 +303,7 @@ export const SlideOverDrawer: React.FC<{
           type="button"
           onClick={onClose}
           aria-label="Kapat"
-          className="absolute right-3 top-3 w-8 h-8 rounded-xl bg-slate-200/70 hover:bg-slate-300 flex items-center justify-center text-slate-700"
+          className="absolute right-3 top-3 w-8 h-8 rounded-xl bg-[var(--soft)] hover:bg-[var(--rule)] flex items-center justify-center text-[var(--ink)]"
         >
           <X size={16} />
         </button>

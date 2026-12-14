@@ -1,3 +1,5 @@
+import type { PokemonType } from '../types/battle'
+
 export const GACHA_PITY_LIMIT = 10
 export const GACHA_CRYSTAL_COST = 1
 export const GACHA_GOLD_COST = 150
@@ -6,6 +8,8 @@ export const GACHA_STORAGE_KEY = 'pokebattle.gacha.v1'
 export interface GachaState {
   pulls: number
   pity: number
+  // Kader İpliği: yalnızca garanti anında türü öne alır, normal çekiliş oranını değiştirmez.
+  pinnedType?: PokemonType | null
 }
 
 export interface GachaCost {
@@ -21,10 +25,12 @@ export function loadGachaState(): GachaState {
     const raw = localStorage.getItem(GACHA_STORAGE_KEY)
     if (!raw) return { ...EMPTY_STATE }
     const parsed = JSON.parse(raw) as Partial<GachaState>
-    return {
+    const state: GachaState = {
       pulls: Math.max(0, Math.floor(Number(parsed.pulls) || 0)),
       pity: Math.max(0, Math.min(GACHA_PITY_LIMIT - 1, Math.floor(Number(parsed.pity) || 0))),
     }
+    if (typeof parsed.pinnedType === 'string') state.pinnedType = parsed.pinnedType as PokemonType
+    return state
   } catch {
     return { ...EMPTY_STATE }
   }
@@ -45,18 +51,36 @@ export function gachaCost(inventory: { evoCrystal: number; gold: number }): Gach
   return null
 }
 
-export function rollGacha<T extends { rarity?: string }>(
+// İplik doluluğu: 0–1 arası, garanti anına yaklaştıkça kalınlaşır.
+export function threadFill(pity: number): number {
+  return Math.max(0, Math.min(1, pity / GACHA_PITY_LIMIT))
+}
+
+export function threadLabel(pity: number, pinnedType?: PokemonType | null): string {
+  const remaining = Math.max(0, GACHA_PITY_LIMIT - pity)
+  const base = remaining === 1 ? 'İplik gergin: sıradaki çekiliş garantili' : `Garantiye ${remaining} çekiliş`
+  return pinnedType ? `${base} · ${pinnedType} öne alınır` : base
+}
+
+export function rollGacha<T extends { rarity?: string; types?: PokemonType[] }>(
   pool: T[],
   state: GachaState,
   rng: () => number = Math.random,
 ): { pick: T; guaranteed: boolean; state: GachaState } {
   const guaranteed = state.pity + 1 >= GACHA_PITY_LIMIT
   const legendary = pool.filter((entry) => entry.rarity === 'Legendary')
-  const source = guaranteed && legendary.length > 0 ? legendary : pool
+  const pinned = state.pinnedType
+    ? legendary.filter((entry) => entry.types?.includes(state.pinnedType as PokemonType))
+    : []
+  const source = guaranteed
+    ? pinned.length > 0 ? pinned : legendary.length > 0 ? legendary : pool
+    : pool
   const index = Math.min(source.length - 1, Math.max(0, Math.floor(rng() * source.length)))
   const pick = source[index]
   const pity = guaranteed || pick.rarity === 'Legendary' ? 0 : state.pity + 1
-  return { pick, guaranteed, state: { pulls: state.pulls + 1, pity } }
+  const next: GachaState = { pulls: state.pulls + 1, pity }
+  if (state.pinnedType) next.pinnedType = state.pinnedType
+  return { pick, guaranteed, state: next }
 }
 
 export function rarityStyle(rarity?: string): { label: string; color: string; bg: string; border: string } {

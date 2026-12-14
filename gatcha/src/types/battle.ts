@@ -50,6 +50,7 @@ export interface MovePreview {
   breaksShield: boolean
   isLethal: boolean
   triggeredReaction: string | null
+  immuneReason: string | null
 }
 
 export interface TimelineSlot {

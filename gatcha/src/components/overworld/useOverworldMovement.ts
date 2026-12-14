@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isWalkableTile } from '../../data/worldMaps'
 import { MapNpc, WorldRegion } from '../../types/rpg'
-import { explorationPercent, loadExploration, saveExploration, tileKey, walkableTileKeys } from '../../utils/exploration'
+import { explorationPercent, explorationProgress, loadExploration, tileKey, walkableTileKeys, type ExplorationMap } from '../../utils/exploration'
 import { findPath, GridPoint } from './pathfinding'
 
 export type FacingDir = 'down' | 'up' | 'left' | 'right'
@@ -25,6 +25,7 @@ interface UseOverworldMovementOptions {
   onMoveStep: (dx: number, dy: number) => void
   onChallengeNpc: (npc: MapNpc) => void
   onRegionExplored?: (regionId: string) => void
+  onSaveExploration: (map: ExplorationMap) => boolean
 }
 
 export function useOverworldMovement({
@@ -36,6 +37,7 @@ export function useOverworldMovement({
   onMoveStep,
   onChallengeNpc,
   onRegionExplored,
+  onSaveExploration,
 }: UseOverworldMovementOptions) {
   const [facing, setFacing] = useState<FacingDir>('down')
   const [shiftHeld, setShiftHeld] = useState(false)
@@ -43,10 +45,11 @@ export function useOverworldMovement({
   const [activeStepMs, setActiveStepMs] = useState<number | null>(null)
   const [pathPreview, setPathPreview] = useState<GridPoint[]>([])
   const [visited, setVisited] = useState<Set<string>>(
-    () => new Set(loadExploration()[region.id]?.tiles ?? []),
+    () => new Set(loadExploration()?.[region.id]?.tiles ?? []),
   )
+  const [visitedRegion, setVisitedRegion] = useState(region.id)
   const [exploredPercent, setExploredPercent] = useState(() =>
-    explorationPercent(region, loadExploration()[region.id]?.tiles ?? []),
+    explorationPercent(region, visited),
   )
 
   const requestedStepMs = shiftHeld || runToggle ? RUN_STEP_MS : WALK_STEP_MS
@@ -108,8 +111,9 @@ export function useOverworldMovement({
 
   // Bölge keşfi: ziyaret edilen karolar kalıcı, %100'de tek seferlik kristal ödülü.
   useEffect(() => {
-    const stored = loadExploration()[region.id]
+    const stored = loadExploration()?.[region.id]
     const next = new Set(stored?.tiles ?? [])
+    setVisitedRegion(region.id)
     setVisited(next)
     setExploredPercent(explorationPercent(region, next))
   }, [region])
@@ -117,24 +121,23 @@ export function useOverworldMovement({
   useEffect(() => {
     const key = tileKey(playerPos.x, playerPos.y)
     setVisited((prev) => (prev.has(key) ? prev : new Set(prev).add(key)))
-  }, [playerPos.x, playerPos.y])
+  }, [playerPos.x, playerPos.y, region.id])
 
   useEffect(() => {
-    const percent = explorationPercent(region, visited)
+    // Bölge değişiminde önceki haritanın karelerini yeni kayda yazma.
+    if (visitedRegion !== region.id) return
+    const { percent, complete } = explorationProgress(region, visited)
     setExploredPercent(percent)
     const map = loadExploration()
+    if (!map) return
     const entry = map[region.id] ?? { tiles: [], rewarded: false }
     const tiles = [...visited]
-    if (entry.tiles.length !== tiles.length) {
-      map[region.id] = { ...entry, tiles }
-      saveExploration(map)
+    const completed = complete && !entry.rewarded
+    if (entry.tiles.length !== tiles.length || completed) {
+      map[region.id] = { tiles, rewarded: entry.rewarded || completed }
+      if (onSaveExploration(map) && completed) onRegionExploredRef.current?.(region.id)
     }
-    if (percent >= 100 && !entry.rewarded) {
-      map[region.id] = { tiles, rewarded: true }
-      saveExploration(map)
-      onRegionExploredRef.current?.(region.id)
-    }
-  }, [visited, region])
+  }, [visited, visitedRegion, region, onSaveExploration])
 
   const advance = useCallback(function advance() {
     if (lockedRef.current || stepTimerRef.current !== null) return

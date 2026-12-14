@@ -1,84 +1,19 @@
-import React, { useEffect, useState } from 'react'
-import { Gauge, Shield, Sparkles, X } from 'lucide-react'
-import type { ThemeMode } from '../types/battle'
+import { useState } from 'react'
+import { X } from 'lucide-react'
 
 const HINT_KEY = 'pokebattle.mechanicHintSeen.v1'
 
-interface MechanicHintProps {
-  themeMode: ThemeMode
-  tacticalMode: boolean
-}
-
-const HINTS = [
-  {
-    icon: Shield,
-    title: 'Kalkan',
-    text: 'Her Pokémon 3 kalkanla başlar. Kalkan kırılınca alınan hasar %35 artar, hız %35 düşer.',
-  },
-  {
-    icon: Sparkles,
-    title: 'Rezonans',
-    text: 'Son hamlenin türüyle uyumlu bir hamle seçersen ek hasar verirsin. Kartta Rezonans yazar.',
-  },
-  {
-    icon: Gauge,
-    title: 'Duruş',
-    text: 'Saldırı hasarı, Savunma direnci, Hız ise sırayı belirler. Tur içinde değiştirebilirsin.',
-  },
-]
-
-export const MechanicHint: React.FC<MechanicHintProps> = ({ themeMode, tacticalMode }) => {
-  const [open, setOpen] = useState(false)
-
-  useEffect(() => {
-    if (!tacticalMode) return
-    try {
-      if (localStorage.getItem(HINT_KEY) !== '1') setOpen(true)
-    } catch {
-      // storage kapalıysa ipucu gösterilmez
-    }
-  }, [tacticalMode])
-
-  if (!open) return null
-  const isCyber = themeMode === 'cyber'
-
-  const dismiss = () => {
-    setOpen(false)
-    try {
-      localStorage.setItem(HINT_KEY, '1')
-    } catch {
-      // yoksay
-    }
-  }
-
+export function MechanicHint({ enabled, prompt }: { enabled: boolean; prompt: string }) {
+  const [open, setOpen] = useState(() => {
+    try { return localStorage.getItem(HINT_KEY) !== '1' } catch { return false }
+  })
+  if (!open || !enabled) return <span className="battle-prompt" role="status">{prompt}</span>
   return (
-    <div
-      role="note"
-      aria-label="Savaş mekanikleri ipucu"
-      className={`mechanic-hint ${isCyber ? 'is-cyber' : ''}`}
-    >
-      <div className="mechanic-hint-head">
-        <strong>İlk savaş ipuçları</strong>
-        <button type="button" onClick={dismiss} aria-label="İpucunu kapat" title="Kapat">
-          <X className="w-3.5 h-3.5" />
-        </button>
-      </div>
-      <ul>
-        {HINTS.map((hint) => {
-          const Icon = hint.icon
-          return (
-            <li key={hint.title}>
-              <Icon className="w-3.5 h-3.5" />
-              <span>
-                <strong>{hint.title}:</strong> {hint.text}
-              </span>
-            </li>
-          )
-        })}
-      </ul>
-      <button type="button" className="mechanic-hint-ok" onClick={dismiss}>
-        Anladım
-      </button>
-    </div>
+    <button className="mechanic-hint" aria-label="İpucunu kapat" onClick={() => {
+      setOpen(false)
+      try { localStorage.setItem(HINT_KEY, '1') } catch { /* Yalnızca bu oturumda kapat. */ }
+    }}>
+      Hız duruşu sıranı öne alabilir. <X size={14} />
+    </button>
   )
 }

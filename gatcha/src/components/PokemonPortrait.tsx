@@ -7,19 +7,17 @@ interface PokemonPortraitProps {
   shiny?: boolean
   dexNumber?: number
   size?: number
+  fit?: 'crop' | 'contain'
   className?: string
 }
 
-/**
- * 96 px kırpılmış portre: sprite çerçevenin içine yakınlaştırılıp göğüs hizasından kırpılır.
- * Inspector başlığı ve diyalog kutusu aynı bileşeni kullanır.
- */
 export const PokemonPortrait: React.FC<PokemonPortraitProps> = ({
   speciesId,
   name,
   shiny = false,
   dexNumber,
   size = 96,
+  fit = 'crop',
   className = '',
 }) => (
   <div
@@ -31,8 +29,8 @@ export const PokemonPortrait: React.FC<PokemonPortraitProps> = ({
     aria-label={`${name} portresi`}
   >
     <div
-      className="absolute left-1/2 top-1/2"
-      style={{ width: size * 1.55, height: size * 1.55, transform: 'translate(-50%, -56%)' }}
+      className={fit === 'contain' ? 'absolute inset-[7%]' : 'absolute left-1/2 top-1/2'}
+      style={fit === 'crop' ? { width: size * 1.55, height: size * 1.55, transform: 'translate(-50%, -56%)' } : undefined}
     >
       <PokemonSprite
         speciesId={speciesId}

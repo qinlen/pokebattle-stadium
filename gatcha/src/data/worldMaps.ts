@@ -534,3 +534,14 @@ export const TRAINER_AVATARS: Record<string, TrainerAvatarVariant> = {
 export function trainerAvatarFor(regionId?: string): TrainerAvatarVariant | undefined {
   return regionId ? TRAINER_AVATARS[regionId] : undefined
 }
+
+export function regionGate(region: WorldRegion, badges: string[]) {
+  const leader = region.npcs.find(npc => npc.role === 'boss')?.name.replace(/^Leader /, '') ?? 'Bölge lideri'
+  const unlocked = badges.includes(region.badgeId) ||
+    (import.meta.env.DEV && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('mapdebug'))
+  const next = WORLD_REGIONS[region.order]
+  const requirement = leader + ' · ' + region.badgeName
+  const goal = !unlocked ? 'Lideri yen · ' + requirement
+    : next ? 'Geçit açıldı · ' + next.name : 'Tüm rozetleri topladın · Yolculuk tamamlandı'
+  return { unlocked, next, requirement, goal }
+}

@@ -1,10 +1,12 @@
 import React from 'react'
 import { typeNames, TYPE_STYLES } from '../data/typeChart'
 import { STANCE_DEFS } from '../data/stances'
+import type { EncounterPeriod } from '../utils/dayNight'
 import { WEATHER_DEFS } from '../data/weather'
 import { ResonanceState, StanceType, ThemeMode, WeatherBiome } from '../types/battle'
 
 interface StanceAndSynergyBarProps {
+  period: EncounterPeriod
   tacticalMode: boolean
   themeMode: ThemeMode
   stance: StanceType
@@ -20,6 +22,7 @@ const WEATHER_META = WEATHER_DEFS
 
 export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
   tacticalMode,
+  period,
   themeMode,
   stance,
   weather,
@@ -93,11 +96,6 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
           ) : (
             <span className="opacity-50">Nötr</span>
           )}
-          {resonance.comboCount > 0 && (
-            <span className="px-1.5 py-0.2 rounded-full bg-amber-400/20 text-amber-600 font-extrabold text-[10px]">
-              Kombo ×{resonance.comboCount}
-            </span>
-          )}
         </div>
 
         <button
@@ -107,7 +105,7 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
           className={`stage-weather inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold transition-transform hover:scale-[1.02] ${wMeta.badge}`}
         >
           <WeatherIcon className="w-3 h-3" />
-          <span>{wMeta.label}</span>
+          <span>{weather === 'sun' && period === 'night' ? 'Güneş etkisi' : wMeta.label}</span>
         </button>
       </div>
     </div>

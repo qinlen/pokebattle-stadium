@@ -794,7 +794,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                   </div>
                 </div>
 
-                {/* Evolution & Skill Shards */}
+                {/* Evolution & Beceri Parçaları */}
                 <div className="rounded-2xl border border-[var(--warn-line)] bg-[var(--warn-soft)] p-4 space-y-3">
                   <div className="flex items-center gap-2">
                     <Star className="w-4 h-4 text-[var(--warn)] fill-[var(--warn)]" />
@@ -805,11 +805,11 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                   <div className="space-y-2 text-xs text-[var(--ink)]">
                     <div className="rounded-xl bg-[var(--paper)] border border-[var(--warn-line)] p-2.5">
                       <div className="font-extrabold text-[var(--ink)]">• Pokémon Evrimi</div>
-                      XP rakibin türüne ve seviye farkına bağlıdır. Savaşa katılanlar tam, yedekler yarım XP alır. Bayılanlar XP almaz. Yakalama yarım XP verir. Evrim seviyesine ulaşınca Pokémon otomatik evrimleşir. <strong>Evolution Crystal</strong> ile en fazla 5 seviye erken evrimleşebilir.
+                      XP rakibin türüne ve seviye farkına bağlıdır. Savaşa katılanlar tam, yedekler yarım XP alır. Bayılanlar XP almaz. Yakalama yarım XP verir. Evrim seviyesine ulaşınca Pokémon otomatik evrimleşir. <strong>Evrim Kristali</strong> ile en fazla 5 seviye erken evrimleşebilir.
                     </div>
                     <div className="rounded-xl bg-[var(--paper)] border border-[var(--warn-line)] p-2.5">
                       <div className="font-extrabold text-[var(--warn)]">• Hamle rütbeleri</div>
-                      Bir <strong>Skill Shard</strong> ile hamlenin rütbesi bir artar ve 2 PP kazanır.
+                      Bir <strong>Beceri Parçası</strong> ile hamlenin rütbesi bir artar ve 2 PP kazanır.
                       Saldırıların gücü R2’de %10, R3’te toplam %20 artar. R3, taktik modda kalkan kıran saldırılara 1 ek puan verir.
                       Başarılı destek hamleleri R2’de azami canın %5’ini, R3’te %10’unu ek olarak yeniler.
                       <div className="mt-1 font-extrabold text-[var(--warn)]">• Güçlendirmeler</div>
@@ -818,7 +818,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                       Sette yalnızca fiziksel veya yalnızca özel saldırılar varsa saldırıyı güçlendiren destek hamleleri o türe uyarlanır.
                     </div>
                     <div className="rounded-xl bg-[var(--paper)] border border-[var(--warn-line)] p-2.5">
-                      <div className="font-extrabold text-[var(--indigo)]">• Yetenek, Eşya & Skill Havuzu</div>
+                      <div className="font-extrabold text-[var(--indigo)]">• Yetenek, Eşya ve Hamle Havuzu</div>
                       Aynı inceleme ekranından Pokémon’unun aktif <strong>Ability</strong> ve <strong>Held Item</strong> seçimini değiştirip farklı hamleler öğretebilirsin.
                     </div>
                   </div>
@@ -831,7 +831,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                   6 Bölge Haritası, Tapınaklar ve Rozet Yolu
                 </h3>
                 <p className="text-xs text-[var(--muted)]">
-                  Her bölgenin farklı bir Pokémon havuzu vardır. Eğitmenler panelinde normal karşılaşmalar ve sunaklar için görülme oranlarını bulabilirsin. Sunaklarda nadir türlerin şansı artar. Bölge liderini ilk kez yendiğinde rozet, 2 Skill Shard ve 1 Evolution Crystal kazanırsın. Rövanşlar %55 XP ve %20 altın verir.
+                  Her bölgenin farklı bir Pokémon havuzu vardır. Bölge panelinde gündüz ve gece karşılaşmalarının normal ve sunak oranlarını inceleyebilirsin. Sunaklarda nadir türlerin şansı artar. Bölge liderini ilk kez yendiğinde rozet, 2 Beceri Parçası ve 1 Evrim Kristali kazanırsın. Rövanşlar %55 XP ve %20 altın verir.
                 </p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 text-[11px]">
                   {[

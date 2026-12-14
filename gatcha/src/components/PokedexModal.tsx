@@ -1,3 +1,4 @@
+import { useMenuLayer } from '../hooks/useMenuLayer'
 import React, { useMemo, useState } from 'react'
 import {
   BookOpen,
@@ -35,6 +36,7 @@ interface PokedexModalProps {
   party: PokemonInstance[]
   pcBox: PokemonInstance[]
   compareUid: string | null
+  comparePartnerUid?: string
   currentPlayerTeam: PokemonTemplate[]
   currentOpponentTeam: PokemonTemplate[]
   discoveryMap?: Record<string, PokedexDiscoveryStatus>
@@ -73,6 +75,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
   party,
   pcBox,
   compareUid,
+  comparePartnerUid,
   currentPlayerTeam,
   currentOpponentTeam,
   discoveryMap,
@@ -88,6 +91,13 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
   const [view, setView] = useState<DexView>('dex')
   const [selected, setSelected] = useState<string[]>([])
   const [showDetail, setShowDetail] = useState(false)
+  const [compact, setCompact] = useState(() => window.innerWidth < 768)
+  React.useEffect(() => {
+    const query = window.matchMedia('(min-width: 768px)')
+    const resize = () => setCompact(!query.matches)
+    query.addEventListener('change', resize)
+    return () => query.removeEventListener('change', resize)
+  }, [])
   const builder = !isRpgMode || view === 'builder'
   const progress = useMemo(() => {
     const seen = new Set<number>()
@@ -103,9 +113,9 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
   React.useEffect(() => {
     if (!open) return
     setView(compareUid ? 'compare' : 'dex')
-    setSelected(compareUid ? [compareUid] : [])
+    setSelected(compareUid ? (comparePartnerUid ? [compareUid, comparePartnerUid] : [compareUid]) : [])
     setShowDetail(false)
-  }, [open, compareUid])
+  }, [open, compareUid, comparePartnerUid])
   const [sortBy, setSortBy] = useState<SortKey>('dex')
   const [selectedMon, setSelectedMon] = useState<PokemonTemplate>(() => {
     if (isRpgMode && discoveryMap) {
@@ -133,6 +143,9 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
   const [activeEditTarget, setActiveEditTarget] = useState<'player' | 'opponent'>('player')
   const [activeSlot, setActiveSlot] = useState(0)
   const [editingMoveIdx, setEditingMoveIdx] = useState<number | null>(null)
+  useMenuLayer(open && showDetail && view === 'dex' && compact,
+    () => setShowDetail(false), '.dex-detail')
+  useMenuLayer(open && editingMoveIdx !== null, () => setEditingMoveIdx(null))
   const [moveSearch, setMoveSearch] = useState('')
   const [limit, setLimit] = useState(48)
 
@@ -235,13 +248,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Ulusal Pokédex"
-      onKeyDown={e => {
-        if (e.key === 'Escape') {
-          e.stopPropagation()
-          onClose()
-        }
-      }}
-      className="fixed inset-0 z-50 bg-[var(--scrim)] backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-[85] bg-[var(--scrim)] backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -518,8 +525,8 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
           </div>
 
           {/* Right Pane: Selected Pokémon Inspector + Squad Builder */}
-          <div key={selectedMon.speciesId} className={`${showDetail ? 'flex' : 'hidden md:flex'} flex-col min-h-0 min-w-0 bg-[var(--paper)] overflow-y-auto battle-scroll`}>
-            <button onClick={() => setShowDetail(false)} className="md:hidden text-left px-4 pt-3 text-[var(--accent)] font-extrabold text-xs">← Listeye dön</button>
+          <div key={selectedMon.speciesId} className={`dex-detail ${showDetail ? 'flex' : 'hidden md:flex'} flex-col min-h-0 min-w-0 bg-[var(--paper)] overflow-y-auto battle-scroll`}>
+            <button data-back onClick={() => setShowDetail(false)} className="md:hidden text-left px-4 pt-3 text-[var(--accent)] font-extrabold text-xs">← Listeye dön</button>
             {/* Selected Species Details */}
             <div className="p-4 border-b border-[var(--rule)] space-y-3">
               <div className="flex items-start justify-between gap-3">

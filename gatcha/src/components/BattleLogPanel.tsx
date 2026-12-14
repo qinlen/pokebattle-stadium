@@ -60,6 +60,8 @@ export const BattleLogPanel: React.FC<BattleLogPanelProps> = ({
   themeMode = 'pastel',
 }) => {
   const isCyber = themeMode === 'cyber'
+  const [expanded, setExpanded] = useState(false)
+  const fullLog = expanded || logOpen
   const [filter, setFilter] = useState<'all' | 'you' | 'foe'>('all')
   const scrollRef = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
@@ -68,15 +70,16 @@ export const BattleLogPanel: React.FC<BattleLogPanelProps> = ({
   const firstLog = logs[0]
 
   const filteredLogs = logs.filter((entry) => {
+    if (!fullLog) return entry.turn === logs[logs.length - 1].turn
     if (filter === 'all') return true
     return entry.side === filter
   })
 
-  useEffect(() => { followLatest.current = true }, [filter, logOpen, firstLog])
+  useEffect(() => { followLatest.current = true }, [filter, fullLog, firstLog])
   useEffect(() => {
     const el = scrollRef.current
     if (el && followLatest.current) el.scrollTop = el.scrollHeight
-  }, [filteredLogs.length, filter, logOpen, firstLog])
+  }, [filteredLogs.length, filter, fullLog, firstLog])
 
   return (
     <aside className="log-panel game-panel">
@@ -129,9 +132,10 @@ export const BattleLogPanel: React.FC<BattleLogPanelProps> = ({
       </div>
 
       <div className="log-head">
-        <h2 className="flex items-center gap-1.5 text-sm font-extrabold">
-          <ScrollText size={17} className="hidden min-[360px]:block text-[var(--accent)]" /> Savaş Günlüğü
-        </h2>
+        <button className="flex items-center gap-1.5 text-sm font-extrabold" aria-expanded={fullLog} onClick={() => setExpanded(!expanded)} disabled={logOpen}>
+          <ScrollText size={17} className="hidden min-[360px]:block text-[var(--accent)]" /> {fullLog ? 'Savaş Günlüğü' : 'Son tur'}
+        </button>
+        {!fullLog ? <button className="text-xs font-bold text-[var(--accent)]" onClick={() => setExpanded(true)}>Tüm günlük</button> : (
         <div className="flex gap-0.5" role="group" aria-label="Günlüğü filtrele">
           {logFilters.map((tab) => {
             const active = filter === tab.id
@@ -151,7 +155,7 @@ export const BattleLogPanel: React.FC<BattleLogPanelProps> = ({
               </button>
             )
           })}
-        </div>
+        </div>)}
       </div>
 
       <div

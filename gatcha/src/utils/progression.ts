@@ -3,7 +3,7 @@ import { ivQuality, PERFECT_IVS, rewardShinyIvs, SHINY_MIN_IV, SHINY_PERFECT_COU
 import { rankedMove } from './moveRules'
 import { baseXp } from '../data/rpgData.json'
 import type { PokemonInstance } from '../types/battle'
-import type { RpgEncounterContext } from '../types/rpg'
+import type { MapNpc, RpgEncounterContext } from '../types/rpg'
 
 export const CRYSTAL_EARLY_LEVELS = 5
 
@@ -46,6 +46,16 @@ export function restoreProgression(mon: PokemonInstance): PokemonInstance {
 
 export function trainerGold(reward: number, rematch: boolean) {
   return rematch ? Math.round(reward * 0.2) : reward
+}
+
+export function trainerRewards(npc: Pick<MapNpc, 'rewardGold' | 'rewardBadge'>, rematch: boolean) {
+  const rewardBadge = rematch ? undefined : npc.rewardBadge
+  return {
+    rewardGold: trainerGold(npc.rewardGold, rematch),
+    rewardBadge,
+    rewardShards: rewardBadge ? 2 : 0,
+    rewardCrystals: rewardBadge ? 1 : 0,
+  }
 }
 
 export function difficulty(foe: number, own: number) {

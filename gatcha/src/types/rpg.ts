@@ -78,6 +78,8 @@ export interface WorldRegion {
 export interface RpgEncounterContext {
   kind: 'wild' | 'npc' | 'boss'
   rematch?: boolean
+  rewardShards?: number
+  rewardCrystals?: number
   regionId: string
   regionName: string
   npcId?: string

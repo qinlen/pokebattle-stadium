@@ -394,6 +394,23 @@ function computeRawDamageBounds(
   return { min, max, effectiveness, shieldDamage, reaction }
 }
 
+// Bağışıklık türden mi yetenekten mi geliyor: kartta yetenek adı gösterilir.
+export function moveImmunityReason(
+  attacker: PokemonInstance,
+  defender: PokemonInstance,
+  move: MoveInstance,
+): string | null {
+  if (move.id === 'struggle' || attacker.ability.id === 'moldbreaker') return null
+  const defAb = defender.ability.id
+  if (move.type === 'Ground' && (defAb === 'levitate' || defAb === 'eartheater')) return defender.ability.name
+  if (move.type === 'Fire' && defAb === 'flashfire') return defender.ability.name
+  if (move.type === 'Water' && (defAb === 'waterabsorb' || defAb === 'stormdrain' || defAb === 'dryskin')) return defender.ability.name
+  if (move.type === 'Electric' && (defAb === 'voltabsorb' || defAb === 'lightningrod' || defAb === 'motordrive')) return defender.ability.name
+  if (move.type === 'Grass' && defAb === 'sapsipper') return defender.ability.name
+  if (defAb === 'wonderguard' && getTypeEffectiveness(move.type, defender.types) < 2) return defender.ability.name
+  return null
+}
+
 export function previewMoveOutcome(
   attacker: PokemonInstance,
   defender: PokemonInstance,
@@ -411,6 +428,7 @@ export function previewMoveOutcome(
       breaksShield: false,
       isLethal: false,
       triggeredReaction: null,
+      immuneReason: null,
     }
   }
 
@@ -436,6 +454,7 @@ export function previewMoveOutcome(
     breaksShield,
     isLethal,
     triggeredReaction: bounds.reaction ? bounds.reaction.name : null,
+    immuneReason: bounds.effectiveness === 0 ? moveImmunityReason(attacker, defender, move) : null,
   }
 }
 

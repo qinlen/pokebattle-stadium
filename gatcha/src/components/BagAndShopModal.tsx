@@ -32,8 +32,8 @@ const SHOP_CATALOG: {
   { key: 'superPotion', name: 'Super Potion', cost: 300, desc: '1 Pokémon’a 90 HP yeniler', category: 'Healing' },
   { key: 'hyperPotion', name: 'Hyper Potion', cost: 650, desc: '1 Pokémon’a 220 HP yeniler', category: 'Healing' },
   { key: 'revive', name: 'Revive', cost: 600, desc: 'Bayılan Pokémon’u %50 HP ile canlandırır', category: 'Healing' },
-  { key: 'skillShard', name: 'Skill Shard', cost: 450, desc: 'Bir skilli Rank II veya Rank III ★ seviyesine yükseltir', category: 'Evolution' },
-  { key: 'evoCrystal', name: 'Evolution Crystal', cost: 1200, desc: 'En fazla 5 seviye erken evrim sağlar', category: 'Evolution' },
+  { key: 'skillShard', name: 'Beceri Parçası', cost: 450, desc: 'Bir hamleyi II. veya III. rütbeye yükseltir', category: 'Evolution' },
+  { key: 'evoCrystal', name: 'Evrim Kristali', cost: 1200, desc: 'En fazla 5 seviye erken evrim sağlar', category: 'Evolution' },
 ]
 
 export const BagAndShopModal: React.FC<BagAndShopModalProps> = ({
@@ -199,7 +199,7 @@ export const BagAndShopModal: React.FC<BagAndShopModalProps> = ({
                   })}
                   <div className="rounded-xl p-2.5 border bg-[var(--special-soft)] border-[var(--special-line)]">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-xs text-[var(--special)]">Skill Shards</span>
+                      <span className="font-bold text-xs text-[var(--special)]">Beceri Parçaları</span>
                       <span className="font-mono text-xs font-extrabold text-[var(--special)]">
                         ×{inventory.skillShard}
                       </span>
@@ -208,7 +208,7 @@ export const BagAndShopModal: React.FC<BagAndShopModalProps> = ({
                   </div>
                   <div className="rounded-xl p-2.5 border bg-[var(--warn-soft)] border-[var(--warn-line)]">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-xs text-[var(--warn)]">Evo Crystal</span>
+                      <span className="font-bold text-xs text-[var(--warn)]">Evrim Kristali</span>
                       <span className="font-mono text-xs font-extrabold text-[var(--warn)]">
                         ×{inventory.evoCrystal}
                       </span>

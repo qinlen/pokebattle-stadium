@@ -6,6 +6,8 @@ import {
   gachaCost,
   rarityStyle,
   rollGacha,
+  threadFill,
+  threadLabel,
   type GachaState,
 } from './gacha'
 
@@ -66,5 +68,50 @@ describe('rarityStyle', () => {
     expect(rarityStyle('Rare').label).toBe('Nadir')
     expect(rarityStyle(undefined).label).toBe('Standart')
     expect(rarityStyle('Legendary').bg).not.toBe(rarityStyle('Rare').bg)
+  })
+})
+
+describe('Kader İpliği', () => {
+  const typed = [
+    { speciesId: 'fire', rarity: 'Legendary' as const, types: ['Fire' as const] },
+    { speciesId: 'water', rarity: 'Legendary' as const, types: ['Water' as const] },
+    { speciesId: 'plain', rarity: 'Standard' as const, types: ['Normal' as const] },
+  ]
+
+  it('iplik doluluğu 0–1 arasında kalır', () => {
+    expect(threadFill(0)).toBe(0)
+    expect(threadFill(GACHA_PITY_LIMIT)).toBe(1)
+    expect(threadFill(GACHA_PITY_LIMIT * 2)).toBe(1)
+  })
+
+  it('sabitlenen tür garanti anında öne alınır', () => {
+    const result = rollGacha(typed, { pulls: 9, pity: GACHA_PITY_LIMIT - 1, pinnedType: 'Water' }, () => 0)
+    expect(result.guaranteed).toBe(true)
+    expect(result.pick.speciesId).toBe('water')
+    expect(result.state.pinnedType).toBe('Water')
+  })
+
+  it('sabitlenen tür havuzda yoksa diğer efsaneviye düşer', () => {
+    const result = rollGacha(typed, { pulls: 9, pity: GACHA_PITY_LIMIT - 1, pinnedType: 'Grass' }, () => 0)
+    expect(result.guaranteed).toBe(true)
+    expect(result.pick.rarity).toBe('Legendary')
+  })
+
+  it('sabit tür normal çekilişin havuzunu daraltmaz', () => {
+    const result = rollGacha(typed, { pulls: 0, pity: 0, pinnedType: 'Water' }, () => 0.99)
+    expect(result.guaranteed).toBe(false)
+    expect(result.pick.speciesId).toBe('plain')
+  })
+
+  it('sabit yoksa durum nesnesi ek alan taşımaz', () => {
+    const result = rollGacha(typed, fresh, () => 0)
+    expect(result.state).toEqual({ pulls: 1, pity: 0 })
+    expect('pinnedType' in result.state).toBe(false)
+  })
+
+  it('etiket kalan çekilişi ve sabit türü yazar', () => {
+    expect(threadLabel(0)).toContain('Garantiye 10')
+    expect(threadLabel(GACHA_PITY_LIMIT - 1)).toContain('garantili')
+    expect(threadLabel(4, 'Fire')).toContain('Fire öne alınır')
   })
 })

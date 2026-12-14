@@ -254,7 +254,7 @@ export const EvolutionCostModal: React.FC<EvolutionCostModalProps> = ({ mon, cry
         <div className="mt-3 rounded-2xl bg-[var(--elev-1)] border border-[var(--rule)] p-3">
           <div className="flex items-center justify-between text-xs font-extrabold">
             <span className="inline-flex items-center gap-1.5 text-[var(--warn)]">
-              <Gem className="w-3.5 h-3.5" /> 1 Evo Crystal harcanacak
+              <Gem className="w-3.5 h-3.5" /> 1 Evrim Kristali harcanacak
             </span>
             <span className="tabular-nums text-[var(--ink)]" data-crystal-preview="cost">
               {crystals} → {remaining}

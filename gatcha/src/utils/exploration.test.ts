@@ -25,6 +25,19 @@ describe('exploration', () => {
     expect(explorationPercent(region, [...all, tileKey(0, 0), tileKey(1, 1)])).toBe(100)
   })
 
+  it('son karodan önce yuvarlama ödül vermez', () => {
+    const map = { tiles: [Array(240).fill('path')], spawn: { x: 0, y: 0 } } as WorldRegion
+    const keys = walkableTileKeys(map)
+    expect(explorationPercent(map, keys.slice(1))).toBe(99)
+    expect(explorationPercent(map, keys)).toBe(100)
+  })
+
+  it('eğitmen, geçit ve arkalarında kapalı kalan kareleri istemez', () => {
+    const map = { tiles: [['path', 'path', 'portal', 'path']], spawn: { x: 1, y: 0 },
+      npcs: [{ x: 0, y: 0 }] } as WorldRegion
+    expect(walkableTileKeys(map)).toEqual([tileKey(1, 0)])
+  })
+
   it('karosuz bölgede sıfır döner', () => {
     const empty = { tiles: [['wall']] } as unknown as WorldRegion
     expect(explorationPercent(empty, [])).toBe(0)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createPokemonAtLevel, XP_CURVE, xpNeededForLevel } from '../data/fullPokedexDb'
-import { levelAfterBattle, restoreProgression, trainerGold, wildGold, benchShareFor, BENCH_SHARE, BENCH_SHARE_BADGES, difficulty } from './progression'
+import { levelAfterBattle, restoreProgression, trainerGold, trainerRewards, wildGold, benchShareFor, BENCH_SHARE, BENCH_SHARE_BADGES, difficulty } from './progression'
 import type { RpgEncounterContext } from '../types/rpg'
 
 const wildContext: RpgEncounterContext = {
@@ -178,6 +178,13 @@ describe('restoreProgression', () => {
 })
 
 describe('altın ödülleri', () => {
+  it('lider rövanşında rozet ve kaynakları tekrar vermez', () => {
+    const rewardBadge = { id: 'meadow-badge', name: 'Meadow Badge', regionName: 'Verdant Meadow', color: '#64c' }
+    const npc = { rewardGold: 650, rewardBadge }
+    expect(trainerRewards(npc, false)).toEqual({ rewardGold: 650, rewardBadge, rewardShards: 2, rewardCrystals: 1 })
+    expect(trainerRewards(npc, true)).toEqual({ rewardGold: 130, rewardBadge: undefined, rewardShards: 0, rewardCrystals: 0 })
+  })
+
   it('rövanşta ödülün beşte birini verir', () => {
     expect(trainerGold(100, false)).toBe(100)
     expect(trainerGold(100, true)).toBe(20)

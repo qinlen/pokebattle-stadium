@@ -33,7 +33,7 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
   onEnterFreeArena,
   onOpenGuide,
 }) => {
-  const [trainerName, setTrainerName] = useState('TheCzechGod')
+  const [trainerName, setTrainerName] = useState('')
   const [genIdx, setGenIdx] = useState(0)
   const [pickedId, setPickedId] = useState('charmander')
 
@@ -200,7 +200,7 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
                   </div>
                   <div className="text-xs text-[var(--muted)] mt-1">
                     {inventory.gold} Altın · {inventory.pokeball}× Poké Ball · {inventory.greatball}× Great Ball ·{' '}
-                    {inventory.potion}× Potion · {inventory.superPotion}× Super Potion · {inventory.revive}× Revive · {inventory.skillShard}× Skill Shard
+                    {inventory.potion}× Potion · {inventory.superPotion}× Super Potion · {inventory.revive}× Revive · {inventory.skillShard}× Beceri Parçası
                   </div>
                 </div>
               </div>
@@ -210,7 +210,7 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
                 onClick={() =>
                   onSelectStarter(
                     selectedTemplate.speciesId,
-                    trainerName.trim() || 'TheCzechGod',
+                    trainerName.trim() || 'Eğitmen',
                   )
                 }
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-[var(--accent)] to-[var(--success)] hover:from-[var(--accent)] hover:to-[var(--success)] text-[var(--paper)] font-extrabold text-sm shadow-[var(--shadow-2)] transition-all hover:scale-[1.02] flex-shrink-0"

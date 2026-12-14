@@ -1,20 +1,45 @@
 import { describe, expect, it } from 'vitest'
-import { dayPhase, MAP_TINT_INTERVAL_MS, MAP_TINT_MAX_OPACITY, mapTint } from './dayNight'
+import { dayPhase, gameTimeAt, MAP_TINT_MAX_OPACITY, mapTint } from './dayNight'
+
+describe('oyun saati', () => {
+  it.each([
+    [0, 'day', 6, 900],
+    [450_000, 'day', 12, 450],
+    [900_000, 'night', 18, 900],
+    [1_350_000, 'night', 0, 450],
+    [1_800_000, 'day', 6, 900],
+    [6_300_000, 'night', 18, 900],
+  ])('%i ms oyun süresinde vakit, saat ve kalan süre', (ms, period, hour, remainingSeconds) => {
+    expect(gameTimeAt(ms)).toEqual({ period, hour, remainingSeconds })
+  })
+
+  it('karşılaşmalar tam 15 dakikada, ışık geçişinin ortasında değişir', () => {
+    expect(gameTimeAt(899_999)).toMatchObject({ period: 'day', remainingSeconds: 1 })
+    expect(gameTimeAt(1_799_999)).toMatchObject({ period: 'night', remainingSeconds: 1 })
+    for (const ms of [900_000, 1_800_000]) {
+      expect(mapTint('verdant-meadow', gameTimeAt(ms).hour).nightAmount).toBe(0.5)
+    }
+  })
+
+  it('geçersiz kayıt süresini yeni maceranın başlangıcına döndürür', () => {
+    for (const ms of [-1, NaN, Infinity]) expect(gameTimeAt(ms)).toEqual(gameTimeAt(0))
+  })
+})
 
 describe('dayPhase', () => {
   it('saati dört evreye böler', () => {
     expect(dayPhase(6)).toBe('dawn')
     expect(dayPhase(12)).toBe('day')
-    expect(dayPhase(19)).toBe('dusk')
+    expect(dayPhase(18)).toBe('dusk')
     expect(dayPhase(23)).toBe('night')
     expect(dayPhase(2)).toBe('night')
   })
 
   it('sınır saatlerini doğru evreye yazar', () => {
     expect(dayPhase(5)).toBe('dawn')
-    expect(dayPhase(8)).toBe('day')
-    expect(dayPhase(18)).toBe('dusk')
-    expect(dayPhase(21)).toBe('night')
+    expect(dayPhase(7)).toBe('day')
+    expect(dayPhase(17)).toBe('dusk')
+    expect(dayPhase(19)).toBe('night')
   })
 
   it('negatif ve 24 üstü saati sarar', () => {
@@ -25,6 +50,22 @@ describe('dayPhase', () => {
 })
 
 describe('mapTint', () => {
+  it.each([
+    [5, 1, 0], [6, 0.5, 1], [7, 0, 0],
+    [17, 0, 0], [18, 0.5, 1], [19, 1, 0], [24, 1, 0],
+  ])('%s saatinde gece ve alacakaranlık paylarını hesaplar', (hour, nightAmount, twilight) => {
+    expect(mapTint('verdant-meadow', hour)).toMatchObject({ nightAmount, twilight })
+  })
+
+  it('şafak ve akşam geçişleri birbirinin tersidir ve gün sınırında sarar', () => {
+    const morning = mapTint('azure-coast', 6.5)
+    const evening = mapTint('azure-coast', 17.5)
+    expect(morning.nightAmount).toBe(0.15625)
+    expect(morning.nightAmount).toBe(evening.nightAmount)
+    expect(morning.twilight).toBe(evening.twilight)
+    expect(mapTint('azure-coast', -6.5)).toEqual(evening)
+  })
+
   it('bölgeye ve evreye göre renk ve opaklık verir', () => {
     const night = mapTint('azure-coast', 23)
     expect(night.phase).toBe('night')
@@ -40,11 +81,7 @@ describe('mapTint', () => {
   })
 
   it('bilinmeyen bölgede yedek palete düşer', () => {
-    expect(mapTint('bilinmeyen', 20).color).toBe('#f59e0b')
-  })
-
-  it('yenileme aralığı 60 saniye', () => {
-    expect(MAP_TINT_INTERVAL_MS).toBe(60_000)
+    expect(mapTint('bilinmeyen', 18).color).toBe('#f59e0b')
   })
 })
 
