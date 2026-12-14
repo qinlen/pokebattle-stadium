@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest'
+import {
+  activeMarks, addMark, iceBridges, iceCrossing, markAt, markClosing, markFromElements,
+  markRemainingMs, MARK_LIMIT, MARK_TTL_MS, type WorldMark,
+} from './worldMarks'
+import { WORLD_REGIONS } from '../data/worldMaps'
+
+const azure = WORLD_REGIONS.find((r) => r.id === 'azure-coast')!
+
+describe('markFromElements', () => {
+  it('tek elementi eşler', () => {
+    expect(markFromElements(['Fire'])).toBe('fire')
+    expect(markFromElements(['Water'])).toBe('water')
+    expect(markFromElements(['Psychic'])).toBe('psychic')
+  })
+
+  it('art arda aynı elementi tek sayar', () => {
+    expect(markFromElements(['Fire', 'Fire', 'Fire'])).toBe('fire')
+  })
+
+  it('tanımlı birleşimi kullanır', () => {
+    expect(markFromElements(['Fire', 'Ice'])).toBe('mist')
+    expect(markFromElements(['Water', 'Electric'])).toBe('electric')
+  })
+
+  it('uygun karşılık yoksa iz oluşmaz', () => {
+    expect(markFromElements(['Normal'])).toBeNull()
+    expect(markFromElements([])).toBeNull()
+  })
+})
+
+describe('addMark', () => {
+  const mark = (x: number, y: number, now: number): WorldMark => ({
+    id: `m${x}${y}${now}`, regionId: 'azure-coast', x, y, kind: 'fire',
+    createdAt: now, expiresAt: now + MARK_TTL_MS, sourceUid: 'u',
+  })
+
+  it('aynı merkeze gelen yeni iz öncekini değiştirir', () => {
+    const list = addMark([mark(3, 3, 0)], { regionId: 'azure-coast', x: 3, y: 3, kind: 'water', now: 10, sourceUid: 'u2' })
+    expect(list).toHaveLength(1)
+    expect(list[0].kind).toBe('water')
+  })
+
+  it('üçüncü iz en eskiyi kapatır', () => {
+    let list: WorldMark[] = []
+    list = addMark(list, { regionId: 'azure-coast', x: 1, y: 1, kind: 'fire', now: 0, sourceUid: 'u' })
+    list = addMark(list, { regionId: 'azure-coast', x: 2, y: 2, kind: 'water', now: 10, sourceUid: 'u' })
+    list = addMark(list, { regionId: 'azure-coast', x: 3, y: 3, kind: 'ice', now: 20, sourceUid: 'u' })
+    expect(list).toHaveLength(MARK_LIMIT)
+    expect(list.map((m) => m.x)).toEqual([2, 3])
+  })
+
+  it('bölge sınırı ayrı sayılır', () => {
+    let list: WorldMark[] = []
+    list = addMark(list, { regionId: 'azure-coast', x: 1, y: 1, kind: 'fire', now: 0, sourceUid: 'u' })
+    list = addMark(list, { regionId: 'azure-coast', x: 2, y: 2, kind: 'fire', now: 1, sourceUid: 'u' })
+    list = addMark(list, { regionId: 'verdant-meadow', x: 5, y: 5, kind: 'grass', now: 2, sourceUid: 'u' })
+    expect(list.filter((m) => m.regionId === 'azure-coast')).toHaveLength(2)
+  })
+})
+
+describe('ömür ve kapanış', () => {
+  it('120 saniye sonra etkin değil', () => {
+    const list = addMark([], { regionId: 'azure-coast', x: 1, y: 1, kind: 'fire', now: 0, sourceUid: 'u' })
+    expect(activeMarks(list, MARK_TTL_MS - 1)).toHaveLength(1)
+    expect(activeMarks(list, MARK_TTL_MS)).toHaveLength(0)
+  })
+
+  it('son 10 saniyede kapanış işareti verir', () => {
+    const list = addMark([], { regionId: 'azure-coast', x: 1, y: 1, kind: 'fire', now: 0, sourceUid: 'u' })
+    expect(markClosing(list[0], MARK_TTL_MS - 11_000)).toBe(false)
+    expect(markClosing(list[0], MARK_TTL_MS - 5_000)).toBe(true)
+    expect(markRemainingMs(list[0], MARK_TTL_MS - 5_000)).toBe(5_000)
+  })
+
+  it('kesişen karede en yeni etki kazanır', () => {
+    let list: WorldMark[] = []
+    list = addMark(list, { regionId: 'azure-coast', x: 4, y: 4, kind: 'fire', now: 0, sourceUid: 'u' })
+    list = addMark(list, { regionId: 'azure-coast', x: 4, y: 4, kind: 'ice', now: 30, sourceUid: 'u' })
+    expect(markAt(list, 40, 'azure-coast', 4, 4)?.kind).toBe('ice')
+  })
+})
+
+describe('buz geçişi', () => {
+  it('Azure kıyısında güvenli geçiş bulur', () => {
+    const bridges = iceBridges(azure)
+    expect(bridges.length).toBeGreaterThan(0)
+    for (const bridge of bridges) {
+      expect(bridge.tiles.length).toBeLessThanOrEqual(2)
+      expect(bridge.tiles.every((t) => azure.tiles[t.y][t.x] === 'water')).toBe(true)
+    }
+  })
+
+  it('(2,12)→(3,12)→(4,12) hattını kabul eder', () => {
+    const bridge = iceBridges(azure).find((b) => b.tiles.some((t) => t.x === 3 && t.y === 12))
+    expect(bridge).toBeTruthy()
+    expect(bridge!.from).toEqual({ x: 2, y: 12 })
+    expect(bridge!.to).toEqual({ x: 4, y: 12 })
+  })
+
+  it('(6,2)→(9,2) hattını reddeder, karşı kıyıda bölge lideri var', () => {
+    const rejected = iceBridges(azure).find((b) => b.from.x === 6 && b.from.y === 2)
+    expect(rejected).toBeUndefined()
+    expect(azure.npcs.some((n) => n.x === 9 && n.y === 2)).toBe(true)
+  })
+
+  it('buz izi yokken geçiş kapalı', () => {
+    expect(iceCrossing(azure, [], 0).size).toBe(0)
+  })
+
+  it('buz izi varken geçiş açılır', () => {
+    const marks = addMark([], { regionId: 'azure-coast', x: 2, y: 12, kind: 'ice', now: 0, sourceUid: 'u' })
+    const crossing = iceCrossing(azure, marks, 10)
+    expect(crossing.size).toBeGreaterThan(0)
+  })
+
+  it('süresi biten buz izi geçişi kapatır', () => {
+    const marks = addMark([], { regionId: 'azure-coast', x: 2, y: 12, kind: 'ice', now: 0, sourceUid: 'u' })
+    expect(iceCrossing(azure, marks, MARK_TTL_MS).size).toBe(0)
+  })
+})

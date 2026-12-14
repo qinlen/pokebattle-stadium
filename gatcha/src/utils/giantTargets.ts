@@ -1,0 +1,167 @@
+export type GiantPart = 'body' | 'wing' | 'armor'
+
+export interface GiantPartDef {
+  id: GiantPart
+  label: string
+  hint: string
+  result: string
+}
+
+export const GIANT_PARTS: Record<GiantPart, GiantPartDef> = {
+  body: {
+    id: 'body',
+    label: 'Gövde',
+    hint: 'Merkezde sabit odak',
+    result: 'Normal hasar ve kalkan hesabı. Özel hareketi kesmez.',
+  },
+  wing: {
+    id: 'wing',
+    label: 'Kanat',
+    hint: 'Bir sonraki tur için yükselen uzuv ve hava akımı',
+    result: 'Hazırlık sırasında tek geçerli hasarlı temas ilan edilen güçlü hamleyi normal bir hamleyle değiştirir.',
+  },
+  armor: {
+    id: 'armor',
+    label: 'Zırh',
+    hint: 'Plakalar kapanır, bir eklem parıldar',
+    result: 'Farklı iki oyuncu eylemiyle eklem açılır; sonraki gövde vuruşu kalkana +1 ekler.',
+  },
+}
+
+const WINGED = new Set([
+  'pidgey', 'pidgeot', 'starly', 'staraptor', 'wingull', 'pelipper', 'zubat', 'golbat', 'crobat',
+  'scyther', 'scizor', 'charizard', 'rayquaza', 'salamence', 'dragonair', 'dragonite', 'noibat',
+  'noivern', 'aerodactyl', 'skarmory', 'swellow', 'taillow', 'fletchling', 'talonflame', 'hawlucha',
+  'braviary', 'mandibuzz', 'honchkrow', 'murkrow', 'butterfree', 'beedrill', 'venomoth', 'scyther',
+])
+
+const ARMORED = new Set([
+  'geodude', 'graveler', 'golem', 'onix', 'steelix', 'rhyhorn', 'rhydon', 'bastiodon', 'shieldon',
+  'drednaw', 'klawf', 'crustle', 'dwebble', 'torkoal', 'metapod', 'kakuna', 'silcoon', 'cascoon',
+  'pupitar', 'tyranitar', 'aggron', 'lairon', 'aron', 'beldum', 'metang', 'metagross', 'registeel',
+  'heatran', 'carracosta', 'tirtouga', 'avalugg', 'bergmite', 'forretress', 'pineco', 'shuckle',
+  'skarmory', 'aerodactyl', 'armaldo', 'kabutops', 'omastar', 'cradily', 'bastiodon',
+])
+
+/** Kanatsız türe kanat hedefi, kabuksuz türe zırh hedefi konmaz. */
+export function giantPartsFor(speciesId: string): GiantPart[] {
+  const parts: GiantPart[] = ['body']
+  if (WINGED.has(speciesId)) parts.push('wing')
+  if (ARMORED.has(speciesId)) parts.push('armor')
+  return parts
+}
+
+export function giantEligible(speciesId: string): boolean {
+  return giantPartsFor(speciesId).length > 1
+}
+
+export interface GiantState {
+  uid: string
+  parts: GiantPart[]
+  target: GiantPart
+  armorHits: number
+  armorOpen: boolean
+  shieldBonus: number
+  preparation: 'none' | 'announced' | 'resolved' | 'interrupted'
+  preparationTurn: number
+  announcedMoveId: string | null
+  wingHits: number
+}
+
+export function initialGiantState(uid: string, speciesId: string, shield: number): GiantState {
+  return {
+    uid,
+    parts: giantPartsFor(speciesId),
+    target: 'body',
+    armorHits: 0,
+    armorOpen: false,
+    shieldBonus: 0,
+    preparation: 'none',
+    preparationTurn: 0,
+    announcedMoveId: null,
+    wingHits: 0,
+    ...(shield <= 0 ? { armorOpen: false } : {}),
+  }
+}
+
+export interface GiantHitInput {
+  state: GiantState
+  part: GiantPart
+  hit: boolean
+  damage: number
+  turn: number
+}
+
+export interface GiantHitResult {
+  state: GiantState
+  shieldDelta: number
+  interrupted: boolean
+}
+
+/**
+ * Bir çoklu vuruş, parçacık, tepkime veya ek günlük satırı tek eylemde bir parça ilerlemesi verir.
+ * Iska, bağışıklık ve tur sonu hasarı ilerletmez. Kalkan kapalıysa zırh seçeneği gösterilmez.
+ */
+export function applyGiantHit({ state, part, hit, damage, turn }: GiantHitInput): GiantHitResult {
+  if (!hit || damage <= 0) return { state, shieldDelta: 0, interrupted: false }
+  if (!state.parts.includes(part)) return { state, shieldDelta: 0, interrupted: false }
+
+  if (part === 'wing') {
+    const interrupted = state.preparation === 'announced'
+    return {
+      state: {
+        ...state,
+        wingHits: state.wingHits + 1,
+        preparation: interrupted ? 'interrupted' : state.preparation,
+      },
+      shieldDelta: 0,
+      interrupted,
+    }
+  }
+
+  if (part === 'armor') {
+    if (!state.parts.includes('armor')) return { state, shieldDelta: 0, interrupted: false }
+    const armorHits = state.armorHits + 1
+    return {
+      state: { ...state, armorHits, armorOpen: armorHits >= 2 },
+      shieldDelta: 0,
+      interrupted: false,
+    }
+  }
+
+  // Gövde: açılmış eklem sonraki uygun gövde vuruşunda kalkana bir defa +1 ekler.
+  if (state.armorOpen && state.shieldBonus === 0) {
+    return {
+      state: { ...state, armorOpen: false, shieldBonus: 1, armorHits: 0 },
+      shieldDelta: 1,
+      interrupted: false,
+    }
+  }
+
+  return { state: { ...state, target: 'body', preparationTurn: turn }, shieldDelta: 0, interrupted: false }
+}
+
+/** İlk tur sonunda güçlü hamle ve onu kesebilecek uzuv varsa bir tur önceden ilan edilir. */
+export function announcePreparation(state: GiantState, moveId: string, turn: number): GiantState {
+  if (state.preparation !== 'none') return state
+  if (!state.parts.includes('wing')) return state
+  return { ...state, preparation: 'announced', preparationTurn: turn, announcedMoveId: moveId }
+}
+
+/** İlan edilen eylem en erken üçüncü turda gerçekleşir. */
+export function preparationResolves(state: GiantState, turn: number): boolean {
+  return state.preparation === 'announced' && turn >= state.preparationTurn + 2
+}
+
+export function clearGiantTransient(state: GiantState): GiantState {
+  return {
+    ...state,
+    target: 'body',
+    armorHits: 0,
+    armorOpen: false,
+    shieldBonus: 0,
+    preparation: 'none',
+    announcedMoveId: null,
+    wingHits: 0,
+  }
+}
