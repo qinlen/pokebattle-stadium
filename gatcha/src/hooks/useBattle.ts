@@ -293,6 +293,11 @@ export function useBattle(options: UseBattleOptions): BattleState {
     fieldType: ResonanceState['lastType'],
     actsFirst = false,
   ): Promise<AttackOutcome> => {
+    const turnId = turnTokenRef.current
+    const pause = async (ms: number) => {
+      await sleep(ms)
+      if (turnId !== turnTokenRef.current) throw new Error('Tur geçerliliğini yitirdi')
+    }
     const attacker = attackerSide === 'player' ? pTeam[pIdx] : fTeam[fIdx]
     const defender = attackerSide === 'player' ? fTeam[fIdx] : pTeam[pIdx]
     const defSide = attackerSide === 'player' ? 'foe' : 'player'
@@ -324,7 +329,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
       spawnFloatingText(attackerSide, reason, 'resisted')
       appendLog({ turn: currentTurn, side: attackerSide === 'player' ? 'you' : 'foe', kind: 'status',
         text: `${attacker.name} · ${reason}, bu tur hamle yapamadı.` })
-      await sleep(380)
+      await pause(380)
       return { pTeam, fTeam, defenderFainted: false, attackerFainted: false, nextFieldType: fieldType, triggeredReaction: false }
     }
 
@@ -412,7 +417,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     }
     setActiveVfx(cast)
 
-    await sleep(contactMs)
+    await pause(contactMs)
     setPlayerAnim('idle')
     setFoeAnim('idle')
     setArenaShake(false)
@@ -426,7 +431,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
         kind: 'status',
         text: `${attacker.name}'in saldırısı ıskaladı!`,
       })
-      await sleep(380)
+      await pause(380)
       return {
         pTeam,
         fTeam,
@@ -448,7 +453,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
           ? `${defender.name} · ${immuneBy} yeteneği ${move.name} hamlesini emdi.`
           : `${defender.name} üzerinde hiç etkisi olmadı...`,
       })
-      await sleep(380)
+      await pause(380)
       return {
         pTeam,
         fTeam,
@@ -514,7 +519,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
 
     if (move.category === 'Status') {
       applyEffects(defender)
-      await sleep(340)
+      await pause(340)
       return { pTeam, fTeam, defenderFainted: false, attackerFainted: false,
         nextFieldType: fieldType, triggeredReaction: false }
     }
@@ -635,10 +640,9 @@ export function useBattle(options: UseBattleOptions): BattleState {
     let latestAttacker = applyEffects(nextDefender)
     let attackerFainted = latestAttacker.fainted
 
-    if (defSide === 'foe' && !defFainted && shouldFoeAwaken(latestAttacker, latestAttacker.currentHp / latestAttacker.maxHp)) {
-      const mega = awakenMonster(latestAttacker)
+    if (defSide === 'foe' && !defFainted && shouldFoeAwaken(fTeam[fIdx], fTeam[fIdx].currentHp / fTeam[fIdx].maxHp)) {
+      const mega = awakenMonster(fTeam[fIdx])
       if (mega) {
-        latestAttacker = mega
         fTeam = fTeam.map((m, i) => (i === fIdx ? mega : m))
         setFoeTeam(fTeam)
         onFoeAwaken?.(mega)
@@ -648,7 +652,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
           kind: 'ability',
           text: `${mega.name} mega uyanışa geçti! ${MEGA_TURNS} tur sürecek.`,
         })
-        await sleep(700)
+        await pause(700)
       }
     }
 
@@ -678,8 +682,8 @@ export function useBattle(options: UseBattleOptions): BattleState {
         text: `${defender.name} bayıldı!`,
       })
     }
-    if (attackerFainted) await sleep(FAINT_MS)
-    else if (defFainted) await sleep(overheatEndsAt === undefined ? 400 : Math.max(400, overheatEndsAt - performance.now()))
+    if (attackerFainted) await pause(FAINT_MS)
+    else if (defFainted) await pause(overheatEndsAt === undefined ? 400 : Math.max(400, overheatEndsAt - performance.now()))
 
     return {
       pTeam,
@@ -784,6 +788,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
           await sleep(res1.overheatEndsAt === undefined
             ? BETWEEN_ATTACKS_MS
             : Math.max(0, res1.overheatEndsAt - performance.now()))
+          if (token !== turnTokenRef.current) return
           const res2 = await executeSingleAttack(
             'foe',
             foeMove,
@@ -857,6 +862,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
             })
           } else {
             await sleep(BETWEEN_ATTACKS_MS)
+            if (token !== turnTokenRef.current) return
             const res2 = await executeSingleAttack(
               'player',
               move,
@@ -895,6 +901,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
         window.setTimeout(() => setComboPulse(false), 700)
       }
       const eot = await applyEndOfTurnEffects(pTeam, fTeam, pIdx, fIdx, currentTurn)
+      if (token !== turnTokenRef.current) return
       pTeam = eot.pTeam
       fTeam = eot.fTeam
 
@@ -993,6 +1000,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
   // Tur çözümü sırasında beklenmedik bir hata olursa kilit açılır; aksi halde
   // busyRef ve 'ANIMATING' evresi takılı kalır ve oyuncu hamle yapamaz.
   const handleUseMove = useCallback(async (moveIndex: number) => {
+    if (busyRef.current || phase !== 'IDLE' || !(battleMoves[moveIndex]?.pp > 0)) return
     const token = turnTokenRef.current + 1
     turnTokenRef.current = token
     const watchdog = window.setTimeout(() => {
@@ -1006,6 +1014,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     try {
       await resolveTurn(moveIndex, token)
     } catch (error) {
+      if (token !== turnTokenRef.current) return
       console.error('Tur çözümü başarısız oldu', error)
       busyRef.current = false
       setPhase('IDLE')
@@ -1013,7 +1022,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     } finally {
       window.clearTimeout(watchdog)
     }
-  }, [appendLog, busyRef, resolveTurn, setPhase, setPromptText, turn])
+  }, [appendLog, battleMoves, busyRef, phase, resolveTurn, setPhase, setPromptText, turn])
 
   return {
     logs, setLogs, appendLog,

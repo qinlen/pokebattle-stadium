@@ -120,7 +120,7 @@ import {
   importSaveCode,
   loadSnapshots,
   pushSnapshot,
-  restoreSnapshot,
+
   type SaveSnapshot,
 } from './utils/saveHistory'
 
@@ -213,18 +213,30 @@ interface PersistedRpg {
   pokedex: Record<string, PokedexDiscoveryStatus>
 }
 
-function loadSavedRpg(): { saved: PersistedRpg | null; blocked: boolean } {
+function baseForm(mon: PokemonInstance): PokemonInstance {
+  if (!mon.awakened || !mon.preMega) return mon
+  return { ...mon, ...mon.preMega, currentHp: Math.min(mon.currentHp, mon.preMega.maxHp),
+    awakened: false, preMega: undefined, megaTurnsLeft: undefined }
+}
+
+function loadSavedRpg(rawInput?: string): { saved: PersistedRpg | null; blocked: boolean } {
   const unreadable = { saved: null, blocked: true }
   try {
-    const raw = localStorage.getItem(SAVE_KEY)
+    const raw = rawInput ?? localStorage.getItem(SAVE_KEY)
     if (raw === null) return { saved: null, blocked: false }
     const parsed = JSON.parse(raw) as PersistedRpg
     if (!Array.isArray(parsed.party) || !parsed.party.length ||
       [parsed.pcBox, parsed.badges, parsed.defeatedNpcIds].some(list => list != null && !Array.isArray(list)) ||
       [parsed.inventory, parsed.pokedex].some(obj => obj != null && (typeof obj !== 'object' || Array.isArray(obj)))) return unreadable
     // Tek bir bozuk Pokémon kaydı tüm macerayı silmesin: yüklenemeyenler atlanır.
+    const owned = new Set<string>()
     const restore = (list: PokemonInstance[] | undefined) => (Array.isArray(list) ? list : []).flatMap(mon => {
-      try { return [restoreProgression(mon)] } catch { return [] }
+      try {
+        let uid = mon.uid
+        for (let i = 1; owned.has(uid); i++) uid = mon.uid + '-restored-' + i
+        owned.add(uid)
+        return [restoreProgression({ ...baseForm(mon), uid })]
+      } catch { return [] }
     })
     const party = restore(parsed.party)
     const pcBox = restore(parsed.pcBox)
@@ -249,6 +261,7 @@ function persistentForm(mon: PokemonInstance, party: PokemonInstance[]) {
 
 export function App() {
   const [{ saved, blocked }] = useState(loadSavedRpg)
+  const replacingSave = useRef(false)
   const [saveBlocked, setSaveBlocked] = useState(blocked)
   const [saveError, setSaveError] = useState(false)
   const [snapshots, setSnapshots] = useState<SaveSnapshot[]>(() => loadSnapshots())
@@ -258,8 +271,6 @@ export function App() {
   const [worldNow, setWorldNow] = useState(() => Date.now())
   const [fieldState, setFieldState] = useState<FieldState>(EMPTY_FIELD)
   const playerElements = useRef<PokemonType[]>([])
-  const plan4Qa = useMemo(() => new URLSearchParams(window.location.search).has('plan4'), [])
-  const shinyQa = useMemo(() => new URLSearchParams(window.location.search).has('shiny'), [])
   const [naturalEvent, setNaturalEvent] = useState<NaturalEvent | null>(null)
   const naturalEventRef = useRef<NaturalEvent | null>(null)
   const eventSteps = useRef(0)
@@ -339,26 +350,6 @@ export function App() {
     [currentRegion, worldMarks, worldNow],
   )
 
-  // ?plan4=1 yalnız görsel doğrulama için iz, dünya izi ve doğa olayı tohumlar.
-  useEffect(() => {
-    if (!plan4Qa) return
-    const planned = planTrail(currentRegion, currentRegion.spawn, { now: Date.now(), length: 3 })
-    if (planned) setTrail(planned)
-    const now = Date.now()
-    const spots = planned?.steps ?? [{ x: currentRegion.spawn.x + 1, y: currentRegion.spawn.y }]
-    setWorldMarks([
-      { id: 'qa-fire', regionId: currentRegion.id, x: spots[0].x, y: spots[0].y, kind: 'fire', createdAt: now, expiresAt: now + 120_000, sourceUid: 'qa' },
-      { id: 'qa-ice', regionId: currentRegion.id, x: spots[1]?.x ?? spots[0].x, y: spots[1]?.y ?? spots[0].y, kind: 'ice', createdAt: now + 1, expiresAt: now + 120_000, sourceUid: 'qa' },
-    ])
-    const profile = eventProfile(currentRegion.id)
-    if (profile) {
-      const seeded = startEvent(currentRegion.id, profile.kind, profile.kind === 'giant' ? 'skarmory' : 'eevee', 'qa-event', now, 24, 0.05)
-      naturalEventRef.current = seeded
-      setNaturalEvent(seeded)
-      setSpecialKind(profile.kind)
-    }
-  }, [currentRegion, plan4Qa])
-
   // Olay kapanınca bir oyun günü bekleme başlar; aynı anda tek olay yaşar.
   useEffect(() => {
     const active = naturalEvent
@@ -384,9 +375,14 @@ export function App() {
       pokedex: pokedexDiscovery,
     }
     const save = () => {
+      if (replacingSave.current) return
       try {
         const previous = localStorage.getItem(SAVE_KEY)
-        if (previous) setSnapshots(pushSnapshot(previous))
+        if (previous) {
+          const backupKey = SAVE_KEY + '.before-plan4-fixes'
+          if (localStorage.getItem(backupKey) === null) localStorage.setItem(backupKey, previous)
+          setSnapshots(pushSnapshot(previous))
+        }
         localStorage.setItem(SAVE_KEY, JSON.stringify({ ...payload, cycleMs: readCycleMs() }))
         setSaveError(false)
       } catch {
@@ -423,17 +419,15 @@ export function App() {
 
   const handleRestoreSnapshot = useCallback((id: string) => {
     if (!window.confirm('Bu yedeğe dönülsün mü? Mevcut ilerleme yeni bir anlık görüntü olarak saklanır.')) return
+    const raw = loadSnapshots().find(item => item.id === id)?.raw
+    if (!raw || loadSavedRpg(raw).blocked) { setSaveError(true); return }
     try {
       const current = localStorage.getItem(SAVE_KEY)
       if (current) pushSnapshot(current, { minGapMs: 0 })
-    } catch {
-      // Mevcut kayıt okunamıyorsa geri alma yine denenir.
-    }
-    if (!restoreSnapshot(id, SAVE_KEY)) {
-      setSaveError(true)
-      return
-    }
-    window.location.reload()
+      localStorage.setItem(SAVE_KEY, raw)
+      replacingSave.current = true
+      window.location.reload()
+    } catch { setSaveError(true) }
   }, [])
 
   const handleExportSave = useCallback(() => {
@@ -447,12 +441,13 @@ export function App() {
 
   const handleImportSave = useCallback((code: string) => {
     const raw = importSaveCode(code)
-    if (!raw) return 'Kod okunamadı. Yedek kodunu eksiksiz yapıştır.'
+    if (!raw || loadSavedRpg(raw).blocked) return 'Kod okunamadı. Yedek kodunu eksiksiz yapıştır.'
     if (!window.confirm('Bu kod mevcut kaydın üzerine yazılsın mı?')) return null
     try {
       const current = localStorage.getItem(SAVE_KEY)
       if (current) pushSnapshot(current, { minGapMs: 0 })
       localStorage.setItem(SAVE_KEY, raw)
+      replacingSave.current = true
       window.location.reload()
       return null
     } catch {
@@ -588,8 +583,8 @@ export function App() {
   }, [screen])
 
   const playerActive = playerTeam[playerActiveIndex] || playerTeam[0]
-  const mirrorOn = plan4Qa || specialKind === 'mirror'
-  const giantOn = (plan4Qa || specialKind === 'giant') && giantEligible(foeTeam[foeActiveIndex]?.speciesId ?? '')
+  const mirrorOn = isRpgBattle && rpgEncounter?.kind === 'wild' && specialKind === 'mirror'
+  const giantOn = isRpgBattle && rpgEncounter?.kind === 'wild' && specialKind === 'giant' && giantEligible(foeTeam[foeActiveIndex]?.speciesId ?? '')
 
   useEffect(() => {
     if (!mirrorOn) {
@@ -872,26 +867,6 @@ export function App() {
         brokenTurns: 0,
         awakened: false,
       }))
-      // ?qaHp=N yalnız ölçüm içindir: oyuncu takımının canını sabitler, zırh/kalkan senaryosu bitmeden bayılmayı önler.
-      const qaHp = Number(new URLSearchParams(window.location.search).get('qaHp') ?? 0)
-      if (qaHp > 0) {
-        for (const mon of usableParty) {
-          mon.maxHp = qaHp
-          mon.currentHp = qaHp
-        }
-      }
-      // ?qaShield=N yalnız ölçüm içindir: ilk rakibin kalkanını sabitler, kırılma ve sınır senaryosunu deterministik yapar.
-      const qaShield = Number(new URLSearchParams(window.location.search).get('qaShield') ?? 0)
-      if (qaShield > 0 && foeInstances[0]) {
-        foeInstances[0].shield = qaShield
-        foeInstances[0].maxShield = Math.max(foeInstances[0].maxShield, qaShield)
-      }
-      // ?qaPlayerShield=N yalnız ölçüm içindir: oyuncunun kalkanını düşürür, savunma duruşu yenilemesini ölçülebilir yapar.
-      const qaPlayerShield = Number(new URLSearchParams(window.location.search).get('qaPlayerShield') ?? 0)
-      if (qaPlayerShield > 0 && usableParty[0]) {
-        usableParty[0].shield = qaPlayerShield
-        usableParty[0].maxShield = Math.max(usableParty[0].maxShield, qaPlayerShield)
-      }
       const leadIdx = Math.max(
         0,
         usableParty.findIndex((m) => !m.fainted && m.currentHp > 0),
@@ -948,8 +923,9 @@ export function App() {
         return
       }
       const teamLevel = Math.max(...rpgParty.filter(m => !m.fainted).map(m => m.level))
+      if (encounterLocked.current) return
       const { period } = gameTimeAt(readCycleMs())
-      const wild = rollWildPokemonForRegion(currentRegion, isShrine, teamLevel, period, shinyQa)
+      const wild = rollWildPokemonForRegion(currentRegion, isShrine, teamLevel, period)
       const evt = naturalEventRef.current
       const target = evt && evt.regionId === currentRegion.id
         ? {
@@ -983,7 +959,7 @@ export function App() {
         'Easy',
       )
     },
-    [currentRegion, readCycleMs, rpgParty, shinyQa, startRpgEncounter],
+    [currentRegion, readCycleMs, rpgParty, startRpgEncounter],
   )
 
   const handleChallengeNpc = useCallback(
@@ -1210,14 +1186,16 @@ export function App() {
   const handleThrowPokeball = useCallback(
     async (ball: BallType) => {
       if (busyRef.current || !isRpgBattle || rpgEncounter?.kind !== 'wild') return
-      if (inventory[ball] <= 0) return
+      if (phase !== 'IDLE' || inventory[ball] <= 0) return
+      const target = foeTeam[foeActiveIndex]
+      if (!target || target.fainted || target.currentHp <= 0 ||
+        [...rpgParty, ...pcBox].some(mon => mon.uid === target.uid)) return
 
       busyRef.current = true
       setBagModalMode(null)
       setPhase('ANIMATING')
       setInventory((inv) => ({ ...inv, [ball]: Math.max(0, inv[ball] - 1) }))
 
-      const target = foeTeam[foeActiveIndex]
       const chance = calculateCatchChance(target, ball)
       const ballLabel =
         ball === 'masterball'
@@ -1251,12 +1229,12 @@ export function App() {
         markPokedex(target.speciesId, 'caught')
 
         const capturedMon: PokemonInstance = {
-          ...target,
+          ...baseForm(target),
           seeded: false, flinched: false, hasActed: false,
           caughtBall: ball,
           caughtBiome: rpgEncounter.regionName,
           stages: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
-          shield: 3,
+          shield: target.maxShield,
           brokenTurns: 0,
         }
 
@@ -1346,6 +1324,7 @@ export function App() {
       rpgParty,
       setFoeAnim,
       awardBattle,
+      pcBox, phase,
       spawnFloatingText,
       turn,
     ],
