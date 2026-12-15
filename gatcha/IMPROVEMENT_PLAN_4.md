@@ -313,4 +313,8 @@ Faz 3 çıkış testi (`scripts/plan4-verify-check.mjs`, `artifacts/plan4/plan4-
 
 Faz 3 kalan senaryolar (`scripts/plan4-mirror-shiny-check.mjs`, `artifacts/plan4/plan4-mirror-shiny-results.json`): Ayna başarısız tur 2 sonrası tur 3 ve tur 4 `window`, tur 5 `copied` (`scratch`); Shiny varyantında `✦ Shiny Eevee belirdi!`, halka "Shiny IV %100", tur 3 `copied` (`scratch`); dev hazırlığı tur 1 `announced` (`prepTurn=1`) → tur 2 `announced` → tur 3 `resolved`; Shiny dev varyantında `✦ Shiny Skarmory belirdi!`, parçalar `body/wing/armor`, kanat seçimi sonrası tur 2 `interrupted`.
 
+Zırh ve kalkan bonusu (`SECTIONS=armor`, `?qaHp=4000`): tur 1 zırh seçildi → tur 2 `armorHits=1` → tur 3 `armorHits=2`, `armorOpen=true` → tur 3 gövde seçildi → tur 4 `giantBonus=1`, `armorOpen=false`, `armorHits=0`, kalkan `3 → 2` (`shieldDelta=1`). Kalkan sıfırlanmadı, kalan kalkan aşılmadı.
+
+Eski kayıt ve yeni macera zinciri (`SECTIONS=save`): 9 anahtarlı, `cycleMs` içermeyen 2128 baytlık kayıt yeniden yüklendiğinde harita açıldı, `cycleMs` yeniden eklendi, parti korundu, savaş 3 hamle kartıyla başladı, 0 hata.
+
 Açık kalan: yok. 2.2 buz geçişi Azure'da canlı doğrulandı (`data-ice-count=1`, 1 karo); Verdant'ta geçerli kıyı yok.

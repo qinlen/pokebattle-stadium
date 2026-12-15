@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core'
 const base = process.env.ARENA_DEV_URL ?? 'http://localhost:5173/'
 const out = resolve(process.env.ARENA_OUT ?? 'artifacts/plan4')
 mkdirSync(out, { recursive: true })
-const sections = (process.env.SECTIONS ?? 'mirror,shiny,giant').split(',')
+const sections = (process.env.SECTIONS ?? 'mirror,shiny,giant,giantshiny,armor,save').split(',')
 const chrome = process.env.CHROME_PATH ?? [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -50,6 +50,16 @@ const readBattle = (page) => page.evaluate(() => {
     giantPrep: giant?.getAttribute('data-giant-prep') ?? null,
     giantPrepTurn: Number(giant?.getAttribute('data-giant-prep-turn') ?? 0),
     giantBonus: giant?.getAttribute('data-giant-bonus') ?? null,
+    giantArmorHits: Number(giant?.getAttribute('data-giant-armor-hits') ?? 0),
+    giantArmorOpen: giant?.getAttribute('data-giant-armor-open') === 'true',
+    foeShield: (() => {
+      const el = document.querySelector('[data-side="foe"][data-shield]')
+      return el ? Number(el.getAttribute('data-shield')) : null
+    })(),
+    foeShieldMax: (() => {
+      const el = document.querySelector('[data-side="foe"][data-shield-max]')
+      return el ? Number(el.getAttribute('data-shield-max')) : null
+    })(),
     statusCards: document.querySelectorAll('[data-move-status="true"]').length,
     attackCards: document.querySelectorAll('[data-move-status="false"]').length,
     eligibleCards: document.querySelectorAll('[data-mirror-eligible="true"]').length,
@@ -92,6 +102,20 @@ async function clickUntilTurnAdvances(page, kind) {
     if (now !== null && before !== null && now > before) return { advanced: true, from: before, to: now, attempts: attempt + 1 }
   }
   return { advanced: false, from: before, to: (await readBattle(page)).turn, attempts: 5 }
+}
+
+/** Iska ve bagisiklik vurusu ilerletmedigi icin kosul saglanana kadar saldiri tekrarlanir. */
+async function clickUntil(page, kind, predicate, maxTurns = 8) {
+  const start = await readBattle(page)
+  for (let attempt = 0; attempt < maxTurns; attempt++) {
+    const state = await readBattle(page)
+    if (predicate(state)) return { reached: true, attempts: attempt, turn: state.turn, state }
+    await waitIdle(page)
+    await clickCard(page, kind)
+    await page.waitForTimeout(400)
+  }
+  const final = await readBattle(page)
+  return { reached: predicate(final), attempts: maxTurns, turn: final.turn, state: final, from: start.turn }
 }
 
 async function clickEligibleCard(page) {
@@ -220,6 +244,114 @@ if (sections.includes('giantshiny')) {
   const shinyAfter = await readShiny(page)
   await page.screenshot({ path: resolve(out, 'giant-shiny-cut.png') })
   result.giantShiny = { shinyAtStart, turn1, buttons, wingSelect, step, after, shinyAfter }
+  await page.context().close()
+}
+
+// ---------- E) Dev + Shiny: zırh açma ve kalkan bonusu ----------
+if (sections.includes('armor')) {
+  const page = await newMapPage('?plan4=1&shiny=1&mapdebug=1&qaHp=4000')
+  await gotoRegion(page, 'Obsidian')
+  await enterBattle(page)
+  const shinyAtStart = await readShiny(page)
+  const buttons = await page.$$eval('[data-giant-part-btn]', (nodes) =>
+    nodes.map((node) => node.getAttribute('data-giant-part-btn')),
+  )
+  const timeline = []
+  const snap = async (label) => {
+    const s = await readBattle(page)
+    timeline.push({
+      label, turn: s.turn, part: s.giantPart, armorHits: s.giantArmorHits,
+      armorOpen: s.giantArmorOpen, bonus: s.giantBonus, foeShield: s.foeShield,
+    })
+    return s
+  }
+  const start = await snap('tur1-baslangic')
+  const armorButton = page.locator('[data-giant-part-btn="armor"]')
+  let armorSelect = null
+  if (await armorButton.count()) {
+    await armorButton.first().click({ force: true })
+    await waitIdle(page)
+    armorSelect = await snap('zirh-secili')
+  }
+  const step1 = await clickUntil(page, 'attack', (s) => s.giantArmorHits >= 1)
+  const afterHit1 = await snap('zirh-vurus-1')
+  const step2 = await clickUntil(page, 'attack', (s) => s.giantArmorOpen)
+  const afterHit2 = await snap('zirh-vurus-2-eklem-acik')
+  const bodyButton = page.locator('[data-giant-part-btn="body"]')
+  let bodySelect = null
+  if (await bodyButton.count()) {
+    await waitIdle(page)
+    await bodyButton.first().click({ force: true })
+    await waitIdle(page)
+    bodySelect = await snap('govde-secili')
+  }
+  const step3 = await clickUntil(page, 'attack', (s) => s.giantBonus !== '0' && s.giantBonus !== null)
+  const afterBody = await snap('govde-vurus-kalkan-bonus')
+  await page.screenshot({ path: resolve(out, 'giant-armor-shield.png') })
+  result.giantArmor = {
+    shinyAtStart, buttons, start, armorSelect, step1, afterHit1, step2, afterHit2,
+    bodySelect, step3, afterBody, timeline,
+    shieldDelta: start.foeShield !== null && afterBody.foeShield !== null
+      ? start.foeShield - afterBody.foeShield
+      : null,
+  }
+  await page.context().close()
+}
+
+// ---------- F) Eski kayıt ve yeni macera zinciri ----------
+if (sections.includes('save')) {
+  const SAVE_KEY = 'pokebattle_rpg_save_v3'
+  const page = await newMapPage()
+  await page.waitForTimeout(900)
+  const fresh = await page.evaluate((key) => {
+    const raw = localStorage.getItem(key)
+    if (!raw) return { present: false }
+    const parsed = JSON.parse(raw)
+    return { present: true, keys: Object.keys(parsed).sort(), party: parsed.party?.length ?? 0, regionId: parsed.regionId ?? null }
+  }, SAVE_KEY)
+
+  const legacy = await page.evaluate((key) => {
+    const raw = localStorage.getItem(key)
+    const parsed = JSON.parse(raw)
+    const legacyPayload = {
+      trainerName: parsed.trainerName,
+      regionId: parsed.regionId,
+      playerPos: parsed.playerPos,
+      party: parsed.party,
+      pcBox: parsed.pcBox,
+      badges: parsed.badges,
+      defeatedNpcIds: parsed.defeatedNpcIds,
+      inventory: parsed.inventory,
+      pokedex: parsed.pokedex,
+    }
+    localStorage.setItem(key, JSON.stringify(legacyPayload))
+    return { keys: Object.keys(legacyPayload).sort(), bytes: JSON.stringify(legacyPayload).length }
+  }, SAVE_KEY)
+
+  const errorsBefore = errors.length
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.waitForSelector('.map-window', { timeout: 15000 })
+  await page.waitForTimeout(1200)
+  const restored = await page.evaluate((key) => {
+    const raw = localStorage.getItem(key)
+    const parsed = raw ? JSON.parse(raw) : null
+    return {
+      mapVisible: !!document.querySelector('.map-window'),
+      region: document.querySelector('.region-name')?.textContent?.trim() ?? null,
+      party: parsed?.party?.length ?? 0,
+      cycleMs: parsed?.cycleMs ?? null,
+      keys: parsed ? Object.keys(parsed).sort() : [],
+    }
+  }, SAVE_KEY)
+
+  await enterBattle(page)
+  const battleAfterRestore = await readBattle(page)
+  const battleCards = await page.locator('.move-card').count()
+  await page.screenshot({ path: resolve(out, 'save-restore.png') })
+  result.saveChain = {
+    fresh, legacy, restored, battleAfterRestore, battleCards,
+    errorsDuringRestore: errors.length - errorsBefore,
+  }
   await page.context().close()
 }
 

@@ -108,6 +108,7 @@ interface UseBattleOptions {
   onShieldBreak?: (side: 'player' | 'foe') => void
   onFaint?: (side: 'player' | 'foe') => void
   onPlayerHit?: (move: MoveInstance, damage: number) => void
+  shieldBonusProvider?: () => number
   onFoeAwaken?: (mon: PokemonInstance) => void
 
   handleFoeReplacement: (
@@ -218,6 +219,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     onFaint,
     onFoeAwaken,
     onPlayerHit,
+    shieldBonusProvider,
     handleFoeReplacement,
     applyEndOfTurnEffects,
     finishVictory,
@@ -527,11 +529,15 @@ export function useBattle(options: UseBattleOptions): BattleState {
     let nextShield = defender.shield
     let nextBrokenTurns = defender.brokenTurns
     let triggeredBreak = false
-    if (tacticalMode && !defFainted && defender.shield > 0 && result.shieldDamage > 0) {
-      nextShield = Math.max(0, defender.shield - result.shieldDamage)
-      if (nextShield === 0) {
-        nextBrokenTurns = 2
-        triggeredBreak = true
+    if (tacticalMode && !defFainted && defender.shield > 0) {
+      const bonus = attackerSide === 'player' ? Math.max(0, shieldBonusProvider?.() ?? 0) : 0
+      const shieldBreak = result.shieldDamage + bonus
+      if (shieldBreak > 0) {
+        nextShield = Math.max(0, defender.shield - shieldBreak)
+        if (nextShield === 0) {
+          nextBrokenTurns = 2
+          triggeredBreak = true
+        }
       }
     }
 
@@ -682,6 +688,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     onShieldBreak,
     onFoeAwaken,
     onPlayerHit,
+    shieldBonusProvider,
     relicIds,
     rocks,
     setActiveVfx,

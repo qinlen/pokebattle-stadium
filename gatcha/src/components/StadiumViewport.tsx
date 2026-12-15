@@ -35,6 +35,8 @@ interface StadiumViewportProps {
   giantPart?: GiantPart | null
   giantParts?: GiantPart[]
   giantShieldBonus?: number
+  giantArmorHits?: number
+  giantArmorOpen?: boolean
   giantPreparation?: 'none' | 'announced' | 'resolved' | 'interrupted'
   giantPreparationTurn?: number
   result: ArenaResult | null
@@ -105,6 +107,8 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
   giantPart = null,
   giantParts = [],
   giantShieldBonus = 0,
+  giantArmorHits = 0,
+  giantArmorOpen = false,
   giantPreparation = 'none',
   giantPreparationTurn = 0,
   playerMon,
@@ -198,6 +202,8 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
             data-giant-prep={giantPreparation}
             data-giant-prep-turn={giantPreparationTurn}
             data-giant-bonus={giantShieldBonus}
+            data-giant-armor-hits={giantArmorHits}
+            data-giant-armor-open={giantArmorOpen}
             title={`Dev hedefi: ${GIANT_PARTS[giantPart].label} · ${GIANT_PARTS[giantPart].result}`}
           >
             <Mountain size={12} /> Dev · {GIANT_PARTS[giantPart].label}

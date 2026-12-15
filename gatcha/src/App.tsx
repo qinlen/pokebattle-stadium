@@ -267,6 +267,9 @@ export function App() {
   const [specialKind, setSpecialKind] = useState<'mirror' | 'giant' | null>(null)
   const [mirrorState, setMirrorState] = useState<MirrorState>(initialMirrorState)
   const [giantState, setGiantState] = useState<GiantState | null>(null)
+  const giantStateRef = useRef<GiantState | null>(null)
+  giantStateRef.current = giantState
+  const giantShieldBonusRef = useRef(0)
 
   useEffect(() => {
     const timer = window.setInterval(() => setWorldNow(Date.now()), 1000)
@@ -725,10 +728,20 @@ export function App() {
         }))
       }
       if (giantOn) {
-        setGiantState((prev) => (prev
-          ? applyGiantHit({ state: prev, part: prev.target, hit: true, damage, turn }).state
-          : prev))
+        // Bonus, kalkan hesabından önce senkron yazılmalı: state güncelleyicisi ertelenebilir.
+        const current = giantStateRef.current
+        if (current) {
+          const hit = applyGiantHit({ state: current, part: current.target, hit: true, damage, turn })
+          giantShieldBonusRef.current = hit.shieldDelta
+          giantStateRef.current = hit.state
+          setGiantState(hit.state)
+        }
       }
+    },
+    shieldBonusProvider: () => {
+      const bonus = giantShieldBonusRef.current
+      giantShieldBonusRef.current = 0
+      return bonus
     },
     onFoeAwaken: (mon) => {
       soundEngine.playAwakening()
@@ -858,6 +871,14 @@ export function App() {
         brokenTurns: 0,
         awakened: false,
       }))
+      // ?qaHp=N yalnız ölçüm içindir: oyuncu takımının canını sabitler, zırh/kalkan senaryosu bitmeden bayılmayı önler.
+      const qaHp = Number(new URLSearchParams(window.location.search).get('qaHp') ?? 0)
+      if (qaHp > 0) {
+        for (const mon of usableParty) {
+          mon.maxHp = qaHp
+          mon.currentHp = qaHp
+        }
+      }
       const leadIdx = Math.max(
         0,
         usableParty.findIndex((m) => !m.fainted && m.currentHp > 0),
@@ -2473,6 +2494,8 @@ export function App() {
                   giantPart={giantState?.target ?? null}
                   giantParts={giantState?.parts ?? []}
                   giantShieldBonus={giantState?.shieldBonus ?? 0}
+                  giantArmorHits={giantState?.armorHits ?? 0}
+                  giantArmorOpen={giantState?.armorOpen ?? false}
                   giantPreparation={giantState?.preparation ?? 'none'}
                   giantPreparationTurn={giantState?.preparationTurn ?? 0}
                   result={phase === 'VICTORY' ? capturedBall ?? 'victory' : phase === 'DEFEAT' ? 'defeat' : null}
