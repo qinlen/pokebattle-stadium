@@ -315,11 +315,13 @@ Faz 3 kalan senaryolar (`scripts/plan4-mirror-shiny-check.mjs`, `artifacts/plan4
 
 Zırh ve kalkan bonusu (`SECTIONS=armor`, `?qaHp=4000`): tur 1 zırh seçildi → tur 2 `armorHits=1` → tur 3 `armorHits=2`, `armorOpen=true` → tur 3 gövde seçildi → tur 4 `giantBonus=1`, `armorOpen=false`, `armorHits=0`, kalkan `3 → 2` (`shieldDelta=1`). Kalkan sıfırlanmadı, kalan kalkan aşılmadı.
 
-Kalkan kırılma sayacı (`SECTIONS=break`, `?qaShield=1`, `?qaHp=4000`): tur 1 zırh seçildi → tur 3 `armorHits=2`, `armorOpen=true`, kalkan `1` → gövde seçildi → tur 4 `giantBonus=1`, kalkan `1 → 0`, `foeBrokenTurns=1`, `foeBroken=true`, `battleOver=false`. Tur 5'te kalkan `3` (`maxShield`) ve `brokenTurns=0`; sayaç tur sonunda bir kez azalıp kalkanı yeniledi. Kırılma anında atanan tepe değer `data-break-peak` ile dışa açıldı: `foeBreakPeak=2`, aynı karede `brokenTurns=1`. Önceki turda `0`.
+Kalkan kırılma sayacı (`SECTIONS=break`, `?qaShield=1`, `?qaHp=4000`): tur 1 zırh seçildi → tur 3 `armorHits=2`, `armorOpen=true`, kalkan `1` → gövde seçildi → tur 4 `giantBonus=1`, kalkan `1 → 0`, `foeBrokenTurns=1`, `foeBroken=true`, `battleOver=false`. Tur 5'te kalkan `3` (`maxShield`) ve `brokenTurns=0`; sayaç tur sonunda bir kez azalıp kalkanı yeniledi. Kırılma anında atanan tepe değer `data-break-peak` ile dışa açıldı: kırılma turunda `foeBreakPeak=2`, aynı karede `brokenTurns=1`; sonraki turda `foeBreakPeak=0`. Önceki turda `0`.
 
 Kalkan sınır durumu (`SECTIONS=boundary`, `?qaShield=2`, `?qaHp=4000`): tur 1 zırh → tur 4 `armorHits=2`, `armorOpen=true`, kalkan `2` → gövde → tur 5 `giantBonus=1`, kalkan `2 → 1`, `stayedPositive=true`, `broke=false`. Bonus kalan kalkanı aşmadı, kırılma tetiklenmedi.
 
 Kalkan yenilenmesi (`SECTIONS=guard`, `?qaShield=1`): tur 1 oyuncu kalkanı `1/3`, `data-stance-btn="guard"` seçildi (`aria-pressed=true`) → tur 2 oyuncu kalkanı `2/3` (`shieldDelta=1`, `cappedAtMax=true`), rakip kalkanı `3 → 2`. Duruş yenilemesi `maxShield` sınırında duruyor.
+
+Gerçek hasar sonrası yenilenme (`SECTIONS=guardreal`) ölçülemedi: Obsidian ve Crimson'da 8 tur, Apex'te tur 1 sonunda rakip kalkanı `3`'te kaldı (`droppedNaturally=false`). Nedeni `utils/battleEngine.ts:384`: `shieldDamage` yalnız süper etkili vuruşta veya güç ≥ 80 hamlede > 0. Apex'te savaş tur 1'de bitti. Bu madde `IMPROVEMENT_PLAN_5.md`'ye devredildi.
 
 `applyShieldDamage` saf yardımcısı (`utils/battleEngine.ts`) 5 birim testiyle sınırları kapsıyor: toplam düşüm, tam sıfırda tek kırılma, bonus kalandan büyükse `overflow` ve sıfırda kırpma, kalkan/puan sıfırken değişmezlik, negatif girdilerin sıfır sayılması.
 

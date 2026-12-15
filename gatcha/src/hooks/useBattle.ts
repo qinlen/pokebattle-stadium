@@ -235,6 +235,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
   const [foeAnim, setFoeAnim] = useState<AnimState>('idle')
   const [arenaShake, setArenaShake] = useState(false)
   const [breakPeak, setBreakPeak] = useState(0)
+  const breakPeakTurnRef = useRef(-1)
   const [activeVfx, setActiveVfx] = useState<MoveCast | null>(null)
   const [overheat, setOverheat] = useState<OverheatCast | null>(null)
   const [focusBlast, setFocusBlast] = useState<FocusBlastCast | null>(null)
@@ -599,6 +600,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
 
     if (triggeredBreak) {
       setBreakPeak(nextBrokenTurns)
+      breakPeakTurnRef.current = currentTurn
       setShieldBreakBanner(true)
       setArenaShake(true)
       onShieldBreak?.(defSide)
@@ -944,6 +946,8 @@ export function useBattle(options: UseBattleOptions): BattleState {
       if (token !== undefined && token !== turnTokenRef.current) return
 
       const nextTurn = currentTurn + 1
+      // Kırılma tepe değeri yalnız kırılmanın olduğu turu işaretler; sonraki turda sıfırlanır.
+      if (breakPeakTurnRef.current !== currentTurn) setBreakPeak(0)
       setTurn(nextTurn)
       setSecondsLeft(TURN_SECONDS)
       setPhase('IDLE')

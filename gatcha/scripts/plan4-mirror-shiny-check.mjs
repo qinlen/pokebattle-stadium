@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core'
 const base = process.env.ARENA_DEV_URL ?? 'http://localhost:5173/'
 const out = resolve(process.env.ARENA_OUT ?? 'artifacts/plan4')
 mkdirSync(out, { recursive: true })
-const sections = (process.env.SECTIONS ?? 'mirror,shiny,giant,giantshiny,armor,break,boundary,guard,save').split(',')
+const sections = (process.env.SECTIONS ?? 'mirror,shiny,giant,giantshiny,armor,break,boundary,guard,guardreal,save').split(',')
 const chrome = process.env.CHROME_PATH ?? [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -460,6 +460,55 @@ if (sections.includes('guard')) {
   await page.context().close()
 }
 
+// ---------- E5) Savunma duruşu: gerçek hasar sonrası yenilenme (yapay kalkan yok) ----------
+if (sections.includes('guardreal')) {
+  const page = await newMapPage('?plan4=1&mapdebug=1&qaHp=4000')
+  await gotoRegion(page, process.env.GUARD_REGION ?? 'Obsidian')
+  await enterBattle(page)
+  const timeline = []
+  const snap = async (label) => {
+    const s = await readBattle(page)
+    timeline.push({
+      label, turn: s.turn, playerShield: s.playerShield, playerShieldMax: s.playerShieldMax,
+      foeShield: s.foeShield, over: s.battleOver,
+    })
+    return s
+  }
+  const start = await snap('tur1-baslangic')
+  const dropStep = await clickUntil(page, 'attack', (s) => s.playerShield < s.playerShieldMax || s.battleOver, 8)
+  const afterDrop = await snap('kalkan-dustu')
+  let guardSelect = null
+  let guardPressed = null
+  let regenStep = null
+  let afterGuard = null
+  if (!afterDrop.battleOver && afterDrop.playerShield < afterDrop.playerShieldMax) {
+    const guardButton = page.locator('[data-stance-btn="guard"]')
+    if (await guardButton.count()) {
+      await guardButton.first().click({ force: true })
+      await page.waitForTimeout(200)
+      guardSelect = await snap('savunma-secili')
+      guardPressed = await guardButton.first().getAttribute('aria-pressed').catch(() => null)
+      regenStep = await clickUntilTurnAdvances(page, 'attack')
+      afterGuard = await snap('kalkan-yenilendi')
+    }
+  }
+  await page.screenshot({ path: resolve(out, 'guard-real-regen.png') })
+  result.guardRealRegen = {
+    start, dropStep, afterDrop, guardSelect, guardPressed, regenStep, afterGuard, timeline,
+    shieldBefore: afterDrop.playerShield,
+    shieldAfter: afterGuard ? afterGuard.playerShield : null,
+    shieldDelta: afterGuard && afterDrop.playerShield !== null && afterGuard.playerShield !== null
+      ? afterGuard.playerShield - afterDrop.playerShield
+      : null,
+    droppedNaturally: afterDrop.playerShield !== null && afterDrop.playerShieldMax !== null
+      ? afterDrop.playerShield < afterDrop.playerShieldMax
+      : false,
+    cappedAtMax: afterGuard && afterGuard.playerShield !== null && afterGuard.playerShieldMax !== null
+      ? afterGuard.playerShield <= afterGuard.playerShieldMax
+      : null,
+  }
+  await page.context().close()
+}
 // ---------- F) Eski kayıt ve yeni macera zinciri ----------
 if (sections.includes('save')) {
   const SAVE_KEY = 'pokebattle_rpg_save_v3'
