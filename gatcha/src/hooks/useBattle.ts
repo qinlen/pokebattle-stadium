@@ -19,6 +19,7 @@ import { FOCUS_BLAST_CONTACT_MS, type FocusBlastCast } from '../components/Focus
 import { MOVE_CONTACT_MS, type MoveCast } from '../components/MoveEffect'
 import { OVERHEAT_AFTERGLOW_MS, OVERHEAT_CONTACT_MS, type OverheatCast } from '../components/Overheat'
 import {
+  applyShieldDamage,
   awakenMonster,
   calculateDamage,
   getVfxForMove,
@@ -141,6 +142,8 @@ export interface BattleState {
   setFoeAnim: Dispatch<SetStateAction<AnimState>>
   arenaShake: boolean
   setArenaShake: Dispatch<SetStateAction<boolean>>
+  /** Kırılma anında atanan tepe kırık tur sayısı; tur sonu azaltmasından önceki değeri ölçüm için saklar. */
+  breakPeak: number
   activeVfx: MoveCast | null
   setActiveVfx: Dispatch<SetStateAction<MoveCast | null>>
   overheat: OverheatCast | null
@@ -231,6 +234,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
   const [playerAnim, setPlayerAnim] = useState<AnimState>('idle')
   const [foeAnim, setFoeAnim] = useState<AnimState>('idle')
   const [arenaShake, setArenaShake] = useState(false)
+  const [breakPeak, setBreakPeak] = useState(0)
   const [activeVfx, setActiveVfx] = useState<MoveCast | null>(null)
   const [overheat, setOverheat] = useState<OverheatCast | null>(null)
   const [focusBlast, setFocusBlast] = useState<FocusBlastCast | null>(null)
@@ -531,10 +535,10 @@ export function useBattle(options: UseBattleOptions): BattleState {
     let triggeredBreak = false
     if (tacticalMode && !defFainted && defender.shield > 0) {
       const bonus = attackerSide === 'player' ? Math.max(0, shieldBonusProvider?.() ?? 0) : 0
-      const shieldBreak = result.shieldDamage + bonus
-      if (shieldBreak > 0) {
-        nextShield = Math.max(0, defender.shield - shieldBreak)
-        if (nextShield === 0) {
+      const breakResult = applyShieldDamage(defender.shield, result.shieldDamage, bonus)
+      if (breakResult.shield !== defender.shield) {
+        nextShield = breakResult.shield
+        if (breakResult.broke) {
           nextBrokenTurns = 2
           triggeredBreak = true
         }
@@ -594,6 +598,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     })
 
     if (triggeredBreak) {
+      setBreakPeak(nextBrokenTurns)
       setShieldBreakBanner(true)
       setArenaShake(true)
       onShieldBreak?.(defSide)
@@ -1011,6 +1016,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     playerAnim, setPlayerAnim,
     foeAnim, setFoeAnim,
     arenaShake, setArenaShake,
+    breakPeak,
     activeVfx, setActiveVfx,
     overheat, setOverheat,
     focusBlast, setFocusBlast,

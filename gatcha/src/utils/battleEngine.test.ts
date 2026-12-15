@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createPokemonAtLevel } from '../data/fullPokedexDb'
 import {
+  applyShieldDamage,
   calculateCatchChance,
   computeTimelineSlots,
   getEffectiveStat,
@@ -258,6 +259,29 @@ describe('previewMoveOutcome', () => {
     const defender = { ...mon('pikachu'), currentHp: 3 }
     const preview = previewMoveOutcome(mon('charmander', 60), defender, tackle, { tacticalMode: false, weather: 'clear' as const, lastFieldType: null })
     expect(preview.maxDamage).toBeLessThanOrEqual(defender.currentHp)
+  })
+})
+
+describe('applyShieldDamage', () => {
+  it('kalkanı vuruş ve bonus toplamı kadar düşürür', () => {
+    expect(applyShieldDamage(3, 1, 1)).toEqual({ shield: 1, broke: false, overflow: 0 })
+  })
+
+  it('tam sıfırda kırılma tetikler, fazlalık bırakmaz', () => {
+    expect(applyShieldDamage(1, 0, 1)).toEqual({ shield: 0, broke: true, overflow: 0 })
+  })
+
+  it('bonus kalandan büyükse kalkan sıfırda kalır ve fazlalık raporlanır', () => {
+    expect(applyShieldDamage(1, 2, 1)).toEqual({ shield: 0, broke: true, overflow: 2 })
+  })
+
+  it('kalkan yokken veya puan sıfırken durumu değiştirmez', () => {
+    expect(applyShieldDamage(0, 2, 1)).toEqual({ shield: 0, broke: false, overflow: 0 })
+    expect(applyShieldDamage(3, 0, 0)).toEqual({ shield: 3, broke: false, overflow: 0 })
+  })
+
+  it('negatif girdileri sıfır sayar', () => {
+    expect(applyShieldDamage(2, -5, -1)).toEqual({ shield: 2, broke: false, overflow: 0 })
   })
 })
 

@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core'
 const base = process.env.ARENA_DEV_URL ?? 'http://localhost:5173/'
 const out = resolve(process.env.ARENA_OUT ?? 'artifacts/plan4')
 mkdirSync(out, { recursive: true })
-const sections = (process.env.SECTIONS ?? 'mirror,shiny,giant,giantshiny,armor,save').split(',')
+const sections = (process.env.SECTIONS ?? 'mirror,shiny,giant,giantshiny,armor,break,boundary,guard,save').split(',')
 const chrome = process.env.CHROME_PATH ?? [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -60,6 +60,27 @@ const readBattle = (page) => page.evaluate(() => {
       const el = document.querySelector('[data-side="foe"][data-shield-max]')
       return el ? Number(el.getAttribute('data-shield-max')) : null
     })(),
+    foeBrokenTurns: (() => {
+      const el = document.querySelector('[data-side="foe"][data-broken-turns]')
+      return el ? Number(el.getAttribute('data-broken-turns')) : null
+    })(),
+    foeBroken: (() => {
+      const el = document.querySelector('[data-side="foe"][data-broken]')
+      return el ? el.getAttribute('data-broken') === 'true' : null
+    })(),
+    foeBreakPeak: (() => {
+      const el = document.querySelector('[data-side="foe"][data-break-peak]')
+      return el ? Number(el.getAttribute('data-break-peak')) : null
+    })(),
+    playerShield: (() => {
+      const el = document.querySelector('[data-side="player"][data-shield]')
+      return el ? Number(el.getAttribute('data-shield')) : null
+    })(),
+    playerShieldMax: (() => {
+      const el = document.querySelector('[data-side="player"][data-shield-max]')
+      return el ? Number(el.getAttribute('data-shield-max')) : null
+    })(),
+    battleOver: document.querySelectorAll('.move-card').length === 0,
     statusCards: document.querySelectorAll('[data-move-status="true"]').length,
     attackCards: document.querySelectorAll('[data-move-status="false"]').length,
     eligibleCards: document.querySelectorAll('[data-mirror-eligible="true"]').length,
@@ -293,6 +314,147 @@ if (sections.includes('armor')) {
     bodySelect, step3, afterBody, timeline,
     shieldDelta: start.foeShield !== null && afterBody.foeShield !== null
       ? start.foeShield - afterBody.foeShield
+      : null,
+  }
+  await page.context().close()
+}
+
+// ---------- E2) Dev + Shiny: kalkan sıfıra inince kırılma turu sayacı ----------
+if (sections.includes('break')) {
+  const page = await newMapPage('?plan4=1&shiny=1&mapdebug=1&qaHp=4000&qaShield=1')
+  await gotoRegion(page, 'Obsidian')
+  await enterBattle(page)
+  const timeline = []
+  const snap = async (label) => {
+    const s = await readBattle(page)
+    timeline.push({
+      label, turn: s.turn, part: s.giantPart, shield: s.foeShield,
+      brokenTurns: s.foeBrokenTurns, broken: s.foeBroken, peak: s.foeBreakPeak, over: s.battleOver,
+    })
+    return s
+  }
+  const start = await snap('tur1-baslangic')
+  const armorButton = page.locator('[data-giant-part-btn="armor"]')
+  let armorSelect = null
+  if (await armorButton.count()) {
+    await armorButton.first().click({ force: true })
+    await waitIdle(page)
+    armorSelect = await snap('zirh-secili')
+  }
+  const armorStep = await clickUntil(page, 'attack', (s) => s.giantArmorOpen || s.battleOver, 8)
+  const armorOpen = await snap('zirh-acik-kalkan-1')
+  const bodyButton = page.locator('[data-giant-part-btn="body"]')
+  let bodySelect = null
+  if (await bodyButton.count()) {
+    await waitIdle(page)
+    await bodyButton.first().click({ force: true })
+    await waitIdle(page)
+    bodySelect = await snap('govde-secili')
+  }
+  const breakStep = await clickUntil(page, 'attack', (s) => s.foeShield === 0 || s.battleOver, 8)
+  const afterBreak = await snap('kalkan-sifir')
+  const breakLogs = await page.locator('.battle-log li').allTextContents()
+  const skipLogs = breakLogs.filter((text) => text.includes('kalkanı kırıldığı için'))
+  const turn1Step = await clickUntilTurnAdvances(page, 'attack')
+  const afterBrokenTurn1 = await snap('kirik-tur-1')
+  const turn2Step = await clickUntilTurnAdvances(page, 'attack')
+  const afterBrokenTurn2 = await snap('kirik-tur-2')
+  await page.screenshot({ path: resolve(out, 'giant-shield-break.png') })
+  result.giantBreak = {
+    start, armorSelect, armorStep, armorOpen, bodySelect, breakStep, afterBreak, skipLogs,
+    turn1Step, afterBrokenTurn1, turn2Step, afterBrokenTurn2, timeline,
+    breakPeak: afterBreak.foeBreakPeak,
+    shieldRestored: afterBrokenTurn2.foeShield === start.foeShield,
+  }
+  await page.context().close()
+}
+
+// ---------- E3) Dev + Shiny: zırh bonusu kalan kalkanı tam sıfıra indirir ----------
+if (sections.includes('boundary')) {
+  const page = await newMapPage('?plan4=1&shiny=1&mapdebug=1&qaHp=4000&qaShield=2')
+  await gotoRegion(page, 'Obsidian')
+  await enterBattle(page)
+  const timeline = []
+  const snap = async (label) => {
+    const s = await readBattle(page)
+    timeline.push({
+      label, turn: s.turn, part: s.giantPart, armorHits: s.giantArmorHits,
+      armorOpen: s.giantArmorOpen, bonus: s.giantBonus, shield: s.foeShield,
+      brokenTurns: s.foeBrokenTurns, over: s.battleOver,
+    })
+    return s
+  }
+  const start = await snap('tur1-baslangic')
+  const armorButton = page.locator('[data-giant-part-btn="armor"]')
+  let armorSelect = null
+  if (await armorButton.count()) {
+    await armorButton.first().click({ force: true })
+    await waitIdle(page)
+    armorSelect = await snap('zirh-secili')
+  }
+  const armorStep = await clickUntil(page, 'attack', (s) => s.giantArmorOpen || s.battleOver, 8)
+  const armorOpen = await snap('zirh-acik-kalkan-2')
+  const bodyAgain = page.locator('[data-giant-part-btn="body"]')
+  let bodySelect = null
+  if (await bodyAgain.count()) {
+    await waitIdle(page)
+    await bodyAgain.first().click({ force: true })
+    await waitIdle(page)
+    bodySelect = await snap('govde-secili')
+  }
+  const bonusStep = await clickUntil(
+    page, 'attack',
+    (s) => (s.giantBonus !== '0' && s.giantBonus !== null) || s.battleOver,
+    8,
+  )
+  const afterBonus = await snap('bonus-kalkan-1')
+  await page.screenshot({ path: resolve(out, 'giant-shield-boundary.png') })
+  result.giantBoundary = {
+    start, armorSelect, armorStep, armorOpen, bodySelect, bonusStep, afterBonus, timeline,
+    shieldBefore: armorOpen.foeShield,
+    shieldAfter: afterBonus.foeShield,
+    bonus: afterBonus.giantBonus,
+    stayedPositive: afterBonus.foeShield !== null && afterBonus.foeShield > 0,
+    broke: afterBonus.foeBrokenTurns !== null && afterBonus.foeBrokenTurns > 0,
+  }
+  await page.context().close()
+}
+
+// ---------- E4) Savunma duruşu: tur sonunda +1 kalkan ----------
+if (sections.includes('guard')) {
+  const page = await newMapPage('?plan4=1&mapdebug=1&qaHp=4000&qaPlayerShield=1')
+  await gotoRegion(page, 'Obsidian')
+  await enterBattle(page)
+  const timeline = []
+  const snap = async (label) => {
+    const s = await readBattle(page)
+    timeline.push({
+      label, turn: s.turn, playerShield: s.playerShield, playerShieldMax: s.playerShieldMax,
+      foeShield: s.foeShield, over: s.battleOver,
+    })
+    return s
+  }
+  const start = await snap('tur1-baslangic')
+  const guardButton = page.locator('[data-stance-btn="guard"]')
+  let guardSelect = null
+  if (await guardButton.count()) {
+    await guardButton.first().click({ force: true })
+    await page.waitForTimeout(200)
+    guardSelect = await snap('savunma-secili')
+  }
+  const guardPressed = await guardButton.first().getAttribute('aria-pressed').catch(() => null)
+  const step = await clickUntilTurnAdvances(page, 'attack')
+  const afterGuard = await snap('kalkan-artti')
+  await page.screenshot({ path: resolve(out, 'guard-shield-regen.png') })
+  result.guardRegen = {
+    start, guardSelect, guardPressed, step, afterGuard, timeline,
+    shieldBefore: start.playerShield,
+    shieldAfter: afterGuard.playerShield,
+    shieldDelta: start.playerShield !== null && afterGuard.playerShield !== null
+      ? afterGuard.playerShield - start.playerShield
+      : null,
+    cappedAtMax: afterGuard.playerShield !== null && afterGuard.playerShieldMax !== null
+      ? afterGuard.playerShield <= afterGuard.playerShieldMax
       : null,
   }
   await page.context().close()

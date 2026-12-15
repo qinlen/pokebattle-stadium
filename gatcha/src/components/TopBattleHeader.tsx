@@ -137,6 +137,8 @@ interface ActiveHudRowProps {
   secondsLeft: number
   timerPaused: boolean
   tacticalMode: boolean
+  /** Kırılma anında atanan tepe kırık tur sayısı (ölçüm kancası). */
+  breakPeak?: number
   themeMode: ThemeMode
   resonanceCount?: number
   hoveredPreview: MovePreview | null
@@ -158,6 +160,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
   secondsLeft,
   timerPaused,
   tacticalMode,
+  breakPeak = 0,
   themeMode,
   resonanceCount = 0,
   hoveredPreview,
@@ -252,6 +255,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
           {tacticalMode && (
             <span className="shield-count" data-broken={mon.brokenTurns > 0} data-broken-turns={mon.brokenTurns}
               data-side={foe ? 'foe' : 'player'} data-shield={mon.shield} data-shield-max={mon.maxShield}
+              data-break-peak={breakPeak}
               title={mon.brokenTurns > 0
                 ? `Kalkan ${mon.brokenTurns} tur daha kırık kalacak: alınan hasar %35 artar, hız %35 azalır.`
                 : 'Kalkan kırılırsa alınan hasar %35 artar ve hız %35 azalır.'}>

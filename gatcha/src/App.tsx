@@ -669,6 +669,7 @@ export function App() {
     playerAnim, setPlayerAnim,
     foeAnim, setFoeAnim,
     arenaShake,
+    breakPeak,
     setArenaShake,
     activeVfx,
     overheat,
@@ -878,6 +879,18 @@ export function App() {
           mon.maxHp = qaHp
           mon.currentHp = qaHp
         }
+      }
+      // ?qaShield=N yalnız ölçüm içindir: ilk rakibin kalkanını sabitler, kırılma ve sınır senaryosunu deterministik yapar.
+      const qaShield = Number(new URLSearchParams(window.location.search).get('qaShield') ?? 0)
+      if (qaShield > 0 && foeInstances[0]) {
+        foeInstances[0].shield = qaShield
+        foeInstances[0].maxShield = Math.max(foeInstances[0].maxShield, qaShield)
+      }
+      // ?qaPlayerShield=N yalnız ölçüm içindir: oyuncunun kalkanını düşürür, savunma duruşu yenilemesini ölçülebilir yapar.
+      const qaPlayerShield = Number(new URLSearchParams(window.location.search).get('qaPlayerShield') ?? 0)
+      if (qaPlayerShield > 0 && usableParty[0]) {
+        usableParty[0].shield = qaPlayerShield
+        usableParty[0].maxShield = Math.max(usableParty[0].maxShield, qaPlayerShield)
       }
       const leadIdx = Math.max(
         0,
@@ -2452,6 +2465,7 @@ export function App() {
                   secondsLeft={secondsLeft}
                   timerPaused={timerPaused}
                   tacticalMode={tacticalMode}
+                  breakPeak={breakPeak}
                   themeMode={themeMode}
                   resonanceCount={resonance.comboCount}
                   hoveredPreview={hoveredPreview}

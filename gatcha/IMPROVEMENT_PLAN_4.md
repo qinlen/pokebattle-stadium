@@ -307,7 +307,7 @@ Pencereyi ekrandaki animasyon sayısına göre açmayın. Oyuncunun onaylanmış
 | 3.2 | Ayna Pokémon hamle öğretme | ✅ | `utils/mirrorMove.ts` + 11 test; tur 2 kopya `scratch`, tur 4 penceresi, başarısız top ve Shiny varyantı canlı doğrulandı |
 | 3.3 | Devasa Pokémon parça hedefleri | ✅ | `utils/giantTargets.ts` + 12 test; kanat vuruşu `preparation=interrupted`, hazırlık tur 1 ilan → tur 3 çözülme |
 
-Doğrulama: `npm run check` 325 test / 26 dosya, ESLint 0 uyarı; `npm run build` 7,03 s; `node scripts/plan4-check.mjs`, `plan4-ui-check.mjs`, `plan4-verify-check.mjs` ve `plan4-mirror-shiny-check.mjs` hata 0.
+Doğrulama: `npm run check` 330 test / 26 dosya, ESLint 0 uyarı; `npm run build` 7,93 s; `node scripts/plan4-mirror-shiny-check.mjs` tek komutta 9 bölüm (`mirror,shiny,giant,giantshiny,armor,break,boundary,guard,save`), `errors=[]`; `plan4-check.mjs`, `plan4-ui-check.mjs` ve `plan4-verify-check.mjs` hata 0.
 
 Faz 3 çıkış testi (`scripts/plan4-verify-check.mjs`, `artifacts/plan4/plan4-verify-results.json`): Ayna tur 1 `announced` → tur 2 `window` → tur 3 `copied` (`scratch`); başarısız tur 2 sonrası tur 4 `window` → tur 5 `copied`; dev tur 2 `announced` → kanat seçimi → tur 3 `interrupted`; altı bölgede banner `omen` ve `data-gait` yürüyüş/koşu ilk denemede okundu.
 
@@ -315,6 +315,14 @@ Faz 3 kalan senaryolar (`scripts/plan4-mirror-shiny-check.mjs`, `artifacts/plan4
 
 Zırh ve kalkan bonusu (`SECTIONS=armor`, `?qaHp=4000`): tur 1 zırh seçildi → tur 2 `armorHits=1` → tur 3 `armorHits=2`, `armorOpen=true` → tur 3 gövde seçildi → tur 4 `giantBonus=1`, `armorOpen=false`, `armorHits=0`, kalkan `3 → 2` (`shieldDelta=1`). Kalkan sıfırlanmadı, kalan kalkan aşılmadı.
 
+Kalkan kırılma sayacı (`SECTIONS=break`, `?qaShield=1`, `?qaHp=4000`): tur 1 zırh seçildi → tur 3 `armorHits=2`, `armorOpen=true`, kalkan `1` → gövde seçildi → tur 4 `giantBonus=1`, kalkan `1 → 0`, `foeBrokenTurns=1`, `foeBroken=true`, `battleOver=false`. Tur 5'te kalkan `3` (`maxShield`) ve `brokenTurns=0`; sayaç tur sonunda bir kez azalıp kalkanı yeniledi. Kırılma anında atanan tepe değer `data-break-peak` ile dışa açıldı: `foeBreakPeak=2`, aynı karede `brokenTurns=1`. Önceki turda `0`.
+
+Kalkan sınır durumu (`SECTIONS=boundary`, `?qaShield=2`, `?qaHp=4000`): tur 1 zırh → tur 4 `armorHits=2`, `armorOpen=true`, kalkan `2` → gövde → tur 5 `giantBonus=1`, kalkan `2 → 1`, `stayedPositive=true`, `broke=false`. Bonus kalan kalkanı aşmadı, kırılma tetiklenmedi.
+
+Kalkan yenilenmesi (`SECTIONS=guard`, `?qaShield=1`): tur 1 oyuncu kalkanı `1/3`, `data-stance-btn="guard"` seçildi (`aria-pressed=true`) → tur 2 oyuncu kalkanı `2/3` (`shieldDelta=1`, `cappedAtMax=true`), rakip kalkanı `3 → 2`. Duruş yenilemesi `maxShield` sınırında duruyor.
+
+`applyShieldDamage` saf yardımcısı (`utils/battleEngine.ts`) 5 birim testiyle sınırları kapsıyor: toplam düşüm, tam sıfırda tek kırılma, bonus kalandan büyükse `overflow` ve sıfırda kırpma, kalkan/puan sıfırken değişmezlik, negatif girdilerin sıfır sayılması.
+
 Eski kayıt ve yeni macera zinciri (`SECTIONS=save`): 9 anahtarlı, `cycleMs` içermeyen 2128 baytlık kayıt yeniden yüklendiğinde harita açıldı, `cycleMs` yeniden eklendi, parti korundu, savaş 3 hamle kartıyla başladı, 0 hata.
 
-Açık kalan: yok. 2.2 buz geçişi Azure'da canlı doğrulandı (`data-ice-count=1`, 1 karo); Verdant'ta geçerli kıyı yok.
+Açık kalan: yok. Plan 4, 16 Aralık 2026'da 9/9 özellik ✅ ile kapandı. 2.2 buz geçişi Azure'da canlı doğrulandı (`data-ice-count=1`, 1 karo); Verdant'ta geçerli kıyı yok.

@@ -908,6 +908,24 @@ export function formatStatLabel(stat: StatKey): string {
   return map[stat]
 }
 
+export interface ShieldBreakResult {
+  shield: number
+  broke: boolean
+  /** Kalkanın üstünde kalan fazla kırma puanı; sıfıra kırpıldığı için negatif kalkan oluşmaz. */
+  overflow: number
+}
+
+/**
+ * Kalkan kırma puanını (vuruş + zırh bonusu) mevcut kalkana uygular.
+ * Toplam puan kalandan büyükse kalkan sıfırda kalır ve kırılma bir kez tetiklenir.
+ */
+export function applyShieldDamage(shield: number, shieldDamage: number, bonus = 0): ShieldBreakResult {
+  const total = Math.max(0, shieldDamage) + Math.max(0, bonus)
+  if (shield <= 0 || total <= 0) return { shield: Math.max(0, shield), broke: false, overflow: 0 }
+  const next = Math.max(0, shield - total)
+  return { shield: next, broke: next === 0, overflow: Math.max(0, total - shield) }
+}
+
 export function calculateCatchChance(
   wildMon: PokemonInstance,
   ball: 'pokeball' | 'greatball' | 'ultraball' | 'masterball',

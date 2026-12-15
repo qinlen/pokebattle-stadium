@@ -57,6 +57,7 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
               type="button"
               onClick={() => onChangeStance(st.id)}
               aria-pressed={active}
+              data-stance-btn={st.id}
               title={`${st.hint} [Q]`}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold transition-all ${
                 active
