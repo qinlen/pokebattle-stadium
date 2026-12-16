@@ -1,5 +1,6 @@
 import { FULL_POKEDEX, statsAtLevel, struggle, weightKg } from '../data/fullPokedexDb'
 import { getTypeEffectiveness } from '../data/typeChart'
+import { reactionFor } from './battleField'
 import { applyStageMove, boostForMoveset, canApplyStatus, changeStages, getStageMultiplier, moveAccuracy, moveWeather, rankedPower, statusNames, supportHealing } from './moveRules'
 export { getStageMultiplier } from './moveRules'
 import {
@@ -70,69 +71,17 @@ export function getElementalReaction(
   prevType: PokemonType | null,
   nextType: PokemonType,
 ): ElementalReactionResult | null {
-  if (!prevType) return null
-
-  if ((prevType === 'Water' && nextType === 'Electric') || (prevType === 'Electric' && nextType === 'Water')) {
-    return {
-      name: 'Conductive Shock',
-      bonusMultiplier: 1.28,
-      extraShieldBreak: 1,
-      statusToApply: 'PAR',
-      description: 'Water + Electric birleşti! +%28 hasar ve +1 Kalkan Kırma.',
-    }
+  // Tek kaynak: zemin sistemiyle aynı tablo kullanılır, iki taraf çelişmez.
+  const def = reactionFor(prevType, nextType)
+  if (!def) return null
+  return {
+    name: def.name,
+    bonusMultiplier: def.bonusMultiplier,
+    extraShieldBreak: def.extraShieldBreak,
+    statusToApply: def.statusToApply === 'BRN' || def.statusToApply === 'PAR' ? def.statusToApply : undefined,
+    drainPercent: def.drainPercent,
+    description: def.note,
   }
-  if ((prevType === 'Fire' && (nextType === 'Flying' || nextType === 'Dragon')) || ((prevType === 'Flying' || prevType === 'Dragon') && nextType === 'Fire')) {
-    return {
-      name: 'Skyfire Vortex',
-      bonusMultiplier: 1.25,
-      extraShieldBreak: 1,
-      statusToApply: 'BRN',
-      description: 'Rüzgar/Ejder alevleri harladı! +%25 hasar ve Yanma şansı.',
-    }
-  }
-  if ((prevType === 'Ice' && (nextType === 'Rock' || nextType === 'Fighting')) || ((prevType === 'Rock' || prevType === 'Fighting') && nextType === 'Ice')) {
-    return {
-      name: 'Brittle Shatter',
-      bonusMultiplier: 1.22,
-      extraShieldBreak: 2,
-      description: 'Donmuş zırh parçalandı! +%22 hasar ve +2 Kalkan Kırma.',
-    }
-  }
-  if ((prevType === 'Ground' && (nextType === 'Rock' || nextType === 'Steel')) || ((prevType === 'Rock' || prevType === 'Steel') && nextType === 'Ground')) {
-    return {
-      name: 'Tectonic Crush',
-      bonusMultiplier: 1.24,
-      extraShieldBreak: 1,
-      description: 'Sismik şok dalgası savunmayı ezdi! +%24 hasar.',
-    }
-  }
-  if ((prevType === 'Psychic' || prevType === 'Fairy') && (nextType === 'Ghost' || nextType === 'Dark')) {
-    return {
-      name: 'Aether Eclipse',
-      bonusMultiplier: 1.2,
-      extraShieldBreak: 1,
-      drainPercent: 18,
-      description: 'Eter enerjisi patladı! +%20 hasar ve %18 HP emilimi.',
-    }
-  }
-  if (prevType === 'Dragon' && nextType === 'Dragon') {
-    return {
-      name: 'Draconic Overcharge',
-      bonusMultiplier: 1.25,
-      extraShieldBreak: 1,
-      description: 'Çift ejderha rezonansı patladı! +%25 hasar.',
-    }
-  }
-  if ((prevType === 'Grass' && nextType === 'Fire') || (prevType === 'Fire' && nextType === 'Grass')) {
-    return {
-      name: 'Wildfire Bloom',
-      bonusMultiplier: 1.25,
-      extraShieldBreak: 1,
-      statusToApply: 'BRN',
-      description: 'Doğal tutuşma gerçekleşti! +%25 hasar.',
-    }
-  }
-  return null
 }
 
 export function getEffectiveStat(

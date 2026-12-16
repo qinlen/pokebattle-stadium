@@ -37,7 +37,7 @@ import {
   struggle,
   swapLearnedMove,
 } from './data/fullPokedexDb'
-import { rollWildPokemonForRegion } from './data/encounters'
+import { encountersFor, rollWildPokemonForRegion } from './data/encounters'
 import { ivQuality, rollWildIvs } from './utils/pokemonStats'
 import { CRYSTAL_EARLY_LEVELS, benchShareFor, levelAfterBattle, restoreProgression, trainerRewards, wildGold } from './utils/progression'
 import { changeStages, rankedMove, STAGE_LIMIT, statusNames } from './utils/moveRules'
@@ -110,6 +110,7 @@ import {
   announcePreparation,
   applyGiantHit,
   giantEligible,
+  pickGiantSpecies,
   initialGiantState,
   preparationResolves,
   GIANT_PARTS,
@@ -961,6 +962,8 @@ export function App() {
         usableParty[0].shield = qaPlayerShield
         usableParty[0].maxShield = Math.max(usableParty[0].maxShield, qaPlayerShield)
       }
+      // QA oturumunda yakalama ölçümü için top verilir; gerçek kayda yazılmaz.
+      if (qaActive) setInventory((inv) => ({ ...inv, masterball: Math.max(inv.masterball, 5) }))
       const qaRank = qaNumber('qaRank')
       if (qaRank > 0) {
         for (const mon of usableParty) {
@@ -1003,7 +1006,7 @@ export function App() {
       setFoeAnim('enter')
       soundEngine.playSendOut()
     },
-    [currentRegion.biomeWeather, markPokedex, rpgParty, setFoeAnim, setLogs, setPlayerAnim, setSecondsLeft, qaNumber],
+    [currentRegion.biomeWeather, markPokedex, rpgParty, setFoeAnim, setLogs, setPlayerAnim, setSecondsLeft, qaNumber, qaActive],
   )
 
   useEffect(() => {
@@ -1067,6 +1070,8 @@ export function App() {
               caughtBiome: currentRegion.name,
               ivs: rollWildIvs(),
             }),
+            // Olayın bireyi tekildir: aynı olaydan ikinci bir kopya üretilmez.
+            uid: evt.targetUid,
             shiny: wild.shiny,
             encounterTier: wild.encounterTier,
             encounterChance: wild.encounterChance,
@@ -1214,12 +1219,20 @@ export function App() {
           })
           if (check.ok) {
             const pool = rollWildPokemonForRegion(currentRegion, false, 10, time.period)
-            const seeded = startEvent(currentRegion.id, profile.kind, pool.speciesId, `event-${Date.now()}`, Date.now(), eventSteps.current, check.roll)
-            naturalEventRef.current = seeded
-            setNaturalEvent(seeded)
-            setSpecialEncounter({ id: seeded.id, uid: seeded.targetUid, completed: false })
-            eventSteps.current = 0
-            setMapBanner(`${EVENT_PHASE_LABEL.omen} · ${profile.omen}`)
+            // Dev olayı parça hedefi olmayan türle açılmaz; uygun tür yoksa olay kurulmaz.
+            const giantPick = profile.kind === 'giant'
+              ? pickGiantSpecies(encountersFor(currentRegion, time.period).map(entry => entry.mon.speciesId))
+              : null
+            if (profile.kind === 'giant' && !giantPick) {
+              eventSteps.current = 0
+            } else {
+              const seeded = startEvent(currentRegion.id, profile.kind, giantPick ?? pool.speciesId, `event-${Date.now()}`, Date.now(), eventSteps.current, check.roll)
+              naturalEventRef.current = seeded
+              setNaturalEvent(seeded)
+              setSpecialEncounter({ id: seeded.id, uid: seeded.targetUid, completed: false })
+              eventSteps.current = 0
+              setMapBanner(`${EVENT_PHASE_LABEL.omen} · ${profile.omen}`)
+            }
           } else {
             // Başarısız çekiliş sayacı sıfırlar: olay ancak yeni 24 uygun adımda yeniden denenir.
             eventSteps.current = 0
@@ -1379,6 +1392,12 @@ export function App() {
         setCapturedBall(ball)
         markPokedex(target.speciesId, 'caught')
         setSpecialEncounter(prev => prev && prev.uid === target.uid ? { ...prev, completed: true } : prev)
+        // Olay yakalanınca kapanır: aynı olaydan ikinci birey doğmaz, bekleme süresi başlar.
+        if (naturalEventRef.current && naturalEventRef.current.targetUid === target.uid) {
+          lastEventClosedAt.current = Date.now()
+          naturalEventRef.current = null
+          setNaturalEvent(null)
+        }
 
         const capturedMon: PokemonInstance = {
           ...baseForm(target),
@@ -2625,7 +2644,7 @@ export function App() {
           )}
 
           <div className="game-workspace">
-            <main className="battle-main">
+            <main className="battle-main" data-foe-uid={foeActive?.uid ?? ''} data-player-uid={playerActive?.uid ?? ''}>
               <div className="battle-field game-panel">
                 <ActiveHudRow
                   turn={turn}

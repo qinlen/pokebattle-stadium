@@ -2,6 +2,38 @@ import { describe, expect, it } from 'vitest'
 import {
   applyField, EMPTY_FIELD, fieldLabel, frozenSurface, glassSurface, reactionFor, REACTIONS,
 } from './battleField'
+import { getElementalReaction } from './battleEngine'
+import type { PokemonType } from '../types/battle'
+
+const ALL_TYPES: PokemonType[] = [
+  'Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground',
+  'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy',
+]
+
+describe('motor ve zemin tepkime eşitliği', () => {
+  it('324 yönlü eşleşmede iki taraf aynı sonucu verir', () => {
+    const mismatches: string[] = []
+    for (const field of ALL_TYPES) {
+      for (const incoming of ALL_TYPES) {
+        const fieldHit = reactionFor(field, incoming)
+        const engineHit = getElementalReaction(field, incoming)
+        if (Boolean(fieldHit) !== Boolean(engineHit)) mismatches.push(`${field}>${incoming}`)
+        else if (fieldHit && engineHit && fieldHit.name !== engineHit.name) mismatches.push(`${field}>${incoming}`)
+      }
+    }
+    expect(mismatches).toEqual([])
+  })
+
+  it('tek yönlü tepkime ters yönde çalışmaz', () => {
+    expect(reactionFor('Psychic', 'Ghost')?.id).toBe('aether-eclipse')
+    expect(reactionFor('Ghost', 'Psychic')).toBeNull()
+  })
+
+  it('çift yönlü tepkime ters yönde de çalışır', () => {
+    expect(reactionFor('Water', 'Electric')?.id).toBe('conductive-shock')
+    expect(reactionFor('Electric', 'Water')?.id).toBe('conductive-shock')
+  })
+})
 
 describe('reactionFor', () => {
   it('yedi tepkime tanımlı', () => {
@@ -12,8 +44,8 @@ describe('reactionFor', () => {
     expect(reactionFor('Water', 'Electric')?.id).toBe('conductive-shock')
   })
 
-  it('ters yön çalışmaz', () => {
-    expect(reactionFor('Electric', 'Water')).toBeNull()
+  it('çift yönlü tepkime ters yönde de çalışır', () => {
+    expect(reactionFor('Electric', 'Water')?.id).toBe('conductive-shock')
   })
 
   it('tek yönlü Aether Eclipse tersine çalışmaz', () => {

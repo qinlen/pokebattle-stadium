@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core'
 const base = process.env.ARENA_DEV_URL ?? 'http://localhost:5173/'
 const out = resolve(process.env.ARENA_OUT ?? 'artifacts/audit')
 mkdirSync(out, { recursive: true })
-const sections = (process.env.SECTIONS ?? 'qa,save,rank,ice,trail,mirror').split(',')
+const sections = (process.env.SECTIONS ?? 'qa,save,rank,ice,trail,mirror,special').split(',')
 const chrome = process.env.CHROME_PATH ?? [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -201,6 +201,50 @@ if (sections.includes('mirror')) {
     logTail: afterReflect.logs.slice(-4),
   }
   await page.screenshot({ path: resolve(out, 'mirror-reflect.png') })
+  await page.context().close()
+}
+
+if (sections.includes('special')) {
+  const page = await newPage('?qa=1&plan4=1&mapdebug=1&qaHp=4000')
+  const eventUid = await page.evaluate(() => {
+    const el = document.querySelector('[data-event-uid]')
+    return el ? el.getAttribute('data-event-uid') : null
+  })
+  await enterBattle(page)
+  const foeUid = await page.evaluate(() => document.querySelector('.battle-main')?.getAttribute('data-foe-uid') ?? null)
+  await page.getByRole('button', { name: /Poké Ball Fırlat/ }).click({ force: true })
+  await page.waitForSelector('[data-ball="masterball"]', { timeout: 8000 })
+  const ballState = await page.evaluate(() => {
+    const el = document.querySelector('[data-ball="masterball"]')
+    return el ? { disabled: el.disabled, text: el.textContent ?? '' } : null
+  })
+  await page.locator('[data-ball="masterball"]').first().click({ force: true })
+  await page.waitForTimeout(3500)
+  const afterCatch = await page.evaluate(() => ({
+    foeUid: document.querySelector('.battle-main')?.getAttribute('data-foe-uid') ?? null,
+    playerUid: document.querySelector('.battle-main')?.getAttribute('data-player-uid') ?? null,
+    victory: Boolean(document.querySelector('[data-log-kind="win"]')),
+    logs: [...document.querySelectorAll('[role="log"] [data-log-kind]')].map(el => el.textContent ?? '').slice(-6),
+  }))
+  // Haritaya dönüp olayın kapandığını doğrula.
+  const back = page.getByRole('button', { name: /Haritaya Dön|Devam/ })
+  if (await back.count()) await back.first().click({ force: true }).catch(() => {})
+  await page.waitForTimeout(1500)
+  const eventAfter = await page.evaluate(() => {
+    const el = document.querySelector('[data-event-phase]')
+    return el ? el.getAttribute('data-event-phase') : null
+  })
+  result.specialEncounter = {
+    eventUid,
+    foeUid,
+    uidMatchesEvent: Boolean(eventUid) && foeUid === eventUid,
+    ballState,
+    ...afterCatch,
+    caught: afterCatch.logs.some(t => t.includes('yakalandı') || t.includes('Yakalandı')),
+    eventPhaseAfterCatch: eventAfter,
+    eventClosed: eventAfter === null,
+  }
+  await page.screenshot({ path: resolve(out, 'special-catch.png') })
   await page.context().close()
 }
 

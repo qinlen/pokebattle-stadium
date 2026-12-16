@@ -146,6 +146,7 @@ export const BagAndShopModal: React.FC<BagAndShopModalProps> = ({
                         <button
                           key={b.key}
                           type="button"
+                          data-ball={b.key}
                           disabled={qty <= 0}
                           onClick={() => onThrowBall(b.key)}
                           className={`rounded-2xl p-3 border text-left transition-all ${

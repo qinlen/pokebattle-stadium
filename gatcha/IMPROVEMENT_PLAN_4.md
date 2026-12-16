@@ -300,12 +300,12 @@ Pencereyi ekrandaki animasyon sayısına göre açmayın. Oyuncunun onaylanmış
 | 1.1 | Canlı ekosistem ve iz sürme | 🟠 | İz ilerlemesi canlı doğrulandı (`advanced=2`, `stepGrew=true`); süresi dolan iz ve ürkme davranışı doğrulanmadı |
 | 1.2 | Aynı türde ayırt edilebilir bireyler | 🟠 | `utils/individuality.ts` + 6 test; oyun içi bağlantı canlı doğrulanmadı |
 | 1.3 | Seni hatırlayan vahşiler | 🟠 | `utils/wildMemory.ts` + 9 test; kayda yazılıyor (`hasWildMemory=true`), oyun akışı doğrulanmadı |
-| 2.1 | Fiziksel savaş alanı ve element tepkimeleri | 🟠 | `utils/battleField.ts` + 10 test; 8/324 yönlü eşleşme motorla uyuşmuyor (denetim) |
+| 2.1 | Fiziksel savaş alanı ve element tepkimeleri | ✅ | Tek tablo: `battleEngine` artık `reactionFor` kullanıyor; 324 yönlü eşleşmede fark `[]` (birim testi) |
 | 2.2 | Savaşın dünyada iz bırakması | 🟠 | Buz geçişi `stepAllowed` ile açıldı (`3,12` listelendi); av çarpanı ve yakalama sonrası iz canlı doğrulanmadı |
 | 2.3 | Bireyle gelişen saldırı efektleri | ✅ | Canlı `vfxRank.rank=3`; `StadiumViewport` rütbeyi geçiriyor |
 | 3.1 | Bölgeye özgü nadir doğa olayları | 🟠 | `utils/naturalEvents.ts` + 13 test; sayaç sıfırlama ve bölge sızması düzeltilmedi |
 | 3.2 | Ayna Pokémon hamle öğretme | ✅ | Kopya `copied`/`scratch`; rakip yansıttı (`spent`, günlükte "yansıttı"), yakalama sonrası öğrenme `getMoveById` ile bağlı |
-| 3.3 | Devasa Pokémon parça hedefleri | 🟠 | Parça arayüzü var; dev olayında parçasız tür seçilme oranı %69–79 (denetim) |
+| 3.3 | Devasa Pokémon parça hedefleri | ✅ | `pickGiantSpecies` parçasız türü atlıyor (3 birim testi); dev olayı uygun tür yoksa kurulmuyor |
 
 Doğrulama: `npm run check` 330 test / 26 dosya, ESLint 0 uyarı; `npm run build` 7,93 s; `node scripts/plan4-mirror-shiny-check.mjs` tek komutta 9 bölüm (`mirror,shiny,giant,giantshiny,armor,break,boundary,guard,save`), `errors=[]`; `plan4-check.mjs`, `plan4-ui-check.mjs` ve `plan4-verify-check.mjs` hata 0.
 
@@ -327,6 +327,6 @@ Gerçek hasar sonrası yenilenme (`SECTIONS=guardreal`) ölçülemedi: Obsidian 
 
 Eski kayıt ve yeni macera zinciri (`SECTIONS=save`): 9 anahtarlı, `cycleMs` içermeyen 2128 baytlık kayıt yeniden yüklendiğinde harita açıldı, `cycleMs` yeniden eklendi, parti korundu, savaş 3 hamle kartıyla başladı, 0 hata.
 
-Açık kalan: Plan 4, 16 Aralık 2026 denetimi (codex 6.3 ultra) sonrası **9/9 ✅ değil**. Kapanan: 2.3 VFX rütbesi (`vfxRank.rank=3`), 1.1 iz ilerlemesi (`advanced=2`), 2.2 buz geçişi (`3,12` listelendi), 3.2 Ayna kopyası ve yansıtması (`copied` → `spent`, rakip `Scratch` kullandı). Açık: 1.2 ve 1.3 oyun akışına bağlama, 2.1 element eşleşmeleri (8/324), 2.2 av çarpanı ve yakalama sonrası iz, 3.1 doğa olayı sayacı ve bölge sızması, 3.3 dev tür uygunluğu (%69–79 parçasız). P0 düzeltmeleri `dec62c7` ve bu commit'te; kayıt yapısı 9 alanla genişletildi (`hasTrail`, `hasWorldMarks`, `hasNaturalEvent`, `hasEventSteps`, `hasSpecialKind`, `hasWildMemory`, `hasPlaytime`, `hasSpecialEncounter`).
+Açık kalan: Plan 4, 16 Aralık 2026 denetimi (codex 6.3 ultra) sonrası **9/9 ✅ değil**. Kapanan: 2.1 element eşleşmeleri (324/324 eşit), 2.3 VFX rütbesi (`vfxRank.rank=3`), 3.2 Ayna kopyası ve yansıtması (`copied` → `spent`), 3.3 dev tür uygunluğu (`pickGiantSpecies`), 1.1 iz ilerlemesi (`advanced=2`), 2.2 buz geçişi (`3,12`). Tekil özel karşılaşma: `eventUid=foeUid=qa-event`, yakalandı, IV %58, olay kapandı. Açık: 1.2 ve 1.3 oyun akışına bağlama, 2.2 av çarpanı ve yakalama sonrası iz, 3.1 doğa olayı sayacı ve bölge sızması. P0 düzeltmeleri `dec62c7` ve sonraki commit'lerde; kayıt yapısı 9 alanla genişletildi.
 
 Ayna yansıtma kök nedeni: `MOVES[...]` kayıt defteri `scratch` gibi hamleleri içermiyordu, bu yüzden `mirrorReflection` her zaman `null` kalıyordu. `getMoveById` (fullMoves.json) kullanılarak düzeltildi; yansıtma hem normal turda hem başarısız top sonrası rakip turunda bağlı.

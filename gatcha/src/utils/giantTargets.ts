@@ -55,6 +55,11 @@ export function giantEligible(speciesId: string): boolean {
   return giantPartsFor(speciesId).length > 1
 }
 
+/** Dev olayı yalnız parça hedefi olan türlerle açılır; uygun tür yoksa olay kurulmaz. */
+export function pickGiantSpecies(candidates: string[]): string | null {
+  return candidates.find(giantEligible) ?? null
+}
+
 export interface GiantState {
   uid: string
   parts: GiantPart[]

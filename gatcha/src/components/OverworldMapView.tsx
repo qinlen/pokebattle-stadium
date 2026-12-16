@@ -166,6 +166,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
       label: EVENT_PHASE_LABEL[phase],
       text: text ?? '',
       seconds: Math.ceil(eventRemainingMs(event, eventNow) / 1000),
+      targetUid: event.targetUid,
     }
   }, [event, eventNow])
 
@@ -373,6 +374,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                 className="map-event-banner"
                 data-event-phase={eventInfo.phase}
                 data-event-kind={eventInfo.kind}
+                data-event-uid={eventInfo.targetUid ?? ''}
                 data-event-remaining={eventInfo.seconds}
                 role="status"
               >

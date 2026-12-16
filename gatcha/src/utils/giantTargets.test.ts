@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   announcePreparation, applyGiantHit, clearGiantTransient, giantEligible, giantPartsFor,
-  initialGiantState, preparationResolves, type GiantState,
+  initialGiantState, pickGiantSpecies, preparationResolves, type GiantState,
 } from './giantTargets'
 
 const state = (over: Partial<GiantState> = {}): GiantState => ({ ...initialGiantState('g1', 'charizard', 3), ...over })
@@ -91,5 +91,19 @@ describe('hazırlık çözülmesi', () => {
     expect(announced.preparation).toBe('announced')
     expect(preparationResolves(announced, 2)).toBe(false)
     expect(preparationResolves(announced, 3)).toBe(true)
+  })
+})
+
+describe('pickGiantSpecies', () => {
+  it('parçasız türleri atlar, uygun türü seçer', () => {
+    expect(pickGiantSpecies(['eevee', 'psyduck', 'skarmory'])).toBe('skarmory')
+  })
+
+  it('uygun tür yoksa null döner', () => {
+    expect(pickGiantSpecies(['eevee', 'psyduck'])).toBeNull()
+  })
+
+  it('boş listede null döner', () => {
+    expect(pickGiantSpecies([])).toBeNull()
   })
 })
