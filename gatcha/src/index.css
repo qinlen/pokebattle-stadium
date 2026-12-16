@@ -2210,6 +2210,15 @@
   .move-dock > button { gap: 4px; font-size: 11px; height: 44px; line-height: 1.25; }
   .move-dock svg { flex-shrink: 0; }
 }
+@media (max-width: 380px) {
+  /* Dar ekranda oyun saati Ayna açıklamasının üstüne binmesin. */
+  .battle-hud { flex-wrap: wrap; row-gap: 4px; }
+  .turn-clock { order: -1; flex: 0 0 auto; }
+  .stage-mirror-chip, .stage-giant-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .battle-stage { min-height: 34vh; }
+  .presence-layer { width: min(200px, 88%); height: min(200px, 88%); }
+  .move-dock > button { height: 40px; font-size: 10px; }
+}
 @media (max-height: 700px) and (min-width: 741px) {
   .battle-layout { --gap: 8px; }
   .battle-hud { padding-block: 6px; }

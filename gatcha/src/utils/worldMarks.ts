@@ -1,6 +1,6 @@
 import { isWalkableTile } from '../data/worldMaps'
 import type { PokemonType } from '../types/battle'
-import type { WorldRegion } from '../types/rpg'
+import type { WorldRegion, MapTileType } from '../types/rpg'
 
 export type MarkKind = 'fire' | 'water' | 'electric' | 'ice' | 'poison' | 'grass' | 'psychic' | 'mist'
 
@@ -203,4 +203,23 @@ export function iceCrossing(region: WorldRegion, marks: WorldMark[], now: number
     for (const tile of bridge.tiles) out.add(`${tile.x},${tile.y}`)
   }
   return out
+}
+
+export const MARK_ENCOUNTER_MULTIPLIER = 1.5
+
+/** Buz köprüsü etkinse su karesi geçilebilir sayılır; diğer kurallar değişmez. */
+export function stepAllowed(tile: MapTileType | undefined, onIce: boolean): boolean {
+  if (isWalkableTile(tile)) return true
+  return onIce && tile === 'water'
+}
+
+/** Üzerinde durulan karede taze dünya izi varsa karşılaşma oranı yükselir. */
+export function encounterMultiplier(
+  marks: WorldMark[],
+  now: number,
+  regionId: string,
+  x: number,
+  y: number,
+): number {
+  return markAt(marks, now, regionId, x, y) ? MARK_ENCOUNTER_MULTIPLIER : 1
 }

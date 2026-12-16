@@ -38,7 +38,7 @@ import {
   swapLearnedMove,
 } from './data/fullPokedexDb'
 import { rollWildPokemonForRegion } from './data/encounters'
-import { ivQuality } from './utils/pokemonStats'
+import { ivQuality, rollWildIvs } from './utils/pokemonStats'
 import { CRYSTAL_EARLY_LEVELS, benchShareFor, levelAfterBattle, restoreProgression, trainerRewards, wildGold } from './utils/progression'
 import { changeStages, rankedMove, STAGE_LIMIT, statusNames } from './utils/moveRules'
 import {
@@ -47,7 +47,7 @@ import {
   OPPONENT_PRESETS,
   instantiateTeam,
 } from './data/pokemonData'
-import { isWalkableTile, regionGate, sanitizePlayerPos, WORLD_REGIONS } from './data/worldMaps'
+import { regionGate, sanitizePlayerPos, WORLD_REGIONS } from './data/worldMaps'
 import {
   BallType,
   BattlePhase,
@@ -86,7 +86,8 @@ import { makeVfxEvent, type VfxEvent, type VfxKind, type VfxSide } from './types
 import { prefetchSprite, spriteChain, spriteKey } from './utils/spriteLoader'
 import { setVfxQuality, getVfxQuality, type VfxQuality } from './utils/vfxQuality'
 import { EXPLORED_STORAGE_KEY, loadExploration, saveExploration, type ExplorationMap } from './utils/exploration'
-import { activeMarks, addMark, iceCrossing, markFromElements, type WorldMark } from './utils/worldMarks'
+import { activeMarks, addMark, encounterMultiplier, iceCrossing, markFromElements, stepAllowed, type WorldMark } from './utils/worldMarks'
+import { rememberWild, returnEligible, completeReturn, memoryFor, type RememberedWild } from './utils/wildMemory'
 import { applyField, EMPTY_FIELD, type FieldState } from './utils/battleField'
 import {
   checkEvent,
@@ -101,6 +102,7 @@ import {
   initialMirrorState,
   openWindow,
   tryCopy,
+  spendReflection,
   mirrorEligible,
   type MirrorState,
 } from './utils/mirrorMove'
@@ -211,6 +213,15 @@ interface PersistedRpg {
   defeatedNpcIds: string[]
   inventory: InventoryState
   pokedex: Record<string, PokedexDiscoveryStatus>
+  trail?: TrailRoute | null
+  worldMarks?: WorldMark[]
+  naturalEvent?: NaturalEvent | null
+  eventSteps?: number
+  lastEventClosedAt?: number | null
+  specialKind?: 'mirror' | 'giant' | null
+  wildMemory?: RememberedWild[]
+  playtimeMs?: number
+  specialEncounter?: { id: string; uid: string; completed: boolean } | null
 }
 
 function baseForm(mon: PokemonInstance): PokemonInstance {
@@ -262,24 +273,36 @@ function persistentForm(mon: PokemonInstance, party: PokemonInstance[]) {
 export function App() {
   const [{ saved, blocked }] = useState(loadSavedRpg)
   const replacingSave = useRef(false)
+  // QA kancaları yalnız geliştirme derlemesinde ve ?qa=1 ile çalışır; üretimde tamamen etkisizdir.
+  const qa = useMemo(() => (import.meta.env.DEV ? new URLSearchParams(window.location.search) : new URLSearchParams()), [])
+  const qaActive = qa.has('qa')
+  const qaNumber = useCallback((key: string) => (qaActive ? Number(qa.get(key) ?? 0) : 0), [qa, qaActive])
   const [saveBlocked, setSaveBlocked] = useState(blocked)
   const [saveError, setSaveError] = useState(false)
   const [snapshots, setSnapshots] = useState<SaveSnapshot[]>(() => loadSnapshots())
   const [explorationError, setExplorationError] = useState(() => loadExploration() === null)
-  const [trail, setTrail] = useState<TrailRoute | null>(null)
-  const [worldMarks, setWorldMarks] = useState<WorldMark[]>([])
+  const [trail, setTrail] = useState<TrailRoute | null>(saved?.trail ?? null)
+  const [worldMarks, setWorldMarks] = useState<WorldMark[]>(saved?.worldMarks ?? [])
   const [worldNow, setWorldNow] = useState(() => Date.now())
   const [fieldState, setFieldState] = useState<FieldState>(EMPTY_FIELD)
   const playerElements = useRef<PokemonType[]>([])
-  const [naturalEvent, setNaturalEvent] = useState<NaturalEvent | null>(null)
-  const naturalEventRef = useRef<NaturalEvent | null>(null)
-  const eventSteps = useRef(0)
-  const lastEventClosedAt = useRef<number | null>(null)
-  const [specialKind, setSpecialKind] = useState<'mirror' | 'giant' | null>(null)
+  const [naturalEvent, setNaturalEvent] = useState<NaturalEvent | null>(saved?.naturalEvent ?? null)
+  const naturalEventRef = useRef<NaturalEvent | null>(saved?.naturalEvent ?? null)
+  const eventSteps = useRef(saved?.eventSteps ?? 0)
+  const lastEventClosedAt = useRef<number | null>(saved?.lastEventClosedAt ?? null)
+  const [specialKind, setSpecialKind] = useState<'mirror' | 'giant' | null>(saved?.specialKind ?? null)
+  const [wildMemory, setWildMemory] = useState<RememberedWild[]>(saved?.wildMemory ?? [])
+  const [specialEncounter, setSpecialEncounter] = useState<{ id: string; uid: string; completed: boolean } | null>(
+    saved?.specialEncounter ?? null,
+  )
+  const playtimeMs = useRef(saved?.playtimeMs ?? 0)
   const [mirrorState, setMirrorState] = useState<MirrorState>(initialMirrorState)
   const [giantState, setGiantState] = useState<GiantState | null>(null)
   const giantStateRef = useRef<GiantState | null>(null)
   giantStateRef.current = giantState
+  // Ayna yansıtması rakip hamlesi seçilirken senkron okunmalı; state güncelleyicisi ertelenebilir.
+  const mirrorStateRef = useRef(mirrorState)
+  mirrorStateRef.current = mirrorState
   const giantShieldBonusRef = useRef(0)
 
   useEffect(() => {
@@ -360,9 +383,31 @@ export function App() {
     setNaturalEvent(null)
   }, [naturalEvent, worldNow])
 
+  // QA tohumlaması yalnız ?qa=1&plan4=1 ile ve yalnız geliştirmede çalışır.
+  useEffect(() => {
+    if (!qaActive || !qa.has('plan4')) return
+    const planned = planTrail(currentRegion, currentRegion.spawn, { now: Date.now(), length: 3 })
+    if (planned) setTrail(planned)
+    const now = Date.now()
+    const spots = planned?.steps ?? [{ x: currentRegion.spawn.x + 1, y: currentRegion.spawn.y }]
+    setWorldMarks([
+      { id: 'qa-fire', regionId: currentRegion.id, x: spots[0].x, y: spots[0].y, kind: 'fire', createdAt: now, expiresAt: now + 120_000, sourceUid: 'qa' },
+      { id: 'qa-ice', regionId: currentRegion.id, x: spots[1]?.x ?? spots[0].x, y: spots[1]?.y ?? spots[0].y, kind: 'ice', createdAt: now + 1, expiresAt: now + 120_000, sourceUid: 'qa' },
+    ])
+    const profile = eventProfile(currentRegion.id)
+    if (profile) {
+      const seeded = startEvent(currentRegion.id, profile.kind, profile.kind === 'giant' ? 'skarmory' : 'eevee', 'qa-event', now, 24, 0.05)
+      naturalEventRef.current = seeded
+      setNaturalEvent(seeded)
+      setSpecialKind(profile.kind)
+    }
+  }, [currentRegion, qaActive, qa])
+
   // Persist RPG Save automatically
   useEffect(() => {
     if (!playing || !rpgParty.length || saveBlocked) return
+    // QA oturumu gerçek kaydı hiç yazmaz; ölçüm parametreleri kalıcı duruma sızmaz.
+    if (qaActive) return
     const payload: PersistedRpg = {
       trainerName,
       regionId: currentRegionId,
@@ -373,6 +418,15 @@ export function App() {
       defeatedNpcIds,
       inventory,
       pokedex: pokedexDiscovery,
+      trail,
+      worldMarks,
+      naturalEvent,
+      eventSteps: eventSteps.current,
+      lastEventClosedAt: lastEventClosedAt.current,
+      specialKind,
+      wildMemory,
+      playtimeMs: playtimeMs.current,
+      specialEncounter,
     }
     const save = () => {
       if (replacingSave.current) return
@@ -415,7 +469,23 @@ export function App() {
     pokedexDiscovery,
     rpgParty,
     trainerName,
+    trail,
+    worldMarks,
+    naturalEvent,
+    specialKind,
+    wildMemory,
+    specialEncounter,
+    qaActive,
   ])
+
+  // Oynanan süre yalnız görünür sekmede birikir; kayda yazılır ve F5 sonrası korunur.
+  useEffect(() => {
+    if (!playing) return
+    const timer = window.setInterval(() => {
+      if (!document.hidden) playtimeMs.current += 1000
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [playing])
 
   const handleRestoreSnapshot = useCallback((id: string) => {
     if (!window.confirm('Bu yedeğe dönülsün mü? Mevcut ilerleme yeni bir anlık görüntü olarak saklanır.')) return
@@ -739,6 +809,13 @@ export function App() {
       giantShieldBonusRef.current = 0
       return bonus
     },
+    mirrorReflection: mirrorState.phase === 'copied' && mirrorState.moveId
+      ? (() => {
+          const def = getMoveById(mirrorState.moveId)
+          return def ? { ...def, pp: 1, maxPp: 1 } as MoveInstance : null
+        })()
+      : null,
+    onMirrorReflectionSpent: () => setMirrorState(prev => spendReflection(prev)),
     onFoeAwaken: (mon) => {
       soundEngine.playAwakening()
       emitVfx('awaken', 'foe', { uid: mon.uid, type: mon.types[0] })
@@ -867,11 +944,33 @@ export function App() {
         brokenTurns: 0,
         awakened: false,
       }))
+      const qaHp = qaNumber('qaHp')
+      if (qaHp > 0) {
+        for (const mon of usableParty) {
+          mon.maxHp = qaHp
+          mon.currentHp = qaHp
+        }
+      }
+      const qaShield = qaNumber('qaShield')
+      if (qaShield > 0 && foeInstances[0]) {
+        foeInstances[0].shield = qaShield
+        foeInstances[0].maxShield = Math.max(foeInstances[0].maxShield, qaShield)
+      }
+      const qaPlayerShield = qaNumber('qaPlayerShield')
+      if (qaPlayerShield > 0 && usableParty[0]) {
+        usableParty[0].shield = qaPlayerShield
+        usableParty[0].maxShield = Math.max(usableParty[0].maxShield, qaPlayerShield)
+      }
+      const qaRank = qaNumber('qaRank')
+      if (qaRank > 0) {
+        for (const mon of usableParty) {
+          mon.skillRanks = Object.fromEntries(mon.moves.map(mv => [mv.id, Math.min(3, qaRank) as 1 | 2 | 3]))
+        }
+      }
       const leadIdx = Math.max(
         0,
         usableParty.findIndex((m) => !m.fainted && m.currentHp > 0),
       )
-
       foeInstances.forEach((f, idx) => {
         if (idx === 0) markPokedex(f.speciesId, 'seen')
       })
@@ -904,7 +1003,7 @@ export function App() {
       setFoeAnim('enter')
       soundEngine.playSendOut()
     },
-    [currentRegion.biomeWeather, markPokedex, rpgParty, setFoeAnim, setLogs, setPlayerAnim, setSecondsLeft],
+    [currentRegion.biomeWeather, markPokedex, rpgParty, setFoeAnim, setLogs, setPlayerAnim, setSecondsLeft, qaNumber],
   )
 
   useEffect(() => {
@@ -917,19 +1016,57 @@ export function App() {
   }, [isRpgBattle, setFoeAnim, setPlayerAnim])
 
   const triggerWildEncounter = useCallback(
-    (isShrine = false) => {
+    (isShrine = false, forced?: { speciesId: string; uid: string; level?: number }) => {
       if (rpgParty.every((m) => m.fainted || m.currentHp <= 0)) {
-        setMapBanner('Tüm Pokémon’ların bayıldı! Önce Kampta şifa al...')
+        setMapBanner("Tüm Pokémon'ların bayıldı! Önce Kampta şifa al...")
         return
       }
       const teamLevel = Math.max(...rpgParty.filter(m => !m.fainted).map(m => m.level))
       if (encounterLocked.current) return
       const { period } = gameTimeAt(readCycleMs())
-      const wild = rollWildPokemonForRegion(currentRegion, isShrine, teamLevel, period)
+      // Hatırlanan birey uygun olduğunda rastgele çekiliş yerine o birey döner.
+      const remembered = forced ? undefined : memoryFor(wildMemory, currentRegion.id)
+        .find(entry => returnEligible(entry, Date.now(), currentRegion.id).eligible)
+      const wild = forced
+        ? {
+            ...createPokemonAtLevel(forced.speciesId, forced.level ?? teamLevel, {
+              caughtBiome: currentRegion.name,
+              ivs: rollWildIvs(),
+            }),
+            uid: forced.uid,
+          }
+        : remembered
+          ? {
+              ...createPokemonAtLevel(remembered.speciesId, remembered.level, {
+                caughtBiome: currentRegion.name,
+                ivs: remembered.ivs,
+              }),
+              uid: remembered.uid,
+              shiny: remembered.shiny ?? false,
+            }
+          : rollWildPokemonForRegion(currentRegion, isShrine, teamLevel, period, qaActive && qa.has('shiny'))
+      if (remembered) {
+        setWildMemory(list => list.map(item => item.uid === remembered.uid ? completeReturn(item, Date.now()) : item))
+        setMapBanner(`${wild.name} seni hatırladı · ${remembered.returns + 1}. karşılaşma`)
+      } else if (!forced) {
+        setWildMemory(list => rememberWild(list, {
+          uid: wild.uid,
+          speciesId: wild.speciesId,
+          level: wild.level,
+          ivs: wild.ivs,
+          shiny: wild.shiny,
+          special: naturalEventRef.current?.kind ?? 'none',
+          regionId: currentRegion.id,
+          now: Date.now(),
+        }))
+      }
       const evt = naturalEventRef.current
       const target = evt && evt.regionId === currentRegion.id
         ? {
-            ...createPokemonAtLevel(evt.speciesId, wild.level, { caughtBiome: currentRegion.name }),
+            ...createPokemonAtLevel(evt.speciesId, wild.level, {
+              caughtBiome: currentRegion.name,
+              ivs: rollWildIvs(),
+            }),
             shiny: wild.shiny,
             encounterTier: wild.encounterTier,
             encounterChance: wild.encounterChance,
@@ -959,7 +1096,7 @@ export function App() {
         'Easy',
       )
     },
-    [currentRegion, readCycleMs, rpgParty, startRpgEncounter],
+    [currentRegion, readCycleMs, rpgParty, startRpgEncounter, wildMemory, qaActive, qa],
   )
 
   const handleChallengeNpc = useCallback(
@@ -1021,7 +1158,8 @@ export function App() {
       const ny = playerPos.y + dy
       if (nx < 0 || ny < 0 || nx >= currentRegion.width || ny >= currentRegion.height) return
       const tile = currentRegion.tiles[ny][nx]
-      if (!isWalkableTile(tile)) return
+      const onIce = iceTiles.has(`${nx},${ny}`)
+      if (!stepAllowed(tile, onIce)) return
 
       const npc = currentRegion.npcs.find((n) => n.x === nx && n.y === ny)
       if (npc) {
@@ -1030,6 +1168,31 @@ export function App() {
       }
 
       setPlayerPos({ x: nx, y: ny })
+
+      // Süresi dolan iz yeni olayları engellemez; temizlenir.
+      if (trail && trail.expiresAt <= Date.now()) setTrail(null)
+
+      // İz sürme her yürünebilir karoda ilerler; rota düz zemin veya yol seçebilir.
+      if (trail) {
+        const step = trailStep(trail, { x: nx, y: ny })
+        if (step === 'advance') {
+          const advanced = advanceTrail(trail)
+          if (trailComplete(advanced)) {
+            setTrail(null)
+            setMapBanner('İz sürüldü · birey karşında!')
+            triggerWildEncounter(false, { speciesId: advanced.speciesId, uid: advanced.uid })
+            return
+          }
+          setTrail(advanced)
+          setMapBanner(`İz sürülüyor · ${advanced.stepIndex}/${advanced.steps.length}`)
+          return
+        }
+        if (step === 'wrong') {
+          setTrail(scareTrail(trail, Date.now()))
+          setMapBanner('Yanlış yön · iz ürküttü, birey kaçtı')
+          return
+        }
+      }
 
       // Doğa olayı yalnız geçerli arazi adımında ilerler; menü, ışınlanma ve bekleme sayılmaz.
       if (!naturalEventRef.current && (tile === 'ground' || tile === 'path' || tile === 'grass' || tile === 'crystal' || tile === 'bridge' || tile === 'stairs')) {
@@ -1046,7 +1209,7 @@ export function App() {
             lastClosedAt: lastEventClosedAt.current,
             activeEvent: null,
             teamUsable: rpgParty.some((m) => !m.fainted && m.currentHp > 0),
-            routeFree: trail === null,
+            routeFree: trail === null || trail.expiresAt <= Date.now(),
             rand: Math.random,
           })
           if (check.ok) {
@@ -1054,8 +1217,12 @@ export function App() {
             const seeded = startEvent(currentRegion.id, profile.kind, pool.speciesId, `event-${Date.now()}`, Date.now(), eventSteps.current, check.roll)
             naturalEventRef.current = seeded
             setNaturalEvent(seeded)
+            setSpecialEncounter({ id: seeded.id, uid: seeded.targetUid, completed: false })
             eventSteps.current = 0
             setMapBanner(`${EVENT_PHASE_LABEL.omen} · ${profile.omen}`)
+          } else {
+            // Başarısız çekiliş sayacı sıfırlar: olay ancak yeni 24 uygun adımda yeniden denenir.
+            eventSteps.current = 0
           }
         }
       }
@@ -1078,28 +1245,8 @@ export function App() {
       } else if (tile === 'shrine') {
         if (Math.random() < 0.65) triggerWildEncounter(true)
         else setMapBanner('Nadir Sunak efsanevi bir enerjiyle parlıyor...')
-      } else if (tile === 'grass' || tile === 'crystal') {
-        if (trail) {
-          const step = trailStep(trail, { x: nx, y: ny })
-          if (step === 'advance') {
-            const advanced = advanceTrail(trail)
-            if (trailComplete(advanced)) {
-              setTrail(null)
-              setMapBanner('İz sürüldü · birey karşında!')
-              triggerWildEncounter(false)
-              return
-            }
-            setTrail(advanced)
-            setMapBanner(`İz sürülüyor · ${advanced.stepIndex}/${advanced.steps.length}`)
-            return
-          }
-          if (step === 'wrong') {
-            setTrail(scareTrail(trail, Date.now()))
-            setMapBanner('Yanlış yön · iz ürküttü, birey kaçtı')
-            return
-          }
-        }
-        if (Math.random() < 0.28) {
+      } else if (tile === 'grass' || tile === 'crystal' || onIce) {
+        if (Math.random() < 0.28 * encounterMultiplier(worldMarks, Date.now(), currentRegion.id, nx, ny)) {
           triggerWildEncounter(false)
           return
         }
@@ -1127,6 +1274,8 @@ export function App() {
       trail,
       readCycleMs,
       rpgParty,
+      worldMarks,
+      iceTiles,
     ],
   )
 
@@ -1190,6 +1339,8 @@ export function App() {
       const target = foeTeam[foeActiveIndex]
       if (!target || target.fainted || target.currentHp <= 0 ||
         [...rpgParty, ...pcBox].some(mon => mon.uid === target.uid)) return
+      // Aynı özel birey ikinci kez yakalanamaz.
+      if (specialEncounter?.completed && specialEncounter.uid === target.uid) return
 
       busyRef.current = true
       setBagModalMode(null)
@@ -1227,6 +1378,7 @@ export function App() {
         emitVfx('catch', 'foe', { uid: target.uid, type: target.types[0] })
         setCapturedBall(ball)
         markPokedex(target.speciesId, 'caught')
+        setSpecialEncounter(prev => prev && prev.uid === target.uid ? { ...prev, completed: true } : prev)
 
         const capturedMon: PokemonInstance = {
           ...baseForm(target),
@@ -1236,6 +1388,14 @@ export function App() {
           stages: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
           shield: target.maxShield,
           brokenTurns: 0,
+        }
+        // Ayna bireyi yakalandığında kopyaladığı hamleyi gerçekten öğrenir.
+        const learned = specialKind === 'mirror' && mirrorState.moveId ? getMoveById(mirrorState.moveId) : null
+        if (learned && !capturedMon.moves.some(mv => mv.id === learned.id)) {
+          const nextMoves = capturedMon.moves.length >= 4
+            ? [...capturedMon.moves.slice(0, 3), { ...learned } as MoveInstance]
+            : [...capturedMon.moves, { ...learned } as MoveInstance]
+          capturedMon.moves = nextMoves
         }
 
         const { party, summary } = awardBattle(playerTeam, [target], rpgEncounter, true)
@@ -1269,7 +1429,19 @@ export function App() {
       })
       await sleep(450)
 
-      const foeMove = pickBotMove(target, playerTeam[playerActiveIndex], 'Easy', playerHasRocks)
+      const mirrorNow = mirrorStateRef.current
+      const mirrorDef = mirrorOn && mirrorNow.phase === 'copied' && mirrorNow.moveId ? getMoveById(mirrorNow.moveId) : null
+      const reflectedMove = mirrorDef ? ({ ...mirrorDef, pp: 1, maxPp: 1 } as MoveInstance) : null
+      if (reflectedMove) {
+        appendLog({
+          turn,
+          side: 'foe',
+          kind: 'status',
+          text: `${target.name} kopyaladığı ${reflectedMove.name} hamlesini yansıttı.`,
+        })
+        setMirrorState(prev => spendReflection(prev))
+      }
+      const foeMove = reflectedMove ?? pickBotMove(target, playerTeam[playerActiveIndex], 'Easy', playerHasRocks)
       const res = await executeSingleAttack(
         'foe',
         foeMove,
@@ -1313,6 +1485,7 @@ export function App() {
       inventory,
       isRpgBattle,
       markPokedex,
+      mirrorOn,
       playerActive.name,
       playerActive.speciesId,
       playerActive.shiny,
@@ -1327,6 +1500,9 @@ export function App() {
       pcBox, phase,
       spawnFloatingText,
       turn,
+      mirrorState.moveId,
+      specialEncounter,
+      specialKind,
     ],
   )
 
@@ -2012,7 +2188,20 @@ export function App() {
       let fTeam = [...foeTeam]
       const fIdx = foeActiveIndex
       if (!wasForced && !pTeam[targetIndex].fainted) {
-        const foeMove = pickBotMove(fTeam[fIdx], pTeam[targetIndex], difficulty, playerHasRocks)
+        // Ayna yansıtması: kopyalanan hamle bir sonraki rakip turunda bir kez kullanılır.
+        const mirrorNow = mirrorStateRef.current
+        const mirrorDef = mirrorOn && mirrorNow.phase === 'copied' && mirrorNow.moveId ? getMoveById(mirrorNow.moveId) : null
+        const reflectedMove = mirrorDef ? ({ ...mirrorDef, pp: 1, maxPp: 1 } as MoveInstance) : null
+        const foeMove = reflectedMove ?? pickBotMove(fTeam[fIdx], pTeam[targetIndex], difficulty, playerHasRocks)
+        if (reflectedMove) {
+          appendLog({
+            turn: currentTurn,
+            side: 'foe',
+            kind: 'status',
+            text: `${fTeam[fIdx].name} kopyaladığı ${reflectedMove.name} hamlesini yansıttı.`,
+          })
+          setMirrorState(prev => spendReflection(prev))
+        }
         const res = await executeSingleAttack(
           'foe',
           foeMove,
@@ -2055,6 +2244,7 @@ export function App() {
       finishDefeatRef,
       foeActiveIndex,
       foeTeam,
+      mirrorOn,
       overdriveCharge,
       phase,
       playerActiveIndex,

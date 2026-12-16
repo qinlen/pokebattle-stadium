@@ -111,6 +111,9 @@ interface UseBattleOptions {
   onPlayerHit?: (move: MoveInstance, damage: number) => void
   shieldBonusProvider?: () => number
   onFoeAwaken?: (mon: PokemonInstance) => void
+  /** Ayna yansıması: kopyalanan hamle bir sonraki rakip eyleminde zorunlu kullanılır. */
+  mirrorReflection?: MoveInstance | null
+  onMirrorReflectionSpent?: () => void
 
   handleFoeReplacement: (
     fTeam: PokemonInstance[],
@@ -223,6 +226,8 @@ export function useBattle(options: UseBattleOptions): BattleState {
     onFoeAwaken,
     onPlayerHit,
     shieldBonusProvider,
+    mirrorReflection,
+    onMirrorReflectionSpent,
     handleFoeReplacement,
     applyEndOfTurnEffects,
     finishVictory,
@@ -407,6 +412,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
         move, attackerSide, casterUid: attacker.uid, targetUid: defender.uid,
         startedAt: performance.now(), seed: currentTurn * 73 + attacker.dexNumber * 17,
         willHit: projectile?.willHit ?? (!result.missed && result.effectiveness > 0), missed: result.missed,
+        rank: attacker.skillRanks?.[move.id] ?? 1,
       }
       if (move.category !== 'Status') {
         if (attackerSide === 'player') setPlayerAnim('lunge')
@@ -742,7 +748,13 @@ export function useBattle(options: UseBattleOptions): BattleState {
       let fieldType = resonance.lastType
       let comboCount = resonance.comboCount
 
-      const foeMove = pickBotMove(fTeam[fIdx], pTeam[pIdx], difficulty, playerHasRocks)
+      const reflected = mirrorReflection && mirrorReflection.pp > 0 ? mirrorReflection : null
+      const foeMove = reflected ?? pickBotMove(fTeam[fIdx], pTeam[pIdx], difficulty, playerHasRocks)
+      if (reflected) {
+        appendLog({ turn: currentTurn, side: 'foe', kind: 'status',
+          text: `${fTeam[fIdx].name} kopyaladığı ${reflected.name} hamlesini yansıttı.` })
+        onMirrorReflectionSpent?.()
+      }
 
       const playerFirst =
         turnOrder(
@@ -980,6 +992,8 @@ export function useBattle(options: UseBattleOptions): BattleState {
       playerHasRocks,
       playerTeam,
       relicIds,
+      mirrorReflection,
+      onMirrorReflectionSpent,
       resonance.comboCount,
       resonance.lastType,
       setHoveredMoveIdx,

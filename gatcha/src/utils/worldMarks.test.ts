@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  activeMarks, addMark, iceBridges, iceCrossing, markAt, markClosing, markFromElements,
-  markRemainingMs, MARK_LIMIT, MARK_TTL_MS, type WorldMark,
+  activeMarks, addMark, encounterMultiplier, iceBridges, iceCrossing, markAt, markClosing, markFromElements,
+  markRemainingMs, stepAllowed, MARK_ENCOUNTER_MULTIPLIER, MARK_LIMIT, MARK_TTL_MS, type WorldMark,
 } from './worldMarks'
 import { WORLD_REGIONS } from '../data/worldMaps'
 
@@ -81,8 +81,7 @@ describe('ömür ve kapanış', () => {
   })
 })
 
-describe('buz geçişi', () => {
-  it('Azure kıyısında güvenli geçiş bulur', () => {
+describe('buz geçişi', () => {  it('Azure kıyısında güvenli geçiş bulur', () => {
     const bridges = iceBridges(azure)
     expect(bridges.length).toBeGreaterThan(0)
     for (const bridge of bridges) {
@@ -117,5 +116,46 @@ describe('buz geçişi', () => {
   it('süresi biten buz izi geçişi kapatır', () => {
     const marks = addMark([], { regionId: 'azure-coast', x: 2, y: 12, kind: 'ice', now: 0, sourceUid: 'u' })
     expect(iceCrossing(azure, marks, MARK_TTL_MS).size).toBe(0)
+  })
+})
+
+describe('adım izni', () => {
+  it('buz köprüsü etkinken su karesi geçilebilir', () => {
+    expect(stepAllowed('water', true)).toBe(true)
+  })
+
+  it('buz köprüsü yokken su kareyi kapatır', () => {
+    expect(stepAllowed('water', false)).toBe(false)
+  })
+
+  it('duvar her durumda kapalı kalır', () => {
+    expect(stepAllowed('wall', true)).toBe(false)
+    expect(stepAllowed('wall', false)).toBe(false)
+  })
+
+  it('çim ve yol her durumda açık', () => {
+    expect(stepAllowed('grass', false)).toBe(true)
+    expect(stepAllowed('path', false)).toBe(true)
+  })
+
+  it('tanımsız karo kapalı', () => {
+    expect(stepAllowed(undefined, true)).toBe(false)
+  })
+})
+
+describe('karşılaşma çarpanı', () => {
+  it('izi olan karede 1,5 döner', () => {
+    const marks = addMark([], { regionId: 'azure-coast', x: 2, y: 12, kind: 'fire', now: 0, sourceUid: 'u' })
+    expect(encounterMultiplier(marks, 10, 'azure-coast', 2, 12)).toBe(MARK_ENCOUNTER_MULTIPLIER)
+  })
+
+  it('izi olmayan karede 1 döner', () => {
+    const marks = addMark([], { regionId: 'azure-coast', x: 2, y: 12, kind: 'fire', now: 0, sourceUid: 'u' })
+    expect(encounterMultiplier(marks, 10, 'azure-coast', 5, 5)).toBe(1)
+  })
+
+  it('süresi biten iz çarpanı düşürür', () => {
+    const marks = addMark([], { regionId: 'azure-coast', x: 2, y: 12, kind: 'fire', now: 0, sourceUid: 'u' })
+    expect(encounterMultiplier(marks, MARK_TTL_MS, 'azure-coast', 2, 12)).toBe(1)
   })
 })

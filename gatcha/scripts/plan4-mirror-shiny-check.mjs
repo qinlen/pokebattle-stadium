@@ -14,7 +14,7 @@ const chrome = process.env.CHROME_PATH ?? [
 const browser = await chromium.launch({ executablePath: chrome, headless: true })
 const errors = []
 
-async function newMapPage(query = '?plan4=1&mapdebug=1') {
+async function newMapPage(query = '?qa=1&plan4=1&mapdebug=1') {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
   const page = await context.newPage()
   page.on('pageerror', (error) => errors.push(error.message))
@@ -181,7 +181,7 @@ if (sections.includes('mirror')) {
 
 // ---------- B) Ayna: Shiny varyantı ----------
 if (sections.includes('shiny')) {
-  const page = await newMapPage('?plan4=1&shiny=1&mapdebug=1')
+  const page = await newMapPage('?qa=1&plan4=1&shiny=1&mapdebug=1')
   await enterBattle(page)
   const shinyAtStart = await readShiny(page)
   const turn1 = await readBattle(page)
@@ -245,7 +245,7 @@ if (sections.includes('giant')) {
 
 // ---------- D) Dev + Shiny: parça kesintisi Shiny varyantında ----------
 if (sections.includes('giantshiny')) {
-  const page = await newMapPage('?plan4=1&shiny=1&mapdebug=1')
+  const page = await newMapPage('?qa=1&plan4=1&shiny=1&mapdebug=1')
   await gotoRegion(page, 'Obsidian')
   await enterBattle(page)
   const shinyAtStart = await readShiny(page)
@@ -270,7 +270,7 @@ if (sections.includes('giantshiny')) {
 
 // ---------- E) Dev + Shiny: zırh açma ve kalkan bonusu ----------
 if (sections.includes('armor')) {
-  const page = await newMapPage('?plan4=1&shiny=1&mapdebug=1&qaHp=4000')
+  const page = await newMapPage('?qa=1&plan4=1&shiny=1&mapdebug=1&qaHp=4000')
   await gotoRegion(page, 'Obsidian')
   await enterBattle(page)
   const shinyAtStart = await readShiny(page)
@@ -321,7 +321,7 @@ if (sections.includes('armor')) {
 
 // ---------- E2) Dev + Shiny: kalkan sıfıra inince kırılma turu sayacı ----------
 if (sections.includes('break')) {
-  const page = await newMapPage('?plan4=1&shiny=1&mapdebug=1&qaHp=4000&qaShield=1')
+  const page = await newMapPage('?qa=1&plan4=1&shiny=1&mapdebug=1&qaHp=4000&qaShield=1')
   await gotoRegion(page, 'Obsidian')
   await enterBattle(page)
   const timeline = []
@@ -371,7 +371,7 @@ if (sections.includes('break')) {
 
 // ---------- E3) Dev + Shiny: zırh bonusu kalan kalkanı tam sıfıra indirir ----------
 if (sections.includes('boundary')) {
-  const page = await newMapPage('?plan4=1&shiny=1&mapdebug=1&qaHp=4000&qaShield=2')
+  const page = await newMapPage('?qa=1&plan4=1&shiny=1&mapdebug=1&qaHp=4000&qaShield=2')
   await gotoRegion(page, 'Obsidian')
   await enterBattle(page)
   const timeline = []
@@ -422,7 +422,7 @@ if (sections.includes('boundary')) {
 
 // ---------- E4) Savunma duruşu: tur sonunda +1 kalkan ----------
 if (sections.includes('guard')) {
-  const page = await newMapPage('?plan4=1&mapdebug=1&qaHp=4000&qaPlayerShield=1')
+  const page = await newMapPage('?qa=1&plan4=1&mapdebug=1&qaHp=4000&qaPlayerShield=1')
   await gotoRegion(page, 'Obsidian')
   await enterBattle(page)
   const timeline = []
@@ -462,7 +462,7 @@ if (sections.includes('guard')) {
 
 // ---------- E5) Savunma duruşu: gerçek hasar sonrası yenilenme (yapay kalkan yok) ----------
 if (sections.includes('guardreal')) {
-  const page = await newMapPage('?plan4=1&mapdebug=1&qaHp=4000')
+  const page = await newMapPage('?qa=1&plan4=1&mapdebug=1&qaHp=4000')
   await gotoRegion(page, process.env.GUARD_REGION ?? 'Obsidian')
   await enterBattle(page)
   const timeline = []

@@ -270,7 +270,7 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
 
       {activeVfx && activeVfx.casterUid === (activeVfx.attackerSide === 'player' ? playerMon : foeMon).uid &&
         activeVfx.targetUid === (activeVfx.attackerSide === 'player' ? foeMon : playerMon).uid && (
-          <MoveEffect cast={activeVfx} playerArt={playerArt} foeArt={foeArt} />
+          <MoveEffect cast={activeVfx} playerArt={playerArt} foeArt={foeArt} rank={activeVfx?.rank ?? 1} />
         )}
 
       {result && <BattleResult result={result} foeArt={foeArt} />}

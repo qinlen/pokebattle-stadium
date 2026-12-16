@@ -15,7 +15,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
 const errors = []
 page.on('pageerror', (error) => errors.push(error.message))
 
-await page.goto(`${base}?plan4=1`, { waitUntil: 'networkidle' })
+await page.goto(`${base}?qa=1&plan4=1`, { waitUntil: 'networkidle' })
 await page.getByRole('button', { name: /Maceraya Başla/ }).click()
 await page.waitForSelector('.map-window', { timeout: 15000 })
 await page.waitForTimeout(1200)

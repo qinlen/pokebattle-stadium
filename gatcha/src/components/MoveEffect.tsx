@@ -43,6 +43,7 @@ export interface MoveCast {
   seed: number
   willHit: boolean
   missed: boolean
+  rank?: number
 }
 
 interface Props {

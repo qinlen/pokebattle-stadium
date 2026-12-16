@@ -698,6 +698,12 @@ export const MapStage: React.FC<MapStageProps> = ({
       data-overview={overview}
       data-lighting={region.id}
       data-map-phase={tint?.phase ?? 'day'}
+      data-player-pos={`${playerPos.x},${playerPos.y}`}
+      data-trail-step={trail ? trail.stepIndex : -1}
+      data-trail-steps={trail ? trail.steps.length : 0}
+      data-trail-next={trail ? `${trail.steps[trail.stepIndex]?.x ?? -1},${trail.steps[trail.stepIndex]?.y ?? -1}` : ''}
+      data-ice-count={iceTiles?.size ?? 0}
+      data-ice-tiles={iceTiles ? [...iceTiles].join(' ') : ''}
       style={{
         '--night': tint?.nightAmount ?? 0,
         '--twilight': tint?.twilight ?? 0,

@@ -255,6 +255,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
           {tacticalMode && (
             <span className="shield-count" data-broken={mon.brokenTurns > 0} data-broken-turns={mon.brokenTurns}
               data-side={foe ? 'foe' : 'player'} data-shield={mon.shield} data-shield-max={mon.maxShield}
+              data-hp={mon.currentHp} data-hp-max={mon.maxHp}
               data-break-peak={breakPeak}
               title={mon.brokenTurns > 0
                 ? `Kalkan ${mon.brokenTurns} tur daha kırık kalacak: alınan hasar %35 artar, hız %35 azalır.`
