@@ -25,6 +25,8 @@ interface MapStageProps {
   region: WorldRegion
   period: EncounterPeriod
   playerPos: GridPoint
+  eventSteps?: number
+  memoryCount?: number
   facing: FacingDir
   isMoving: boolean
   isRunning: boolean
@@ -173,6 +175,8 @@ export const MapStage: React.FC<MapStageProps> = ({
   region,
   period,
   playerPos,
+  eventSteps,
+  memoryCount,
   facing,
   isMoving,
   isRunning,
@@ -704,6 +708,8 @@ export const MapStage: React.FC<MapStageProps> = ({
       data-trail-next={trail ? `${trail.steps[trail.stepIndex]?.x ?? -1},${trail.steps[trail.stepIndex]?.y ?? -1}` : ''}
       data-ice-count={iceTiles?.size ?? 0}
       data-ice-tiles={iceTiles ? [...iceTiles].join(' ') : ''}
+      data-event-steps={eventSteps ?? 0}
+      data-wild-memory={memoryCount ?? 0}
       style={{
         '--night': tint?.nightAmount ?? 0,
         '--twilight': tint?.twilight ?? 0,

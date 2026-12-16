@@ -22,8 +22,9 @@ import {
   PokemonInstance,
   ThemeMode,
 } from '../types/battle'
-import { ItemBadgeIcon, PokeballIcon, TrainerAvatar } from './TypeIcons'
+import { ItemBadgeIcon, PokeballIcon, TrainerAvatar, TypeIcon } from './TypeIcons'
 import { damageRange, statusNames } from '../utils/moveRules'
+import { TYPE_STYLES, typeNames } from '../data/typeChart'
 import { ShinyBadge } from './PokemonSprite'
 import { chanceLabel, SHINY_ODDS, tierLabel } from '../data/encounters'
 import { xpNeededForLevel } from '../data/fullPokedexDb'
@@ -202,6 +203,15 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
           <button className="inspect-mon" onClick={foe ? onInspectFoe : onInspectPlayer} title={`${mon.name} bilgileri`}>
             <Info size={16} />
           </button>
+        </div>
+        <div className="type-row" data-types={mon.types.join(' ')} data-side={foe ? 'foe' : 'player'}
+          title={`Tür: ${mon.types.map(t => typeNames[t]).join(' / ')}`}>
+          {mon.types.map(t => (
+            <span key={t} className={`type-chip ${TYPE_STYLES[t].pillBg} ${TYPE_STYLES[t].pillText}`} data-type={t}>
+              <TypeIcon type={t} className="w-3 h-3" colored />
+              {typeNames[t]}
+            </span>
+          ))}
         </div>
         <div className="health-track" role="meter" aria-label={`${mon.name} canı`} aria-valuemin={0} aria-valuemax={mon.maxHp} aria-valuenow={mon.currentHp}>
           {foe && previewDropPct > 0 && (

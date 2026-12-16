@@ -6,6 +6,7 @@ import { vfxScale } from '../utils/vfxQuality'
 let Q = 1
 const count = (base: number) => Math.max(1, Math.round(base * Q))
 import { PokemonSprite } from './PokemonSprite'
+import { individualLook, lookStyle } from '../utils/individuality'
 
 export const FAINT_MS = 820
 const { sin, cos, PI } = Math
@@ -276,13 +277,19 @@ export function BattlePresence({ mon, side, anim, aura, lingerUntil = 0 }: Props
     }
   }, [currentHp, brokenTurns, status, fainted, awakened, dir, color, lingerUntil, mon.uid])
 
+  // Bireyin görünümü yalnız uid'den türetilir; boy hitbox veya stat değiştirmez.
+  const look = individualLook(mon.uid, mon.ivs, mon.speciesId)
+
   return (
     <div className="relative" data-battle-side={side} data-presence={fainted ? 'faint' : anim} data-condition={brokenTurns ? 'broken' : status}>
       <div ref={body} style={{ opacity: fainted ? 0 : 1 }}>
         <div className={motion}>
           <div
             data-dragon-dance-aura={aura ? 'active' : undefined}
-            style={aura ? { filter: 'drop-shadow(0 0 3px #b470ed9c) drop-shadow(0 0 9px #9050e650)' } : undefined}
+            data-mon-scale={look.scale}
+            data-mon-pattern={look.pattern}
+            data-mon-highlight={look.highlight}
+            style={{ ...lookStyle(look), ...(aura ? { filter: 'drop-shadow(0 0 3px #b470ed9c) drop-shadow(0 0 9px #9050e650)' } : {}) }}
           >
             <PokemonSprite
               measureFoot

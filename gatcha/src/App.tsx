@@ -86,8 +86,8 @@ import { makeVfxEvent, type VfxEvent, type VfxKind, type VfxSide } from './types
 import { prefetchSprite, spriteChain, spriteKey } from './utils/spriteLoader'
 import { setVfxQuality, getVfxQuality, type VfxQuality } from './utils/vfxQuality'
 import { EXPLORED_STORAGE_KEY, loadExploration, saveExploration, type ExplorationMap } from './utils/exploration'
-import { activeMarks, addMark, encounterMultiplier, iceCrossing, markFromElements, stepAllowed, type WorldMark } from './utils/worldMarks'
-import { rememberWild, returnEligible, completeReturn, memoryFor, type RememberedWild } from './utils/wildMemory'
+import { activeMarks, addMark, encounterMultiplier, iceCrossing, markAt, markFromElements, stepAllowed, type WorldMark } from './utils/worldMarks'
+import { rememberWild, returnEligible, completeReturn, memoryFor, missPeriod, type RememberedWild } from './utils/wildMemory'
 import { applyField, EMPTY_FIELD, type FieldState } from './utils/battleField'
 import {
   checkEvent,
@@ -290,6 +290,12 @@ export function App() {
   const [naturalEvent, setNaturalEvent] = useState<NaturalEvent | null>(saved?.naturalEvent ?? null)
   const naturalEventRef = useRef<NaturalEvent | null>(saved?.naturalEvent ?? null)
   const eventSteps = useRef(saved?.eventSteps ?? 0)
+  const [eventStepCount, setEventStepCount] = useState(saved?.eventSteps ?? 0)
+  const qaEventSeeded = useRef(false)
+  const setEventSteps = useCallback((value: number) => {
+    eventSteps.current = value
+    setEventStepCount(value)
+  }, [])
   const lastEventClosedAt = useRef<number | null>(saved?.lastEventClosedAt ?? null)
   const [specialKind, setSpecialKind] = useState<'mirror' | 'giant' | null>(saved?.specialKind ?? null)
   const [wildMemory, setWildMemory] = useState<RememberedWild[]>(saved?.wildMemory ?? [])
@@ -304,6 +310,15 @@ export function App() {
   // Ayna yansıtması rakip hamlesi seçilirken senkron okunmalı; state güncelleyicisi ertelenebilir.
   const mirrorStateRef = useRef(mirrorState)
   mirrorStateRef.current = mirrorState
+  // Bölge değişince aktif doğa olayı o bölgede kalır: olay başka bölgeye taşınmaz.
+  const clearEventOnRegionChange = useCallback(() => {
+    if (!naturalEventRef.current) return
+    naturalEventRef.current = null
+    setNaturalEvent(null)
+    setSpecialEncounter(null)
+    setEventSteps(0)
+    setMapBanner('Bölge değişti · doğa olayı geride kaldı')
+  }, [setEventSteps])
   const giantShieldBonusRef = useRef(0)
 
   useEffect(() => {
@@ -387,6 +402,9 @@ export function App() {
   // QA tohumlaması yalnız ?qa=1&plan4=1 ile ve yalnız geliştirmede çalışır.
   useEffect(() => {
     if (!qaActive || !qa.has('plan4')) return
+    // Ölçüm için olay sayacı tohumlanır; yalnız bu oturumda geçerli.
+    const seedSteps = Number(qa.get('qaEventSteps') ?? 0)
+    if (seedSteps > 0) setEventSteps(seedSteps)
     const planned = planTrail(currentRegion, currentRegion.spawn, { now: Date.now(), length: 3 })
     if (planned) setTrail(planned)
     const now = Date.now()
@@ -396,13 +414,14 @@ export function App() {
       { id: 'qa-ice', regionId: currentRegion.id, x: spots[1]?.x ?? spots[0].x, y: spots[1]?.y ?? spots[0].y, kind: 'ice', createdAt: now + 1, expiresAt: now + 120_000, sourceUid: 'qa' },
     ])
     const profile = eventProfile(currentRegion.id)
-    if (profile) {
+    if (profile && qa.has('qaEvent') && !qaEventSeeded.current) {
+      qaEventSeeded.current = true
       const seeded = startEvent(currentRegion.id, profile.kind, profile.kind === 'giant' ? 'skarmory' : 'eevee', 'qa-event', now, 24, 0.05)
       naturalEventRef.current = seeded
       setNaturalEvent(seeded)
       setSpecialKind(profile.kind)
     }
-  }, [currentRegion, qaActive, qa])
+  }, [currentRegion, qaActive, qa, setEventSteps])
 
   // Persist RPG Save automatically
   useEffect(() => {
@@ -1063,6 +1082,13 @@ export function App() {
           now: Date.now(),
         }))
       }
+      // Uygun olup bu karşılaşmada seçilmeyen hatıralar bir dönem kaçırmış sayılır.
+      if (!forced) {
+        setWildMemory(list => list.map(item =>
+          item.uid !== remembered?.uid && returnEligible(item, Date.now(), currentRegion.id).eligible
+            ? missPeriod(item)
+            : item))
+      }
       const evt = naturalEventRef.current
       const target = evt && evt.regionId === currentRegion.id
         ? {
@@ -1201,7 +1227,7 @@ export function App() {
 
       // Doğa olayı yalnız geçerli arazi adımında ilerler; menü, ışınlanma ve bekleme sayılmaz.
       if (!naturalEventRef.current && (tile === 'ground' || tile === 'path' || tile === 'grass' || tile === 'crystal' || tile === 'bridge' || tile === 'stairs')) {
-        eventSteps.current += 1
+        setEventSteps(eventSteps.current + 1)
         const time = gameTimeAt(readCycleMs())
         const profile = eventProfile(currentRegion.id)
         if (profile) {
@@ -1215,7 +1241,7 @@ export function App() {
             activeEvent: null,
             teamUsable: rpgParty.some((m) => !m.fainted && m.currentHp > 0),
             routeFree: trail === null || trail.expiresAt <= Date.now(),
-            rand: Math.random,
+            rand: qaActive && qa.has('qaEventRoll') ? () => Number(qa.get('qaEventRoll')) : Math.random,
           })
           if (check.ok) {
             const pool = rollWildPokemonForRegion(currentRegion, false, 10, time.period)
@@ -1224,18 +1250,18 @@ export function App() {
               ? pickGiantSpecies(encountersFor(currentRegion, time.period).map(entry => entry.mon.speciesId))
               : null
             if (profile.kind === 'giant' && !giantPick) {
-              eventSteps.current = 0
+              setEventSteps(0)
             } else {
               const seeded = startEvent(currentRegion.id, profile.kind, giantPick ?? pool.speciesId, `event-${Date.now()}`, Date.now(), eventSteps.current, check.roll)
               naturalEventRef.current = seeded
               setNaturalEvent(seeded)
               setSpecialEncounter({ id: seeded.id, uid: seeded.targetUid, completed: false })
-              eventSteps.current = 0
+              setEventSteps(0)
               setMapBanner(`${EVENT_PHASE_LABEL.omen} · ${profile.omen}`)
             }
           } else {
             // Başarısız çekiliş sayacı sıfırlar: olay ancak yeni 24 uygun adımda yeniden denenir.
-            eventSteps.current = 0
+            setEventSteps(0)
           }
         }
       }
@@ -1250,6 +1276,7 @@ export function App() {
           setMapBanner('Geçit kilitli · ' + gate.requirement)
         } else if (gate.next) {
           const nextReg = gate.next
+          clearEventOnRegionChange()
           setCurrentRegionId(nextReg.id)
           setPlayerPos(nextReg.spawn)
           setMapBanner(`${nextReg.name} · Vahşi Lv.${nextReg.levelRange[0]}–${nextReg.levelRange[1]}`)
@@ -1258,7 +1285,8 @@ export function App() {
       } else if (tile === 'shrine') {
         if (Math.random() < 0.65) triggerWildEncounter(true)
         else setMapBanner('Nadir Sunak efsanevi bir enerjiyle parlıyor...')
-      } else if (tile === 'grass' || tile === 'crystal' || onIce) {
+      } else if (tile === 'grass' || tile === 'crystal' || onIce || markAt(worldMarks, Date.now(), currentRegion.id, nx, ny)) {
+        // İşaretli karede av oranı 1,5 katına çıkar; işaret düz zeminde de çekiliş başlatır.
         if (Math.random() < 0.28 * encounterMultiplier(worldMarks, Date.now(), currentRegion.id, nx, ny)) {
           triggerWildEncounter(false)
           return
@@ -1279,6 +1307,10 @@ export function App() {
     [
       currentRegion,
       badges,
+      clearEventOnRegionChange,
+      qa,
+      qaActive,
+      setEventSteps,
       handleChallengeNpc,
       handleHealParty,
       playerPos.x,
@@ -1426,6 +1458,21 @@ export function App() {
           party.length < 4 ? 'Takıma eklendi' : 'PC kutusuna gönderildi', summary].filter(Boolean).join(' · ')
         setMapBanner(message)
         setCatchSummary(summary)
+        // Yakalama da savaş kadar iz bırakır: haritada element işareti oluşur.
+        if (rpgEncounter.kind === 'wild') {
+          const catchMark = markFromElements(playerElements.current)
+          if (catchMark) {
+            setWorldMarks((prev) => addMark(prev, {
+              regionId: rpgEncounter.regionId,
+              x: playerPos.x,
+              y: playerPos.y,
+              kind: catchMark,
+              now: Date.now(),
+              sourceUid: playerUid,
+            }))
+          }
+        }
+        playerElements.current = []
         setPhase('VICTORY')
         setPromptText(message)
         appendLog({
@@ -1504,6 +1551,9 @@ export function App() {
       inventory,
       isRpgBattle,
       markPokedex,
+      playerPos.x,
+      playerPos.y,
+      playerUid,
       mirrorOn,
       playerActive.name,
       playerActive.speciesId,
@@ -2519,6 +2569,8 @@ export function App() {
           trainerName={trainerName}
           region={currentRegion}
           playerPos={playerPos}
+          eventSteps={eventStepCount}
+          memoryCount={wildMemory.length}
           party={rpgParty}
           pcBox={pcBox}
           badges={badges}
@@ -2532,6 +2584,7 @@ export function App() {
           onTeleportRegion={(rid) => {
             const reg = WORLD_REGIONS.find((r) => r.id === rid)
             if (reg) {
+              clearEventOnRegionChange()
               setCurrentRegionId(reg.id)
               setPlayerPos(reg.spawn)
               setMapBanner(`${reg.name} bölgesine seyahat edildi!`)

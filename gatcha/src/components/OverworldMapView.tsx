@@ -60,6 +60,8 @@ interface OverworldMapViewProps {
   trainerName: string
   region: WorldRegion
   playerPos: { x: number; y: number }
+  eventSteps?: number
+  memoryCount?: number
   party: PokemonInstance[]
   pcBox: PokemonInstance[]
   badges: string[]
@@ -97,6 +99,8 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   daylight,
   region,
   playerPos,
+  eventSteps,
+  memoryCount,
   party,
   pcBox,
   badges,
@@ -354,6 +358,8 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
             region={region}
             period={daylight.period}
             playerPos={playerPos}
+            eventSteps={eventSteps}
+            memoryCount={memoryCount}
             facing={facing}
             isMoving={isMoving}
             isRunning={isRunning}

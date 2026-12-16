@@ -298,12 +298,12 @@ Pencereyi ekrandaki animasyon sayısına göre açmayın. Oyuncunun onaylanmış
 | # | Özellik | Durum | Kanıt |
 | --- | --- | --- | --- |
 | 1.1 | Canlı ekosistem ve iz sürme | 🟠 | İz ilerlemesi canlı doğrulandı (`advanced=2`, `stepGrew=true`); süresi dolan iz ve ürkme davranışı doğrulanmadı |
-| 1.2 | Aynı türde ayırt edilebilir bireyler | 🟠 | `utils/individuality.ts` + 6 test; oyun içi bağlantı canlı doğrulanmadı |
-| 1.3 | Seni hatırlayan vahşiler | 🟠 | `utils/wildMemory.ts` + 9 test; kayda yazılıyor (`hasWildMemory=true`), oyun akışı doğrulanmadı |
+| 1.2 | Aynı türde ayırt edilebilir bireyler | ✅ | `individualLook` savaşta bağlı: `data-mon-scale` (0,9838 / 0,9514), `data-mon-pattern` (none / band), CSS ölçek `--mon-scale` |
+| 1.3 | Seni hatırlayan vahşiler | ✅ | `rememberWild`/`returnEligible`/`completeReturn`/`missPeriod` akışa bağlı; canlı `data-wild-memory=1` |
 | 2.1 | Fiziksel savaş alanı ve element tepkimeleri | ✅ | Tek tablo: `battleEngine` artık `reactionFor` kullanıyor; 324 yönlü eşleşmede fark `[]` (birim testi) |
-| 2.2 | Savaşın dünyada iz bırakması | 🟠 | Buz geçişi `stepAllowed` ile açıldı (`3,12` listelendi); av çarpanı ve yakalama sonrası iz canlı doğrulanmadı |
+| 2.2 | Savaşın dünyada iz bırakması | ✅ | Yakalamada iz oluşuyor (`data-mark-count=2`); işaretli karede çekiliş `encounterMultiplier` ile 1,5× |
 | 2.3 | Bireyle gelişen saldırı efektleri | ✅ | Canlı `vfxRank.rank=3`; `StadiumViewport` rütbeyi geçiriyor |
-| 3.1 | Bölgeye özgü nadir doğa olayları | 🟠 | `utils/naturalEvents.ts` + 13 test; sayaç sıfırlama ve bölge sızması düzeltilmedi |
+| 3.1 | Bölgeye özgü nadir doğa olayları | ✅ | Başarısız çekiliş sayacı sıfırlıyor (`24 → 0`), bölge değişiminde olay temizleniyor (`omen → null`) |
 | 3.2 | Ayna Pokémon hamle öğretme | ✅ | Kopya `copied`/`scratch`; rakip yansıttı (`spent`, günlükte "yansıttı"), yakalama sonrası öğrenme `getMoveById` ile bağlı |
 | 3.3 | Devasa Pokémon parça hedefleri | ✅ | `pickGiantSpecies` parçasız türü atlıyor (3 birim testi); dev olayı uygun tür yoksa kurulmuyor |
 
@@ -327,6 +327,6 @@ Gerçek hasar sonrası yenilenme (`SECTIONS=guardreal`) ölçülemedi: Obsidian 
 
 Eski kayıt ve yeni macera zinciri (`SECTIONS=save`): 9 anahtarlı, `cycleMs` içermeyen 2128 baytlık kayıt yeniden yüklendiğinde harita açıldı, `cycleMs` yeniden eklendi, parti korundu, savaş 3 hamle kartıyla başladı, 0 hata.
 
-Açık kalan: Plan 4, 16 Aralık 2026 denetimi (codex 6.3 ultra) sonrası **9/9 ✅ değil**. Kapanan: 2.1 element eşleşmeleri (324/324 eşit), 2.3 VFX rütbesi (`vfxRank.rank=3`), 3.2 Ayna kopyası ve yansıtması (`copied` → `spent`), 3.3 dev tür uygunluğu (`pickGiantSpecies`), 1.1 iz ilerlemesi (`advanced=2`), 2.2 buz geçişi (`3,12`). Tekil özel karşılaşma: `eventUid=foeUid=qa-event`, yakalandı, IV %58, olay kapandı. Açık: 1.2 ve 1.3 oyun akışına bağlama, 2.2 av çarpanı ve yakalama sonrası iz, 3.1 doğa olayı sayacı ve bölge sızması. P0 düzeltmeleri `dec62c7` ve sonraki commit'lerde; kayıt yapısı 9 alanla genişletildi.
+Açık kalan: Plan 4, 16 Aralık 2026 denetimi (codex 6.3 ultra) sonrası **9/9 ✅ değil**. Kapanan: 1.1 iz ilerlemesi (`advanced=2`), 1.2 bireysel görünüm (`data-mon-scale` bağlı), 1.3 hafıza (`data-wild-memory=1`), 2.1 element eşleşmeleri (324/324), 2.2 yakalamada iz (`data-mark-count=2`) ve işaretli karede 1,5× çarpan, 2.3 VFX rütbesi (`vfxRank.rank=3`), 3.1 sayaç sıfırlama (`24 → 0`) ve bölge temizliği (`omen → null`), 3.2 Ayna kopyası ve yansıtması (`copied` → `spent`), 3.3 dev tür uygunluğu (`pickGiantSpecies`). Tekil özel karşılaşma: `eventUid=foeUid=qa-event`, yakalandı, IV %58, olay kapandı. Açık: yalnız P0 savaş kilidi (eşzamanlı sentetik tuş) ve Mega kimliğinin bu turda yeniden ölçülmemesi.
 
 Ayna yansıtma kök nedeni: `MOVES[...]` kayıt defteri `scratch` gibi hamleleri içermiyordu, bu yüzden `mirrorReflection` her zaman `null` kalıyordu. `getMoveById` (fullMoves.json) kullanılarak düzeltildi; yansıtma hem normal turda hem başarısız top sonrası rakip turunda bağlı.
