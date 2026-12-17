@@ -262,6 +262,73 @@ describe('previewMoveOutcome', () => {
   })
 })
 
+describe('previewMoveOutcome kalkan kırma önizlemesi', () => {
+  const ember: MoveInstance = {
+    id: 'ember',
+    name: 'Ember',
+    type: 'Fire',
+    category: 'Special',
+    power: 40,
+    accuracy: 100,
+    maxPp: 25,
+    pp: 25,
+    description: 'Ember',
+  }
+  const mods = { tacticalMode: true, weather: 'clear' as const, lastFieldType: null }
+
+  it('süper etkili hamle iki kalkan puanı kırar', () => {
+    const preview = previewMoveOutcome(mon('charmander'), { ...mon('bulbasaur'), shield: 3, maxShield: 3 }, ember, mods)
+    expect(preview.shieldDamage).toBe(2)
+    expect(preview.shieldBreak).toBe(2)
+    expect(preview.breaksShield).toBe(false)
+  })
+
+  it('kalan kalkana eşit kırma puanı kalkanı kırar', () => {
+    const preview = previewMoveOutcome(mon('charmander'), { ...mon('bulbasaur'), shield: 2, maxShield: 3 }, ember, mods)
+    expect(preview.shieldBreak).toBe(2)
+    expect(preview.breaksShield).toBe(true)
+  })
+
+  it('kalandan büyük kırma puanı yalnız kalan kadar düşürür', () => {
+    const preview = previewMoveOutcome(mon('charmander'), { ...mon('bulbasaur'), shield: 1, maxShield: 3 }, ember, mods)
+    expect(preview.shieldBreak).toBe(1)
+    expect(preview.breaksShield).toBe(true)
+  })
+
+  it('zırh bonusu toplam kırma puanına eklenir', () => {
+    const preview = previewMoveOutcome(mon('charmander'), { ...mon('bulbasaur'), shield: 3, maxShield: 3 }, tackle, { ...mods, shieldBonus: 1 })
+    expect(preview.shieldDamage).toBe(0)
+    expect(preview.shieldBreak).toBe(1)
+    expect(preview.breaksShield).toBe(false)
+  })
+
+  it('taktik mod kapalıyken veya kalkan yokken önizleme sıfırdır', () => {
+    const defender = { ...mon('bulbasaur'), shield: 3, maxShield: 3 }
+    const off = previewMoveOutcome(mon('charmander'), defender, ember, { tacticalMode: false, weather: 'clear' as const, lastFieldType: null })
+    expect(off.shieldBreak).toBe(0)
+    expect(off.breaksShield).toBe(false)
+    const noShield = previewMoveOutcome(mon('charmander'), { ...defender, shield: 0 }, ember, mods)
+    expect(noShield.shieldBreak).toBe(0)
+    expect(noShield.breaksShield).toBe(false)
+  })
+
+  it('bağışıklık ve durum hamlesi kalkan kırmaz', () => {
+    const immune = previewMoveOutcome(mon('charmander'), { ...mon('gastly'), shield: 3, maxShield: 3 }, tackle, mods)
+    expect(immune.shieldBreak).toBe(0)
+    expect(immune.breaksShield).toBe(false)
+    const status = { ...tackle, id: 'growl', category: 'Status' as const, power: 0 }
+    const st = previewMoveOutcome(mon('charmander'), { ...mon('bulbasaur'), shield: 3, maxShield: 3 }, status, mods)
+    expect(st.shieldBreak).toBe(0)
+    expect(st.breaksShield).toBe(false)
+  })
+
+  it('bağışık hamlede zırh bonusu kalkan kırmaz', () => {
+    const immune = previewMoveOutcome(mon('charmander'), { ...mon('gastly'), shield: 3, maxShield: 3 }, tackle, { ...mods, shieldBonus: 1 })
+    expect(immune.shieldBreak).toBe(0)
+    expect(immune.breaksShield).toBe(false)
+  })
+})
+
 describe('applyShieldDamage', () => {
   it('kalkanı vuruş ve bonus toplamı kadar düşürür', () => {
     expect(applyShieldDamage(3, 1, 1)).toEqual({ shield: 1, broke: false, overflow: 0 })

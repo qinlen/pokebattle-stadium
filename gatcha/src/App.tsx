@@ -802,6 +802,7 @@ export function App() {
 
   const movePreviews = useMemo(() => {
     if (!playerActive || !foeActive) return []
+    const shieldBonus = giantOn && giantState?.target === 'body' && giantState.armorOpen && giantState.shieldBonus === 0 ? 1 : 0
     return battleMoves.map((mv) =>
       previewMoveOutcome(playerActive, foeActive, mv, {
         tacticalMode,
@@ -810,9 +811,10 @@ export function App() {
         lastFieldType: resonance.lastType,
         overdriveActive,
         relicIds,
+        shieldBonus,
       }),
     )
-  }, [battleMoves, foeActive, overdriveActive, playerActive, relicIds, resonance.lastType, stance, tacticalMode, weather])
+  }, [battleMoves, foeActive, giantOn, giantState, overdriveActive, playerActive, relicIds, resonance.lastType, stance, tacticalMode, weather])
 
   const hoveredPreview =
     phase === 'IDLE' && hoveredMoveIdx !== null && tacticalMode ? movePreviews[hoveredMoveIdx] || null : null

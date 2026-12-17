@@ -47,6 +47,7 @@ export interface MovePreview {
   maxPercent: number
   effectiveness: number
   shieldDamage: number
+  shieldBreak: number
   breaksShield: boolean
   isLethal: boolean
   triggeredReaction: string | null

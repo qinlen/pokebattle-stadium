@@ -72,6 +72,17 @@ interface MoveDeckProps {
   onTriggerOverdrive: () => void
 }
 
+function ShieldPips({ points }: { points: number }) {
+  return (
+    <svg viewBox="0 0 12 14" width="11" height="12" aria-hidden="true" focusable="false">
+      <path d="M6 1 1.5 2.6v4.1c0 3 1.9 5 4.5 6.3 2.6-1.3 4.5-3.3 4.5-6.3V2.6L6 1Z"
+        fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+      {points >= 1 && <path d="M4.6 4.6v4.2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />}
+      {points >= 2 && <path d="M7.4 4.6v4.2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />}
+    </svg>
+  )
+}
+
 function statusSummary(move: MoveInstance, moves: MoveInstance[]) {
   if (move.statusEffect) return statusNames[move.statusEffect.condition]
   if (move.setsHazard) return 'Kaya tuzağı'
@@ -336,8 +347,10 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
             : immune ? (preview.immuneReason ? `${preview.immuneReason} · etkisiz` : 'Etkisiz') : showPreview ? damageRange(preview)
             : move.category === 'Physical' ? 'Fiziksel' : 'Özel'
           const effect = immune || move.pp <= 0 ? '' : tacticalMode && showPreview && preview.triggeredReaction ? 'Rezonans'
-            : showPreview && preview.isLethal ? 'Bitirici' : tacticalMode && showPreview && preview.breaksShield ? 'Kalkan kırar'
+            : showPreview && preview.isLethal ? 'Bitirici'
             : move.id === 'struggle' ? 'Geri tepme' : badge.label
+          const shieldBreak = tacticalMode && showPreview && move.pp > 0 ? preview.shieldBreak : 0
+          const breaksShield = shieldBreak > 0 && preview.breaksShield
 
           const rank = skillRanks?.[move.id] ?? 1
           const mirrorOk = mirrorEligibleIds ? mirrorEligibleIds.has(move.id) : null
@@ -362,6 +375,17 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
                   <span>{typeNames[move.type]}</span>
                   <span className="move-power">{status ? 'Durum' : 'Güç ' + powerLabel(move, skillRanks?.[move.id])}</span>
                   {move.id !== 'struggle' && <span className="move-pp" title="Kalan kullanım hakkı">PP {move.pp}/{move.maxPp}</span>}
+                  {shieldBreak > 0 && (
+                    <span className="move-shield" data-shield-break={shieldBreak}
+                      data-shield-break-warn={breaksShield ? 'true' : undefined}>
+                      <span className="move-shield-badge" role="img" aria-label={`Bu hamle ${shieldBreak} kalkan puanı kırar`}
+                        title={`Bu hamle ${shieldBreak} kalkan puanı kırar`}>
+                        <ShieldPips points={shieldBreak} />
+                        <b>×{shieldBreak}</b>
+                      </span>
+                      {breaksShield && <span className="move-shield-warn">kırar</span>}
+                    </span>
+                  )}
                 </span>
                 <span className="move-rank-bar" aria-hidden="true"><i style={{ width: `${(rank / 3) * 100}%` }} /></span>
                 <span className="move-desc" data-move-desc={move.id} data-move-status={status ? 'true' : 'false'}>

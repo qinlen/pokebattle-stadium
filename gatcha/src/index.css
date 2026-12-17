@@ -2123,6 +2123,39 @@
 .move-effect[data-kind=super] { background: #ccf5e5; color: #075849; }
 .move-effect[data-kind=bonus] { background: #ffeba4; color: #773810; }
 .move-effect[data-kind=not-very] { background: #fde7dd; color: #8b3c24; }
+.move-shield {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  padding: 1px 4px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--type-color) 55%, var(--paper));
+  background: color-mix(in srgb, var(--type-color) 14%, var(--paper));
+  white-space: nowrap;
+}
+.move-shield-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: color-mix(in srgb, var(--type-color) 82%, #0e1933);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.move-shield-badge svg { flex-shrink: 0; }
+.move-shield-warn {
+  display: inline-flex;
+  align-items: center;
+  padding-left: 4px;
+  border-left: 1px solid color-mix(in srgb, var(--type-color) 60%, var(--paper));
+  color: color-mix(in srgb, var(--type-color) 85%, #0e1933);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
 @container (width < 174px) {
   .move-action .move-symbol { display: none; }
   .move-action .move-spec { gap: 3px; font-size: 10px; }

@@ -133,6 +133,7 @@ export interface TacticalModifiers {
   overdriveActive?: boolean
   relicIds?: string[]
   defenderHasMatrix?: boolean
+  shieldBonus?: number
 }
 
 export interface DamageResult {
@@ -374,6 +375,7 @@ export function previewMoveOutcome(
       maxPercent: 0,
       effectiveness: 1,
       shieldDamage: 0,
+      shieldBreak: 0,
       breaksShield: false,
       isLethal: false,
       triggeredReaction: null,
@@ -382,8 +384,12 @@ export function previewMoveOutcome(
   }
 
   const bounds = computeRawDamageBounds(attacker, defender, move, mods)
-  const breaksShield =
-    mods.tacticalMode && defender.shield > 0 && defender.shield - bounds.shieldDamage <= 0
+  const shieldActive = mods.tacticalMode && defender.shield > 0 && bounds.effectiveness > 0
+  const shieldResult = shieldActive
+    ? applyShieldDamage(defender.shield, bounds.shieldDamage, mods.shieldBonus ?? 0)
+    : { shield: defender.shield, broke: false, overflow: 0 }
+  const shieldBreak = shieldActive ? defender.shield - shieldResult.shield : 0
+  const breaksShield = shieldResult.broke
   const survives = defender.currentHp === defender.maxHp &&
     ((defender.ability.id === 'sturdy' && attacker.ability.id !== 'moldbreaker') ||
       (defender.item.id === 'sash' && !defender.itemConsumed))
@@ -400,6 +406,7 @@ export function previewMoveOutcome(
     maxPercent: hpPercent(maxDamage),
     effectiveness: bounds.effectiveness,
     shieldDamage: bounds.shieldDamage,
+    shieldBreak,
     breaksShield,
     isLethal,
     triggeredReaction: bounds.reaction ? bounds.reaction.name : null,
