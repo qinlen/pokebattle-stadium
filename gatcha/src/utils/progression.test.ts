@@ -180,14 +180,21 @@ describe('restoreProgression', () => {
 describe('altın ödülleri', () => {
   it('lider rövanşında rozet ve kaynakları tekrar vermez', () => {
     const rewardBadge = { id: 'meadow-badge', name: 'Meadow Badge', regionName: 'Verdant Meadow', color: '#64c' }
-    const npc = { rewardGold: 650, rewardBadge }
-    expect(trainerRewards(npc, false)).toEqual({ rewardGold: 650, rewardBadge, rewardShards: 2, rewardCrystals: 1 })
-    expect(trainerRewards(npc, true)).toEqual({ rewardGold: 130, rewardBadge: undefined, rewardShards: 0, rewardCrystals: 0 })
+    const npc = { rewardGold: 650, rewardBadge, role: 'boss' as const }
+    expect(trainerRewards(npc, false)).toEqual({ rewardGold: 650, rewardBadge, rewardShards: 1, rewardCrystals: 1, rewardMasterball: 1 })
+    expect(trainerRewards(npc, true)).toEqual({ rewardGold: 98, rewardBadge: undefined, rewardShards: 0, rewardCrystals: 0, rewardMasterball: 0 })
   })
 
-  it('rövanşta ödülün beşte birini verir', () => {
+  it('Master Ball yalnız patronun ilk zaferinde verilir', () => {
+    const rewardBadge = { id: 'meadow-badge', name: 'Meadow Badge', regionName: 'Verdant Meadow', color: '#64c' }
+    expect(trainerRewards({ rewardGold: 650, rewardBadge, role: 'boss' }, false).rewardMasterball).toBe(1)
+    expect(trainerRewards({ rewardGold: 650, rewardBadge, role: 'boss' }, true).rewardMasterball).toBe(0)
+    expect(trainerRewards({ rewardGold: 180, role: 'trainer' }, false).rewardMasterball).toBe(0)
+  })
+
+  it('rövanşta ödülün %15 ini verir', () => {
     expect(trainerGold(100, false)).toBe(100)
-    expect(trainerGold(100, true)).toBe(20)
+    expect(trainerGold(100, true)).toBe(15)
   })
 
   it('vahşi altını seviyeyle artar', () => {

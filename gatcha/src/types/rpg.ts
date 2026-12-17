@@ -80,6 +80,7 @@ export interface RpgEncounterContext {
   rematch?: boolean
   rewardShards?: number
   rewardCrystals?: number
+  rewardMasterball?: number
   regionId: string
   regionName: string
   npcId?: string

@@ -45,16 +45,18 @@ export function restoreProgression(mon: PokemonInstance): PokemonInstance {
 }
 
 export function trainerGold(reward: number, rematch: boolean) {
-  return rematch ? Math.round(reward * 0.2) : reward
+  return rematch ? Math.round(reward * 0.15) : reward
 }
 
-export function trainerRewards(npc: Pick<MapNpc, 'rewardGold' | 'rewardBadge'>, rematch: boolean) {
+export function trainerRewards(npc: Pick<MapNpc, 'rewardGold' | 'rewardBadge' | 'role'>, rematch: boolean) {
   const rewardBadge = rematch ? undefined : npc.rewardBadge
+  const firstBossWin = !rematch && npc.role === 'boss' && Boolean(rewardBadge)
   return {
     rewardGold: trainerGold(npc.rewardGold, rematch),
     rewardBadge,
-    rewardShards: rewardBadge ? 2 : 0,
+    rewardShards: rewardBadge ? 1 : 0,
     rewardCrystals: rewardBadge ? 1 : 0,
+    rewardMasterball: firstBossWin ? 1 : 0,
   }
 }
 
@@ -66,7 +68,7 @@ export function difficulty(foe: number, own: number) {
 export function wildGold(foe: PokemonInstance, teamLevel: number) {
   const bonus = { Common: 1, Uncommon: 1.15, Rare: 1.4, Epic: 1.75, Legendary: 2.2 }
   const scale = bonus[foe.encounterTier ?? 'Common'] * Math.min(1, difficulty(foe.level, teamLevel))
-  return Math.round((14 + 2.3 * foe.level) * scale)
+  return Math.round((8 + 1.4 * foe.level) * scale)
 }
 
 export function levelAfterBattle(mon: PokemonInstance, foes: PokemonInstance[], context: RpgEncounterContext,
