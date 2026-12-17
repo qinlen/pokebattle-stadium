@@ -90,26 +90,42 @@ export function clearSnapshots(): void {
   }
 }
 
-export function exportSaveCode(raw: string): string {
-  const payload = JSON.stringify({ v: 1, save: raw })
-  const bytes = new TextEncoder().encode(payload)
+export interface SavePackageExtras {
+  exploration?: unknown
+}
+
+export interface SavePackage {
+  save: string
+  exploration?: unknown
+}
+
+export function exportSaveCode(raw: string, extras: SavePackageExtras = {}): string {
+  const payload: { v: number; save: string; exploration?: unknown } = { v: 2, save: raw }
+  if (extras.exploration !== undefined) payload.exploration = extras.exploration
+  const bytes = new TextEncoder().encode(JSON.stringify(payload))
   let binary = ''
   bytes.forEach(byte => { binary += String.fromCharCode(byte) })
   return btoa(binary)
 }
 
-export function importSaveCode(code: string): string | null {
+export function importSavePackage(code: string): SavePackage | null {
   const trimmed = code.trim()
   if (!trimmed) return null
   try {
     const binary = atob(trimmed)
     const bytes = Uint8Array.from(binary, char => char.charCodeAt(0))
-    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { v?: number; save?: string }
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { v?: number; save?: string; exploration?: unknown }
     if (typeof parsed.save !== 'string') return null
     const save = JSON.parse(parsed.save) as { party?: unknown }
     if (!Array.isArray(save.party) || !save.party.length) return null
-    return parsed.save
+    return parsed.exploration === undefined
+      ? { save: parsed.save }
+      : { save: parsed.save, exploration: parsed.exploration }
   } catch {
     return null
   }
+}
+
+export function importSaveCode(code: string): string | null {
+  return importSavePackage(code)?.save ?? null
 }

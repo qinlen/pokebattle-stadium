@@ -5,6 +5,7 @@ import {
   clearSnapshots,
   exportSaveCode,
   importSaveCode,
+  importSavePackage,
   loadSnapshots,
   pushSnapshot,
   restoreSnapshot,
@@ -85,6 +86,21 @@ describe('dışa aktarma kodu', () => {
     expect(importSaveCode('')).toBeNull()
     expect(importSaveCode('bozuk')).toBeNull()
     expect(importSaveCode(btoa(JSON.stringify({ v: 1, save: '{"party":[]}' })))).toBeNull()
+  })
+
+  it('tek paket keşif verisini de taşır', () => {
+    const raw = save('çğışü')
+    const exploration = { 'verdant-meadow': { tiles: ['1,1'], rewarded: false } }
+    const pkg = importSavePackage(exportSaveCode(raw, { exploration }))
+    expect(pkg?.save).toBe(raw)
+    expect(pkg?.exploration).toEqual(exploration)
+    expect(importSaveCode(exportSaveCode(raw, { exploration }))).toBe(raw)
+  })
+
+  it('eski sürüm kodu keşifsiz paket olarak okunur', () => {
+    const raw = save('eski')
+    const pkg = importSavePackage(btoa(JSON.stringify({ v: 1, save: raw })))
+    expect(pkg).toEqual({ save: raw })
   })
 })
 
