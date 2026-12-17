@@ -17,20 +17,47 @@ export interface GachaCost {
   amount: number
 }
 
+export const GACHA_RARITY_WEIGHTS: Record<'Standard' | 'Rare' | 'Legendary', number> = {
+  Standard: 70,
+  Rare: 25,
+  Legendary: 5,
+}
+
+export interface GachaOdds {
+  rarity: 'Standard' | 'Rare' | 'Legendary'
+  label: string
+  percent: number
+}
+
+const RARITY_ORDER: Array<'Standard' | 'Rare' | 'Legendary'> = ['Standard', 'Rare', 'Legendary']
+
+export function rarityOdds(): GachaOdds[] {
+  const total = RARITY_ORDER.reduce((sum, rarity) => sum + GACHA_RARITY_WEIGHTS[rarity], 0)
+  return RARITY_ORDER.map((rarity) => ({
+    rarity,
+    label: rarityStyle(rarity).label,
+    percent: Math.round((GACHA_RARITY_WEIGHTS[rarity] / total) * 100),
+  }))
+}
+
 const EMPTY_STATE: GachaState = { pulls: 0, pity: 0 }
+
+export function normalizeGachaState(raw: unknown): GachaState {
+  const parsed = (raw && typeof raw === 'object' ? raw : {}) as Partial<GachaState>
+  const state: GachaState = {
+    pulls: Math.max(0, Math.floor(Number(parsed.pulls) || 0)),
+    pity: Math.max(0, Math.min(GACHA_PITY_LIMIT - 1, Math.floor(Number(parsed.pity) || 0))),
+  }
+  if (typeof parsed.pinnedType === 'string') state.pinnedType = parsed.pinnedType as PokemonType
+  return state
+}
 
 export function loadGachaState(): GachaState {
   if (typeof localStorage === 'undefined') return { ...EMPTY_STATE }
   try {
     const raw = localStorage.getItem(GACHA_STORAGE_KEY)
     if (!raw) return { ...EMPTY_STATE }
-    const parsed = JSON.parse(raw) as Partial<GachaState>
-    const state: GachaState = {
-      pulls: Math.max(0, Math.floor(Number(parsed.pulls) || 0)),
-      pity: Math.max(0, Math.min(GACHA_PITY_LIMIT - 1, Math.floor(Number(parsed.pity) || 0))),
-    }
-    if (typeof parsed.pinnedType === 'string') state.pinnedType = parsed.pinnedType as PokemonType
-    return state
+    return normalizeGachaState(JSON.parse(raw))
   } catch {
     return { ...EMPTY_STATE }
   }
@@ -75,8 +102,32 @@ export function rollGacha<T extends { rarity?: string; types?: PokemonType[] }>(
   const source = guaranteed
     ? pinned.length > 0 ? pinned : legendary.length > 0 ? legendary : pool
     : pool
-  const index = Math.min(source.length - 1, Math.max(0, Math.floor(rng() * source.length)))
-  const pick = source[index]
+  let pick: T
+  if (guaranteed) {
+    const index = Math.min(source.length - 1, Math.max(0, Math.floor(rng() * source.length)))
+    pick = source[index]
+  } else {
+    const buckets = RARITY_ORDER
+      .map((rarity) => ({ rarity, entries: pool.filter((entry) => entry.rarity === rarity) }))
+      .filter((bucket) => bucket.entries.length > 0)
+    if (buckets.length === 0) {
+      const index = Math.min(pool.length - 1, Math.max(0, Math.floor(rng() * pool.length)))
+      pick = pool[index]
+    } else {
+      const totalWeight = buckets.reduce((sum, bucket) => sum + GACHA_RARITY_WEIGHTS[bucket.rarity], 0)
+      let roll = rng() * totalWeight
+      let chosen = buckets[buckets.length - 1]
+      for (const bucket of buckets) {
+        roll -= GACHA_RARITY_WEIGHTS[bucket.rarity]
+        if (roll < 0) {
+          chosen = bucket
+          break
+        }
+      }
+      const index = Math.min(chosen.entries.length - 1, Math.max(0, Math.floor(rng() * chosen.entries.length)))
+      pick = chosen.entries[index]
+    }
+  }
   const pity = guaranteed || pick.rarity === 'Legendary' ? 0 : state.pity + 1
   const next: GachaState = { pulls: state.pulls + 1, pity }
   if (state.pinnedType) next.pinnedType = state.pinnedType

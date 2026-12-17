@@ -3,7 +3,10 @@ import {
   GACHA_CRYSTAL_COST,
   GACHA_GOLD_COST,
   GACHA_PITY_LIMIT,
+  GACHA_RARITY_WEIGHTS,
   gachaCost,
+  normalizeGachaState,
+  rarityOdds,
   rarityStyle,
   rollGacha,
   threadFill,
@@ -62,6 +65,62 @@ describe('rollGacha', () => {
   })
 })
 
+describe('ağırlıklı çekiliş', () => {
+  it('rng 0 Standard kovasına düşer', () => {
+    const result = rollGacha(pool, fresh, () => 0)
+    expect(result.pick.rarity).toBe('Standard')
+  })
+
+  it('rng 0.75 Rare kovasına düşer', () => {
+    const result = rollGacha(pool, fresh, () => 0.75)
+    expect(result.pick.rarity).toBe('Rare')
+  })
+
+  it('rng 0.99 Legendary kovasına düşer', () => {
+    const result = rollGacha(pool, fresh, () => 0.99)
+    expect(result.pick.rarity).toBe('Legendary')
+  })
+
+  it('boş kova atlanır ve ağırlık kalan kovalara dağılır', () => {
+    const result = rollGacha(pool.slice(0, 2), fresh, () => 0.99)
+    expect(result.pick.rarity).toBe('Rare')
+  })
+
+  it('havuzda nadirlik yoksa tüm havuzdan eşit çeker', () => {
+    const flat: { speciesId: string; rarity?: string }[] = [{ speciesId: 'x' }, { speciesId: 'y' }]
+    const result = rollGacha(flat, fresh, () => 0.99)
+    expect(result.pick.speciesId).toBe('y')
+  })
+})
+
+describe('rarityOdds', () => {
+  it('yüzdeler toplamı 100 ve etiketler Türkçe', () => {
+    const odds = rarityOdds()
+    expect(odds.reduce((sum, entry) => sum + entry.percent, 0)).toBe(100)
+    expect(odds.map((entry) => entry.label)).toEqual(['Standart', 'Nadir', 'Efsanevi'])
+    expect(odds.map((entry) => entry.rarity)).toEqual(['Standard', 'Rare', 'Legendary'])
+    expect(GACHA_RARITY_WEIGHTS.Standard).toBeGreaterThan(GACHA_RARITY_WEIGHTS.Legendary)
+  })
+})
+
+describe('normalizeGachaState', () => {
+  it('bozuk girdiyi temizler', () => {
+    const state = normalizeGachaState({ pulls: -5, pity: 99, pinnedType: 7 })
+    expect(state).toEqual({ pulls: 0, pity: GACHA_PITY_LIMIT - 1 })
+    expect('pinnedType' in state).toBe(false)
+  })
+
+  it('ondalık sayacı aşağı yuvarlar ve geçerli türü korur', () => {
+    const state = normalizeGachaState({ pulls: 3.8, pity: 2.6, pinnedType: 'Fire' })
+    expect(state).toEqual({ pulls: 3, pity: 2, pinnedType: 'Fire' })
+  })
+
+  it('nesne olmayan girdide boş durum verir', () => {
+    expect(normalizeGachaState(null)).toEqual({ pulls: 0, pity: 0 })
+    expect(normalizeGachaState('bozuk')).toEqual({ pulls: 0, pity: 0 })
+  })
+})
+
 describe('rarityStyle', () => {
   it('üç nadirlik için Türkçe etiket ve renk verir', () => {
     expect(rarityStyle('Legendary').label).toBe('Efsanevi')
@@ -98,13 +157,13 @@ describe('Kader İpliği', () => {
   })
 
   it('sabit tür normal çekilişin havuzunu daraltmaz', () => {
-    const result = rollGacha(typed, { pulls: 0, pity: 0, pinnedType: 'Water' }, () => 0.99)
+    const result = rollGacha(typed, { pulls: 0, pity: 0, pinnedType: 'Water' }, () => 0)
     expect(result.guaranteed).toBe(false)
     expect(result.pick.speciesId).toBe('plain')
   })
 
   it('sabit yoksa durum nesnesi ek alan taşımaz', () => {
-    const result = rollGacha(typed, fresh, () => 0)
+    const result = rollGacha(typed, fresh, () => 0.99)
     expect(result.state).toEqual({ pulls: 1, pity: 0 })
     expect('pinnedType' in result.state).toBe(false)
   })
