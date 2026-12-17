@@ -80,15 +80,17 @@ await page.waitForTimeout(600)
 const shopTab = page.getByRole('button', { name: /PokéMart Mağaza/ })
 if (await shopTab.count()) { await shopTab.click(); await page.waitForTimeout(500) }
 result.shop = await page.evaluate(() => {
-  const buyButtons = [...document.querySelectorAll('button')].filter((el) => /^\d+\s*G$/.test(el.textContent?.trim() ?? ''))
+  const dialog = document.querySelector('[role="dialog"][aria-label="Trainer Bag and PokéMart"]')
+  const dialogText = dialog?.innerText ?? ''
+  const buyButtons = [...(dialog?.querySelectorAll('button') ?? [])].filter((el) => /^\d+\s*G$/.test(el.textContent?.trim() ?? ''))
   const priceOf = (name) => {
     const btn = buyButtons.find((el) => (el.parentElement?.textContent ?? '').includes(name))
     const match = btn?.textContent?.match(/(\d+)/)
     return match ? Number(match[1]) : null
   }
   return {
-    shopTabOpen: /PokéMart Mağaza/.test(document.body.innerText) && /Poké Ball/.test(document.body.innerText),
-    masterBallListed: /Master Ball/.test(document.body.innerText),
+    shopTabOpen: /PokéMart Mağaza/.test(dialogText) && /Poké Ball/.test(dialogText),
+    masterBallListed: /Master Ball/.test(dialogText),
     pokeball: priceOf('Poké Ball'),
     greatball: priceOf('Great Ball'),
     ultraball: priceOf('Ultra Ball'),

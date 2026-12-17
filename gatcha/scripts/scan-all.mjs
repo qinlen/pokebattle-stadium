@@ -48,6 +48,7 @@ if (!up) {
 if (withCheck) run('typecheck+lint+test', 'npm', ['run', 'check'])
 run('plan4 types', 'node', ['scripts/plan4-mirror-shiny-check.mjs'], { SECTIONS: 'types' })
 run('plan5 entry', 'node', ['scripts/plan5-entry-check.mjs'])
+run('plan5 shield', 'node', ['scripts/plan5-shield-check.mjs'])
 
 function readJson(path) {
   const full = resolve(root, path)
@@ -61,6 +62,7 @@ function readJson(path) {
 
 const plan4 = readJson('artifacts/plan4/plan4-mirror-shiny-results.json')
 const plan5 = readJson('artifacts/plan5/plan5-results.json')
+const shield = readJson('artifacts/plan5/plan5-shield-results.json')
 const sections = {
   plan4Types: plan4?.types?.ok ?? false,
   plan5Entry: plan5?.entry?.ok ?? false,
@@ -68,6 +70,7 @@ const sections = {
   plan5Shop: plan5?.shop?.ok ?? false,
   plan5PcBox: plan5?.pcBox?.ok ?? false,
   plan5Avatar: plan5?.avatar?.ok ?? false,
+  plan5Shield: shield?.ok ?? false,
 }
 
 const ok = steps.every((step) => step.ok) && Object.values(sections).every(Boolean)
