@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",
-    "check": "tsc --noEmit && eslint . && vitest run"
+    "check": "tsc --noEmit && eslint . && vitest run",
+    "scan": "node scripts/scan-all.mjs"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.3",
