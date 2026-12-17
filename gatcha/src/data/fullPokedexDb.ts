@@ -31,7 +31,6 @@ interface RawPokedexEntry {
   rarity: 'Standard' | 'Rare' | 'Legendary'
   itemId: string
   abilityName: string
-  allAbilities: string[]
   moveIds: string[]
   learnset: Record<string, number>
   evos?: string[]
@@ -40,7 +39,10 @@ interface RawPokedexEntry {
 }
 
 const MOVES_DICT = Object.fromEntries(
-  Object.entries(fullMovesJson as Record<string, MoveDefinition>).map(([id, move]) => [id, balanceMove(move)]),
+  Object.entries(fullMovesJson as Record<string, Omit<MoveDefinition, 'description'>>).map(([id, move]) => [
+    id,
+    balanceMove({ ...move, description: '' }),
+  ]),
 )
 const ABILITIES_DICT = abilitiesDictJson as Record<string, string>
 const RAW_POKEDEX = fullPokedexJson as RawPokedexEntry[]
@@ -134,7 +136,6 @@ export const FULL_POKEDEX: PokemonTemplate[] = RAW_POKEDEX.map((entry) => {
     baseStats: entry.baseStats,
     bst: entry.bst,
     gen: entry.gen,
-    allAbilities: entry.allAbilities,
     evos: entry.evos,
     prevo: entry.prevo,
     evoLevel: evolutionLevel(entry),
@@ -228,7 +229,6 @@ export function createPokemonAtLevel(
     baseStats: bs,
     bst: tpl.bst,
     gen: tpl.gen,
-    allAbilities: tpl.allAbilities,
     evos: tpl.evos,
     prevo: tpl.prevo,
     evoLevel: tpl.evoLevel,
@@ -276,7 +276,6 @@ export function evolvePokemonInstance(mon: PokemonInstance, targetSpeciesId?: st
     baseStats: tpl.baseStats,
     bst: tpl.bst,
     ability: tpl.ability,
-    allAbilities: tpl.allAbilities,
     evos: tpl.evos,
     prevo: tpl.prevo,
     evoLevel: tpl.evoLevel,

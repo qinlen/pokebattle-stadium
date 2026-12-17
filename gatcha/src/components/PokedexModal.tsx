@@ -18,6 +18,7 @@ import {
   rollRandomTeam,
 } from '../data/fullPokedexDb'
 import { DEFAULT_PLAYER_TEAM, ITEMS } from '../data/pokemonData'
+import { usePokedexLore } from '../data/pokedexLore'
 import { describeMove } from '../utils/moveRules'
 import { TYPE_STYLES } from '../data/typeChart'
 import {
@@ -88,6 +89,8 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
   onApplyTeams,
   onReleasePokemon,
 }) => {
+  const lore = usePokedexLore()
+  const abilitiesOf = (mon: PokemonTemplate) => lore?.abilities[mon.speciesId] ?? mon.allAbilities ?? []
   const [search, setSearch] = useState('')
   const [genFilter, setGenFilter] = useState<'all' | number>('all')
   const [typeFilter, setTypeFilter] = useState<'all' | PokemonType>('all')
@@ -179,7 +182,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
         const hitDex = String(p.dexNumber).includes(q)
         const hitAbility =
           p.ability.name.toLowerCase().includes(q) ||
-          Boolean(p.allAbilities?.some((a) => a.toLowerCase().includes(q)))
+          Boolean((lore?.abilities[p.speciesId] ?? p.allAbilities)?.some((a) => a.toLowerCase().includes(q)))
         const hitMove = p.moves.some((m) => m.name.toLowerCase().includes(q))
         if (!hitName && !hitDex && !hitAbility && !hitMove) return false
       }
@@ -197,7 +200,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
       }
     })
     return list
-  }, [status, discoveryMap, genFilter, isRpgMode, rarityFilter, search, sortBy, typeFilter])
+  }, [status, discoveryMap, genFilter, isRpgMode, lore, rarityFilter, search, sortBy, typeFilter])
 
   const filteredMoves = useMemo(() => {
     const q = moveSearch.trim().toLowerCase()
@@ -655,7 +658,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       </div>
                     ) : <p>PC kutusu boş.</p>}
                   </div>
-                  <div><strong>Yetenekler</strong><p className="mt-1">{selectedMon.allAbilities?.join(' · ') || selectedMon.ability.name}</p></div>
+                  <div><strong>Yetenekler</strong><p className="mt-1">{abilitiesOf(selectedMon).join(' · ') || selectedMon.ability.name}</p></div>
                   {selectedMon.evoLevel && <p><strong>Evrim seviyesi</strong> · Lv.{selectedMon.evoLevel}</p>}
                 </div>
               ) : <>
@@ -670,8 +673,8 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                     onChange={(e) => updateSelectedAbility(e.target.value)}
                     className="mt-1 w-full px-2.5 py-1.5 rounded-xl border border-[var(--rule)] text-xs font-bold text-[var(--ink)] bg-[var(--paper)]"
                   >
-                    {(selectedMon.allAbilities && selectedMon.allAbilities.length > 0
-                      ? selectedMon.allAbilities
+                    {(abilitiesOf(selectedMon).length > 0
+                      ? abilitiesOf(selectedMon)
                       : [selectedMon.ability.name]
                     ).map((ab) => (
                       <option key={ab} value={ab}>

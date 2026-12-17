@@ -9,8 +9,10 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) {
-            // Pokédex ve hamle sözlükleri ana paketten ayrı yüklenir.
-            if (id.includes('fullPokedex.json') || id.includes('fullMoves.json')) return 'pokedex-data'
+            // Pokédex, hamle ve lore verileri ayrı parçalarda tutulur; lore yalnız modal açılınca yüklenir.
+            if (id.includes('fullPokedex.json') || id.includes('abilitiesDict.json')) return 'pokedex-species'
+            if (id.includes('fullMoves.json')) return 'pokedex-moves'
+            if (id.includes('pokedexLore.json')) return 'pokedex-lore'
             return undefined
           }
           if (id.includes('react-dom') || id.includes('/react/') || id.includes('scheduler')) return 'react-vendor'

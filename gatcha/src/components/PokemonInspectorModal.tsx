@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { ArrowUpCircle, Columns3, Shield, Sparkles, Star, Swords, X } from 'lucide-react'
 import { findPokedexTemplate, getAbilityDefinition, getMoveById, statsAtLevel } from '../data/fullPokedexDb'
 import { ITEMS } from '../data/pokemonData'
+import { usePokedexLore } from '../data/pokedexLore'
 import { TYPE_STYLES, typeNames } from '../data/typeChart'
 import { PokemonInstance } from '../types/battle'
 import { ivQuality, PERFECT_IVS, statRows } from '../utils/pokemonStats'
@@ -44,8 +45,11 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
   onTriggerEvolution,
 }) => {
   const [swapSlot, setSwapSlot] = useState<number | null>(null)
+  const lore = usePokedexLore()
 
   if (!mon) return null
+
+  const abilities = lore?.abilities[mon.speciesId] ?? mon.allAbilities ?? []
 
   const canChangeAbility = skillShards >= abilityChangeCost
   const canChangeItem = gold >= itemChangeCost
@@ -255,8 +259,8 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                   onChange={(e) => onChangeAbility(mon.uid, e.target.value)}
                   className="my-2.5 w-full px-3 py-2 rounded-xl border border-[var(--rule)] text-sm font-bold text-[var(--ink)] bg-[var(--paper)] disabled:opacity-50"
                 >
-                  {(mon.allAbilities && mon.allAbilities.length > 0
-                    ? mon.allAbilities
+                  {(abilities.length > 0
+                    ? abilities
                     : [mon.ability.name]
                   ).map((ab) => (
                     <option key={ab} value={ab}>

@@ -308,6 +308,7 @@ async function main() {
   ])
 
   const builtPokedex = []
+  const builtLore = {}
 
   // Reference overrides to preserve exact stats/moves for the 4 signature reference Pokémon
   const REFERENCE_OVERRIDES = {
@@ -482,6 +483,8 @@ async function main() {
           : 16
         : undefined
 
+    builtLore[sp.id] = allAbilities
+
     builtPokedex.push({
       speciesId: sp.id,
       name: sp.name,
@@ -498,7 +501,6 @@ async function main() {
       rarity,
       itemId: override ? override.itemId : itemId,
       abilityName: override ? override.ability : primaryAbility,
-      allAbilities,
       moveIds: moveIds.slice(0, 4),
       learnset,
       evos: evoIds,
@@ -526,7 +528,6 @@ async function main() {
       power: category === 'Status' ? 0 : m.basePower || 50,
       accuracy,
       maxPp,
-      description: m.shortDesc || m.desc || `${m.name} (${type}-type ${category} move).`,
     }
 
     if (m.priority && m.priority !== 0) entry.priority = m.priority
@@ -585,6 +586,11 @@ async function main() {
   fs.writeFileSync(
     path.join(OUT_DIR, 'abilitiesDict.json'),
     JSON.stringify(ABILITY_DESCRIPTIONS, null, 2),
+    'utf8',
+  )
+  fs.writeFileSync(
+    path.join(OUT_DIR, 'pokedexLore.json'),
+    JSON.stringify({ abilities: builtLore }),
     'utf8',
   )
 

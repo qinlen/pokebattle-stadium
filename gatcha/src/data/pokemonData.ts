@@ -706,7 +706,6 @@ export function instantiateTeam(templates: PokemonTemplate[], revealedFirst = tr
     baseStats: tpl.baseStats,
     bst: tpl.bst,
     gen: tpl.gen,
-    allAbilities: tpl.allAbilities,
     stages: { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
     status: 'none',
     item: tpl.item,
