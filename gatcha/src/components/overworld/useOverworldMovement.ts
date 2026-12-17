@@ -176,9 +176,10 @@ export function useOverworldMovement({
       setActiveStepMs(null)
       return
     }
-    if (npcsRef.current.some((n) => n.x === pos.x + x && n.y === pos.y + y)) {
+    const blockingNpc = npcsRef.current.find((n) => n.x === pos.x + x && n.y === pos.y + y)
+    if (blockingNpc) {
       setActiveStepMs(null)
-      onMoveStepRef.current(x, y)
+      onChallengeNpcRef.current(blockingNpc)
       return
     }
 

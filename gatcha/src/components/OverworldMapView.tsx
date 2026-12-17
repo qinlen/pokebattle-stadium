@@ -1,5 +1,5 @@
 import { useMenuLayer } from '../hooks/useMenuLayer'
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Award,
   ChevronDown,
@@ -19,6 +19,7 @@ import {
   RotateCcw,
   X,
   Search,
+  Sparkles,
   Swords,
   Users,
   Warehouse,
@@ -58,6 +59,7 @@ const AMBIENCE_BY_REGION: Record<string, AmbienceKind> = {
 interface OverworldMapViewProps {
   daylight: Daylight
   trainerName: string
+  avatarSpeciesId?: string
   region: WorldRegion
   playerPos: { x: number; y: number }
   eventSteps?: number
@@ -74,16 +76,18 @@ interface OverworldMapViewProps {
   onTeleportRegion: (regionId: string) => void
   onTriggerSearchWild: () => void
   onChallengeNpc: (npc: MapNpc) => void
-  onHealParty: () => void
   onOpenBag: (mode: 'bag' | 'shop') => void
   onOpenPokedex: () => void
   onOpenGuide: () => void
+  onOpenSummon: () => void
+  onOpenAvatarPicker?: () => void
   onOpenSettings: () => void
   onInspectPokemon: (mon: PokemonInstance) => void
   onSwapPartyWithPc: (partyIdx: number, pcIdx: number) => void
   onSetLeadPokemon: (partyIdx: number) => void
   onRegionExplored?: (regionId: string) => void
   onSaveExploration: (map: ExplorationMap) => boolean
+  freeArenaEnabled?: boolean
   onSwitchToFreeArena: () => void
   onResetAdventure: () => void
   trail?: TrailRoute | null
@@ -96,6 +100,7 @@ interface OverworldMapViewProps {
 
 export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   trainerName,
+  avatarSpeciesId,
   daylight,
   region,
   playerPos,
@@ -113,16 +118,18 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   onTeleportRegion,
   onTriggerSearchWild,
   onChallengeNpc,
-  onHealParty,
   onOpenBag,
   onOpenPokedex,
   onOpenGuide,
+  onOpenSummon,
+  onOpenAvatarPicker,
   onOpenSettings,
   onInspectPokemon,
   onSwapPartyWithPc,
   onSetLeadPokemon,
   onRegionExplored,
   onSaveExploration,
+  freeArenaEnabled = false,
   onSwitchToFreeArena,
   onResetAdventure,
   trail = null,
@@ -176,6 +183,11 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
 
   const movementLocked = inputLocked || menuOpen || regionMenu || pcOpen || partyDrawerOpen || trainersDrawerOpen || dialogueNpcId !== null
 
+  const openNpcDialogue = useCallback((npc: MapNpc) => {
+    setTrainersDrawerOpen(false)
+    setDialogueNpcId(npc.id)
+  }, [])
+
   const {
     facing,
     isMoving,
@@ -195,7 +207,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
     defeatedNpcIds,
     locked: movementLocked,
     onMoveStep,
-    onChallengeNpc,
+    onChallengeNpc: openNpcDialogue,
     onRegionExplored,
     onSaveExploration,
   })
@@ -229,7 +241,6 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   const team = (
     <PartyPanelContent
       party={party}
-      onHealParty={onHealParty}
       onInspectPokemon={onInspectPokemon}
       onSetLeadPokemon={onSetLeadPokemon}
     />
@@ -240,7 +251,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
       period={daylight.period}
       defeatedNpcIds={defeatedNpcIds}
       exploredPercent={exploredPercent}
-      onChallengeNpc={onChallengeNpc}
+      onChallengeNpc={openNpcDialogue}
     />
   )
 
@@ -248,7 +259,17 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
     <div className="game-layout world-layout">
       <header className="game-bar">
         <div className="trainer-profile">
-          <TrainerAvatar role="player" regionId={region.id} className="w-10 h-10 shrink-0" />
+          <button
+            type="button"
+            onClick={onOpenAvatarPicker}
+            disabled={!onOpenAvatarPicker}
+            aria-label="Avatar seç"
+            title="Avatar seç"
+            data-avatar-trigger="map"
+            className="rounded-full transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-line)] disabled:cursor-default disabled:hover:scale-100"
+          >
+            <TrainerAvatar role="player" regionId={region.id} speciesId={avatarSpeciesId} className="w-10 h-10 shrink-0" />
+          </button>
           <div className="min-w-0">
             <strong className="block truncate">{trainerName}</strong>
             <span className="inline-flex items-center gap-1 text-amber-300 text-xs font-extrabold">
@@ -278,7 +299,8 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                 <strong>Macera</strong>
                 <button data-back aria-label="Menüyü kapat" onClick={() => setMenuOpen(false)}><X /></button>
               </div>
-              <button onClick={onSwitchToFreeArena}><Swords /> Serbest Arena</button>
+              {freeArenaEnabled && <button onClick={onSwitchToFreeArena}><Swords /> Serbest Arena</button>}
+              <button data-summon-trigger onClick={onOpenSummon}><Sparkles /> Çağırma</button>
               <button onClick={onOpenGuide}><HelpCircle /> Rehber <kbd className="ml-auto">H</kbd></button>
               <button onClick={onOpenSettings}><Settings /> Ayarlar</button>
               <hr className="my-2 border-[var(--rule)]" />
@@ -401,7 +423,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                 onPressDir={pressDir}
                 onReleaseDir={releaseDir}
                 onOpenBag={() => onOpenBag('bag')}
-                onChallengeNearby={onChallengeNpc}
+                onChallengeNearby={openNpcDialogue}
               />
             )}
           </MapStage>
