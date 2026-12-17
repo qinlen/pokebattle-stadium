@@ -1603,6 +1603,27 @@
   white-space: nowrap;
 }
 .type-chip svg { flex-shrink: 0; }
+.type-chip-hidden {
+  background: var(--soft);
+  color: var(--muted);
+  border: 1px dashed var(--rule);
+  font-weight: 700;
+}
+.log-type-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  margin-top: 1px;
+  padding: 0 6px 0 4px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.log-type-chip b { font-variant-numeric: tabular-nums; opacity: .85; }
+.log-type-chip svg { flex-shrink: 0; }
 .inspect-mon, .inspect-move, .move-title kbd, .move-symbol {
   display: grid;
   place-items: center;
@@ -2184,7 +2205,7 @@
 @media (max-width: 740px) {
   .matchup { gap: 5px; font-size: 12px; }
   .matchup-vs { margin-inline: 2px; }
-  .matchup-avatar { display: none; }
+  .matchup-avatar-trigger .matchup-avatar { width: 26px; height: 26px; }
   .matchup-row { font-size: 9px; }
   .matchup-row svg { width: 10px; }
   .battle-layout .game-nav { gap: 0; }

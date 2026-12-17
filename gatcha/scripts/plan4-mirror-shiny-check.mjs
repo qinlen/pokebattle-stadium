@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core'
 const base = process.env.ARENA_DEV_URL ?? 'http://localhost:5173/'
 const out = resolve(process.env.ARENA_OUT ?? 'artifacts/plan4')
 mkdirSync(out, { recursive: true })
-const sections = (process.env.SECTIONS ?? 'mirror,shiny,giant,giantshiny,armor,break,boundary,guard,guardreal,save').split(',')
+const sections = (process.env.SECTIONS ?? 'mirror,shiny,giant,giantshiny,armor,break,boundary,guard,guardreal,save,types').split(',')
 const chrome = process.env.CHROME_PATH ?? [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -564,6 +564,103 @@ if (sections.includes('save')) {
     errorsDuringRestore: errors.length - errorsBefore,
   }
   await page.context().close()
+}
+
+// ---------- G) Savaş ekranı tür rozetleri ve gizleme penceresi ----------
+if (sections.includes('types')) {
+  const readTypeRows = (page) => page.evaluate(() => [...document.querySelectorAll('.type-row')].map((row) => {
+    const panel = row.closest('.health-panel')
+    const box = row.getBoundingClientRect()
+    return {
+      side: row.getAttribute('data-side'),
+      hidden: row.getAttribute('data-types-hidden') === 'true',
+      types: row.getAttribute('data-types') ?? '',
+      chips: [...row.querySelectorAll('.type-chip')].map(c => c.getAttribute('data-type')),
+      labels: [...row.querySelectorAll('.type-chip')].map(c => c.textContent?.trim() ?? ''),
+      name: panel?.querySelector('.health-row strong')?.textContent?.trim() ?? null,
+      width: Math.round(box.width),
+      height: Math.round(box.height),
+      overflow: box.right > window.innerWidth + 1 || box.left < -1,
+    }
+  }))
+
+  const run = async (viewport, tag) => {
+    const context = await browser.newContext({ viewport })
+    const page = await context.newPage()
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.goto(`${base}?qa=1&mapdebug=1`, { waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: /Maceraya Başla/ }).click()
+    await page.waitForSelector('.map-window', { timeout: 15000 })
+    await page.waitForTimeout(1200)
+    await page.getByRole('button', { name: 'Vahşi Pokémon Ara' }).click({ force: true })
+    await page.waitForSelector('.type-row', { timeout: 15000 })
+    // Sahaya çıkış animasyonu sürerken rakip türleri gizli olmalı.
+    const duringEnter = await readTypeRows(page)
+    await page.waitForTimeout(900)
+    const settled = await readTypeRows(page)
+    // Günlükte tür etiketli süper etkili kayıtları topla; nötr eşleşmede yeni savaş denenir.
+    const readTags = () => page.evaluate(() => [...document.querySelectorAll('.log-type-chip')].map((chip) => {
+      const row = chip.closest('[data-log-kind]')
+      return {
+        type: chip.getAttribute('data-log-type'),
+        eff: Number(chip.getAttribute('data-log-eff')),
+        text: chip.textContent?.trim() ?? '',
+        kind: row?.getAttribute('data-log-kind') ?? null,
+      }
+    }))
+    let logTags = []
+    let logTagBattles = 0
+    for (let battle = 0; battle < 3 && logTags.length === 0; battle++) {
+      logTagBattles++
+      for (let turn = 0; turn < 8 && logTags.length === 0; turn++) {
+        await waitIdle(page)
+        // Süper etkili hamle kartı varsa onu seç; yoksa ilk saldırı hamlesi.
+        const superCard = page.locator('.move-card:has(.move-effect[data-kind="super"]) .move-action:not([disabled])').first()
+        const attackCard = page.locator('[data-move-status="false"]:not([disabled])').first()
+        const card = (await superCard.count()) ? superCard : attackCard
+        if (!(await card.count())) break
+        await card.click({ force: true })
+        await page.waitForTimeout(1400)
+        logTags = await readTags()
+      }
+      if (logTags.length === 0) {
+        const back = page.getByRole('button', { name: /Harita/ }).first()
+        if (await back.count()) {
+          await back.click({ force: true }).catch(() => {})
+          await page.waitForSelector('.map-window', { timeout: 15000 }).catch(() => {})
+          await page.waitForTimeout(900)
+          await page.getByRole('button', { name: 'Vahşi Pokémon Ara' }).click({ force: true }).catch(() => {})
+          await page.waitForSelector('.move-card', { timeout: 15000 }).catch(() => {})
+          await page.waitForTimeout(700)
+        }
+      }
+    }
+    await page.screenshot({ path: resolve(out, `types-${tag}.png`) })
+    await context.close()
+    return { duringEnter, settled, logTags, logTagBattles }
+  }
+
+  const desktop = await run({ width: 1280, height: 900 }, 'desktop')
+  const mobile = await run({ width: 390, height: 844 }, 'mobile')
+  const both = [desktop, mobile]
+  const tags = both.flatMap(r => r.logTags)
+  result.types = {
+    desktop,
+    mobile,
+    enterHidden: both.every(r => r.duringEnter.find(row => row.side === 'foe')?.hidden === true),
+    settledVisible: both.every(r => {
+      const foe = r.settled.find(row => row.side === 'foe')
+      return !!foe && !foe.hidden && foe.chips.length > 0 && foe.chips.join(' ') === foe.types
+    }),
+    playerAlwaysVisible: both.every(r => r.settled.find(row => row.side === 'player')?.chips.length > 0),
+    noOverflow: both.every(r => [...r.duringEnter, ...r.settled].every(row => !row.overflow)),
+    logTagCount: tags.length,
+    logTagBattles: both.reduce((sum, r) => sum + r.logTagBattles, 0),
+    logTagsValid: tags.every(t => t.eff >= 2 && t.kind === 'damage' && !!t.type),
+  }
+  result.types.ok = result.types.enterHidden && result.types.settledVisible
+    && result.types.playerAlwaysVisible && result.types.noOverflow
+    && result.types.logTagsValid && result.types.logTagCount > 0
 }
 
 writeFileSync(resolve(out, 'plan4-mirror-shiny-results.json'), JSON.stringify(result, null, 2))

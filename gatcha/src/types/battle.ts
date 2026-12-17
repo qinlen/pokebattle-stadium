@@ -223,6 +223,10 @@ export interface LogEntry {
   actorSpeciesId?: string
   actorShiny?: boolean
   text: string
+  /** Hasar kaydında kullanılan hamlenin türü (tür etiketi için). */
+  moveType?: PokemonType
+  /** Hamlenin tür etkinlik çarpanı (2 ve üzeri süper etkili). */
+  effectiveness?: number
 }
 
 export type BattlePhase =

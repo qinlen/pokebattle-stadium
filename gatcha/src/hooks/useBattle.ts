@@ -606,6 +606,8 @@ export function useBattle(options: UseBattleOptions): BattleState {
       actorName: attacker.name,
       actorSpeciesId: attacker.speciesId,
       actorShiny: attacker.shiny,
+      moveType: move.type,
+      effectiveness: result.effectiveness,
       text: `${defender.name} ${result.damage} HP kaybetti.${critMsg}${effMsg}`,
     })
 

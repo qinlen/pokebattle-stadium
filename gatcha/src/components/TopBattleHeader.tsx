@@ -46,13 +46,15 @@ interface TopUtilityBarProps {
   onOpenGuide: () => void
   onOpenSettings: () => void
   onOpenArena: () => void
+  /** Serbest arena kapatıldığında giriş düğmesi devre dışı kalır. */
+  arenaDisabled?: boolean
   onOpenLog: () => void
 }
 
 export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
   soundEnabled, pokedexCount, gameMode, gauntletRound, isRpgBattle, regionName,
   onReturnToMap, returnLabel = 'Harita', exitLocked, onToggleSound, onToggleGameMode,
-  onOpenPokedex, onOpenGuide, onOpenSettings, onOpenArena, onOpenLog,
+  onOpenPokedex, onOpenGuide, onOpenSettings, onOpenArena, onOpenLog, arenaDisabled = false,
 }) => {
   const soundLabel = soundEnabled ? 'Sesi kapat' : 'Sesi aç'
   const modeLabel = gameMode === 'tactical' ? 'Taktik' : 'Klasik'
@@ -70,9 +72,12 @@ export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
           <Sparkles /><span>{modeLabel}</span>
         </button>
       ) : (
-        <button data-label={gauntletRound !== null ? `Seri ${gauntletRound}/5` : 'Arena'} onClick={onOpenArena}
-          className="nav-feature" aria-label="Arena hazırlığı" title="Arena hazırlığı">
-          <Swords /><span>Arena hazırlığı</span>
+        <button data-label={arenaDisabled ? 'Arena kapalı' : gauntletRound !== null ? `Seri ${gauntletRound}/5` : 'Arena'}
+          onClick={onOpenArena} disabled={arenaDisabled} data-arena={arenaDisabled ? 'closed' : 'open'}
+          className="nav-feature" aria-label={arenaDisabled ? 'Serbest arena kapalı' : 'Arena hazırlığı'}
+          aria-disabled={arenaDisabled}
+          title={arenaDisabled ? 'Serbest arena kapatıldı · savaşlar macera haritasından' : 'Arena hazırlığı'}>
+          <Swords /><span>{arenaDisabled ? 'Arena kapalı' : 'Arena hazırlığı'}</span>
           {gauntletRound !== null && <b>Gauntlet {gauntletRound}/5</b>}
         </button>
       )}
@@ -97,18 +102,30 @@ export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
 
 interface MatchupHeaderBarProps {
   trainerName: string
+  playerAvatarSpeciesId?: string
   playerTeam: PokemonInstance[]
   foeTeam: PokemonInstance[]
   opponent: OpponentPreset
   difficulty: BotDifficulty
   rating: number
+  onOpenAvatarPicker?: () => void
 }
 
 export const MatchupHeaderBar: React.FC<MatchupHeaderBarProps> = ({
-  trainerName, playerTeam, foeTeam, opponent, difficulty, rating,
+  trainerName, playerAvatarSpeciesId, playerTeam, foeTeam, opponent, difficulty, rating, onOpenAvatarPicker,
 }) => (
   <div className="matchup">
-    <TrainerAvatar role="player" className="matchup-avatar w-10 h-10 shrink-0" />
+    <button
+      type="button"
+      onClick={onOpenAvatarPicker}
+      disabled={!onOpenAvatarPicker}
+      aria-label="Avatar seç"
+      title="Avatar seç"
+      data-avatar-trigger="battle"
+      className="matchup-avatar-trigger rounded-full transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-line)] disabled:cursor-default disabled:hover:scale-100"
+    >
+      <TrainerAvatar role="player" speciesId={playerAvatarSpeciesId} className="matchup-avatar w-10 h-10 shrink-0" />
+    </button>
     <div className="matchup-name min-w-0">
       <strong className="block truncate" title={trainerName}>{trainerName}</strong>
       <div className="matchup-row" title="Takımındaki toplar sahaya çıkabilen ve bayılan Pokémon’ları gösterir">
@@ -140,6 +157,8 @@ interface ActiveHudRowProps {
   tacticalMode: boolean
   /** Kırılma anında atanan tepe kırık tur sayısı (ölçüm kancası). */
   breakPeak?: number
+  /** Rakip sahaya çıkış animasyonundayken tür rozetleri gizlenir. */
+  foeTypesHidden?: boolean
   themeMode: ThemeMode
   resonanceCount?: number
   hoveredPreview: MovePreview | null
@@ -162,6 +181,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
   timerPaused,
   tacticalMode,
   breakPeak = 0,
+  foeTypesHidden = false,
   themeMode,
   resonanceCount = 0,
   hoveredPreview,
@@ -188,6 +208,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
 
   const activeCard = (mon: PokemonInstance, foe: boolean) => {
     const hp = foe ? remainingAfterPreviewPct : Math.max(0, Math.min(100, playerRatio * 100))
+    const hideTypes = foe && (foeTypesHidden || !mon.revealed)
     const hiddenItem = foe && !mon.itemConsumed
     const xpCap = mon.nextLevelXp || xpNeededForLevel(mon.level)
     const xpPct = mon.level >= 100 ? 100 : xpCap > 0 ? Math.min(100, Math.max(0, ((mon.xp ?? 0) / xpCap) * 100)) : 0
@@ -204,9 +225,15 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
             <Info size={16} />
           </button>
         </div>
-        <div className="type-row" data-types={mon.types.join(' ')} data-side={foe ? 'foe' : 'player'}
-          title={`Tür: ${mon.types.map(t => typeNames[t]).join(' / ')}`}>
-          {mon.types.map(t => (
+        <div className="type-row" data-types={hideTypes ? '' : mon.types.join(' ')} data-side={foe ? 'foe' : 'player'}
+          data-types-hidden={hideTypes ? 'true' : undefined}
+          title={hideTypes ? 'Türler sahaya çıkınca görünür' : `Tür: ${mon.types.map(t => typeNames[t]).join(' / ')}`}>
+          {hideTypes ? (
+            <span className="type-chip type-chip-hidden" data-type="hidden">
+              <TypeIcon type="Normal" className="w-3 h-3" />
+              Tür gizli
+            </span>
+          ) : mon.types.map(t => (
             <span key={t} className={`type-chip ${TYPE_STYLES[t].pillBg} ${TYPE_STYLES[t].pillText}`} data-type={t}>
               <TypeIcon type={t} className="w-3 h-3" colored />
               {typeNames[t]}

@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Activity, ScrollText, Skull, Sparkles, Swords, Trophy, UserPlus, XCircle, Zap, type LucideIcon } from 'lucide-react'
-import { LogEntry, PokemonInstance, ThemeMode } from '../types/battle'
+import { LogEntry, PokemonInstance, PokemonType, ThemeMode } from '../types/battle'
 import { PokemonSprite } from './PokemonSprite'
-import { PokeballIcon } from './TypeIcons'
+import { PokeballIcon, TypeIcon } from './TypeIcons'
 import { logKindMeta, type LogKind } from '../utils/logKinds'
+import { TYPE_STYLES, typeNames } from '../data/typeChart'
 
 const KIND_ICON: Record<LogKind, LucideIcon> = {
   move: Swords,
@@ -48,6 +49,21 @@ function KindIcon({ kind }: { kind: LogKind }) {
       role="img"
     >
       <Icon size={12} aria-hidden />
+    </span>
+  )
+}
+
+function TypeTag({ type, effectiveness }: { type: PokemonType; effectiveness: number }) {
+  return (
+    <span
+      className={`log-type-chip ${TYPE_STYLES[type].pillBg} ${TYPE_STYLES[type].pillText}`}
+      data-log-type={type}
+      data-log-eff={effectiveness}
+      title={`${typeNames[type]} · Süper etkili (×${effectiveness})`}
+    >
+      <TypeIcon type={type} className="w-3 h-3" colored />
+      {typeNames[type]}
+      <b>×{effectiveness}</b>
     </span>
   )
 }
@@ -218,6 +234,9 @@ export const BattleLogPanel: React.FC<BattleLogPanelProps> = ({
                   }`}>
                     <KindIcon kind={entry.kind} />
                     <span className="min-w-0 flex-1">{eventText(entry)}</span>
+                    {entry.moveType && entry.effectiveness !== undefined && entry.effectiveness >= 2 && (
+                      <TypeTag type={entry.moveType} effectiveness={entry.effectiveness} />
+                    )}
                   </p>
                 </div>
               )}
