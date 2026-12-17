@@ -746,6 +746,11 @@ const FORME_SUFFIXES = [
   'rapidstrike',
 ]
 
+export function isAlternateFormId(speciesId: string): boolean {
+  const id = speciesId.toLowerCase()
+  return FORME_SUFFIXES.some((suffix) => id.endsWith(suffix) && id.length > suffix.length)
+}
+
 function toSpriteSlug(speciesId: string): string {
   const id = speciesId.toLowerCase()
   for (const suffix of FORME_SUFFIXES) {
@@ -759,11 +764,16 @@ function toSpriteSlug(speciesId: string): string {
 export function getSpriteUrls(speciesId: string, side: 'front' | 'back' | 'icon', dexNumber?: number, shiny = false) {
   const slug = toSpriteSlug(speciesId)
   const isAlternateForm = slug.includes('-')
-  const local = !isAlternateForm && dexNumber
+  // Alternatif formlar (Mega, bölgesel) için de yerel temel tür sprite'ı kullanılır; dış sunucuya istek atılmaz.
+  const local = dexNumber
     ? shiny
       ? LOCAL_SHINY.has(dexNumber) && side !== 'icon'
         ? `/sprites/shiny/${dexNumber}.webp`
-        : null
+        : LOCAL_SPRITES.has(dexNumber)
+          ? side === 'icon'
+            ? `/sprites/icon/${dexNumber}.webp`
+            : `/sprites/front/${dexNumber}.webp`
+          : null
       : LOCAL_SPRITES.has(dexNumber)
         ? side === 'icon'
           ? `/sprites/icon/${dexNumber}.webp`
@@ -775,17 +785,20 @@ export function getSpriteUrls(speciesId: string, side: 'front' | 'back' | 'icon'
     const dex = `https://play.pokemonshowdown.com/sprites/dex-shiny/${slug}.png`
     const animated = `https://play.pokemonshowdown.com/sprites/ani-shiny/${slug}.gif`
     const artwork = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/${dexNumber}.png`
+    if (local) {
+      return { primary: local, fallback: artwork, tertiary: dex }
+    }
     if (isAlternateForm || !dexNumber) {
       return { primary: dex, fallback: animated, tertiary: dexNumber ? artwork : `https://play.pokemonshowdown.com/sprites/gen5-shiny/${slug}.png` }
     }
     return {
-      primary: local ?? artwork,
+      primary: artwork,
       fallback: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/shiny/${dexNumber}.png`,
       tertiary: dex,
     }
   }
 
-  if (!isAlternateForm && dexNumber && dexNumber > 0) {
+  if (dexNumber && dexNumber > 0) {
     return {
       primary: local ?? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dexNumber}.png`,
       fallback: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/${dexNumber}.png`,

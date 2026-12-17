@@ -3,6 +3,7 @@ import { Coins, Heart, ShoppingBag, Sparkles, X } from 'lucide-react'
 import { BallType, PokemonInstance } from '../types/battle'
 import { InventoryState } from '../types/rpg'
 import { calculateCatchChance } from '../utils/battleEngine'
+import { SHOP_CATALOG } from '../data/shop'
 import { PokemonSprite } from './PokemonSprite'
 
 interface BagAndShopModalProps {
@@ -16,25 +17,6 @@ interface BagAndShopModalProps {
   onThrowBall?: (ball: BallType) => void
   onBuyItem: (itemKey: keyof Omit<InventoryState, 'gold'>, cost: number) => void
 }
-
-const SHOP_CATALOG: {
-  key: keyof Omit<InventoryState, 'gold'>
-  name: string
-  cost: number
-  desc: string
-  category: 'Balls' | 'Healing' | 'Evolution'
-}[] = [
-  { key: 'pokeball', name: 'Poké Ball', cost: 100, desc: 'Standart top (1.0× yakalama oranı)', category: 'Balls' },
-  { key: 'greatball', name: 'Great Ball', cost: 250, desc: 'Yüksek performans (1.6× yakalama oranı)', category: 'Balls' },
-  { key: 'ultraball', name: 'Ultra Ball', cost: 500, desc: 'Elit yakalama topu (2.3× yakalama oranı)', category: 'Balls' },
-  { key: 'masterball', name: 'Master Ball', cost: 3500, desc: '%100 garantili yakalama!', category: 'Balls' },
-  { key: 'potion', name: 'Potion', cost: 120, desc: '1 Pokémon’a 35 HP yeniler', category: 'Healing' },
-  { key: 'superPotion', name: 'Super Potion', cost: 300, desc: '1 Pokémon’a 90 HP yeniler', category: 'Healing' },
-  { key: 'hyperPotion', name: 'Hyper Potion', cost: 650, desc: '1 Pokémon’a 220 HP yeniler', category: 'Healing' },
-  { key: 'revive', name: 'Revive', cost: 600, desc: 'Bayılan Pokémon’u %50 HP ile canlandırır', category: 'Healing' },
-  { key: 'skillShard', name: 'Beceri Parçası', cost: 450, desc: 'Bir hamleyi II. veya III. rütbeye yükseltir', category: 'Evolution' },
-  { key: 'evoCrystal', name: 'Evrim Kristali', cost: 1200, desc: 'En fazla 5 seviye erken evrim sağlar', category: 'Evolution' },
-]
 
 export const BagAndShopModal: React.FC<BagAndShopModalProps> = ({
   open,
@@ -222,8 +204,13 @@ export const BagAndShopModal: React.FC<BagAndShopModalProps> = ({
               {/* Apply Selected Healing Item to Party */}
               <div>
                 <h4 className="text-xs font-extrabold uppercase text-[var(--muted)] mb-2">
-                  {SHOP_CATALOG.find((c) => c.key === selectedHealItem)?.name} (×{inventory[selectedHealItem]}) kullanmak için bir Pokémon’a tıkla
+                  {SHOP_CATALOG.find((c) => c.key === selectedHealItem)?.name} (×{inventory[selectedHealItem]}) kullanmak için bir Pokémon'a tıkla
                 </h4>
+                {mode === 'battle-catch' && (
+                  <p className="mb-2 text-[11px] font-bold text-[var(--warn)]">
+                    Savaşta eşya kullanmak bir tur harcar; rakip hemen karşılık verir.
+                  </p>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {party.map((mon, idx) => {
                     const needsHeal =

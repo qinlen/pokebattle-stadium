@@ -3,40 +3,33 @@ import { Compass, HelpCircle, Sparkles, User } from 'lucide-react'
 import { FULL_POKEDEX } from '../data/fullPokedexDb'
 import { TYPE_STYLES } from '../data/typeChart'
 import { PokemonSprite } from './PokemonSprite'
+import { AvatarGrid } from './AvatarGrid'
 import { TypeIcon } from './TypeIcons'
+import { STARTER_BY_GEN, isAvatarUnlocked, nextAvatarThreshold } from '../utils/avatarUnlock'
 import type { InventoryState } from '../types/rpg'
 
 interface StarterLabModalProps {
   inventory: InventoryState
   open: boolean
-  onSelectStarter: (speciesId: string, trainerName: string) => void
-  onEnterFreeArena: () => void
+  /** Yakalanan tür sayısı; avatar kilidini açar. */
+  caughtCount?: number
+  onSelectStarter: (speciesId: string, trainerName: string, avatarSpeciesId: string) => void
   onOpenGuide?: () => void
 }
-
-const STARTER_BY_GEN: { gen: string; ids: string[] }[] = [
-  { gen: 'Gen 1 (Kanto)', ids: ['bulbasaur', 'charmander', 'squirtle', 'pikachu', 'eevee'] },
-  { gen: 'Gen 2 (Johto)', ids: ['chikorita', 'cyndaquil', 'totodile'] },
-  { gen: 'Gen 3 (Hoenn)', ids: ['treecko', 'torchic', 'mudkip'] },
-  { gen: 'Gen 4 (Sinnoh)', ids: ['turtwig', 'chimchar', 'piplup'] },
-  { gen: 'Gen 5 (Unova)', ids: ['snivy', 'tepig', 'oshawott'] },
-  { gen: 'Gen 6 (Kalos)', ids: ['chespin', 'fennekin', 'froakie'] },
-  { gen: 'Gen 7 (Alola)', ids: ['rowlet', 'litten', 'popplio'] },
-  { gen: 'Gen 8 (Galar)', ids: ['grookey', 'scorbunny', 'sobble'] },
-  { gen: 'Gen 9 (Paldea)', ids: ['sprigatito', 'fuecoco', 'quaxly'] },
-]
 
 export const StarterLabModal: React.FC<StarterLabModalProps> = ({
   inventory,
   open,
+  caughtCount = 0,
   onSelectStarter,
-  onEnterFreeArena,
   onOpenGuide,
 }) => {
   const [trainerName, setTrainerName] = useState('')
   const [genIdx, setGenIdx] = useState(0)
   const [pickedId, setPickedId] = useState('charmander')
+  const [avatarId, setAvatarId] = useState('charmander')
 
+  const speciesCount = useMemo(() => new Set(FULL_POKEDEX.map((p) => p.dexNumber)).size, [])
   const group = STARTER_BY_GEN[genIdx]
   const starterCards = useMemo(
     () =>
@@ -60,7 +53,7 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
         <div className="px-6 py-5 bg-gradient-to-r from-[var(--accent-soft)] via-[var(--paper)] to-[var(--warn-soft)] border-b border-[var(--rule)] flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-extrabold mb-1.5">
-              <Sparkles className="w-3.5 h-3.5" /> Profesörün Araştırma Laboratuvarı · Pokédex 0 / 1025
+              <Sparkles className="w-3.5 h-3.5" /> Profesörün Araştırma Laboratuvarı · Pokédex {caughtCount} / {speciesCount}
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-[var(--ink)] tracking-tight">
               İlk Partner Pokémon’unu Seç!
@@ -81,13 +74,6 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
                 Oyun & Savaş Rehberi
               </button>
             )}
-            <button
-              type="button"
-              onClick={onEnterFreeArena}
-              className="px-3.5 py-2 rounded-xl bg-[var(--elev-2)] hover:bg-[var(--elev-2)] text-[var(--ink)] font-bold text-xs transition-colors"
-            >
-              Serbest Savaş Arenasına Geç →
-            </button>
           </div>
         </div>
 
@@ -180,6 +166,20 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
             })}
           </div>
 
+          {/* Avatar Picker */}
+          <div className="rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-4 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-black text-[var(--ink)]">Eğitmen Avatarı</h2>
+              <span className="text-[11px] font-bold text-[var(--muted)]" data-avatar-caught={caughtCount}
+                data-avatar-next={nextAvatarThreshold(caughtCount) ?? ''}>
+                Yakalanan tür: {caughtCount} · {nextAvatarThreshold(caughtCount) === null
+                  ? 'Tüm avatarlar açık'
+                  : `Sıradaki avatar eşiği: ${nextAvatarThreshold(caughtCount)} tür`}
+              </span>
+            </div>
+            <AvatarGrid caughtCount={caughtCount} selectedId={avatarId} onPick={setAvatarId} />
+          </div>
+
           {/* Selected Starter Details & Confirm */}
           {selectedTemplate && (
             <div className="rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -211,6 +211,7 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
                   onSelectStarter(
                     selectedTemplate.speciesId,
                     trainerName.trim() || 'Eğitmen',
+                    isAvatarUnlocked(avatarId, caughtCount) ? avatarId : selectedTemplate.speciesId,
                   )
                 }
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-[var(--accent)] to-[var(--success)] hover:from-[var(--accent)] hover:to-[var(--success)] text-[var(--paper)] font-extrabold text-sm shadow-[var(--shadow-2)] transition-all hover:scale-[1.02] flex-shrink-0"

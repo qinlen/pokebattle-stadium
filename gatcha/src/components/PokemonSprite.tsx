@@ -2,6 +2,7 @@ import React, { useEffect, useMemo } from 'react'
 import fullPokedexJson from '../data/fullPokedex.json'
 import { getSpriteUrls } from '../data/pokemonData'
 import { needsCors, markSpriteBroken, spriteKey, useSpriteSource } from '../utils/spriteLoader'
+import { AVATAR_FILL_TARGET, useSpriteFillScale } from '../utils/spriteFill'
 import { soundEngine } from '../utils/soundEngine'
 
 const SPECIES_DEX_MAP: Record<string, number> = {}
@@ -18,6 +19,8 @@ interface PokemonSpriteProps {
   fainted?: boolean
   shiny?: boolean
   measureFoot?: boolean
+  /** Simge görünümünde artwork'ü sabit dolgu oranına getirir (avatar ızgarası). */
+  fillTarget?: number
 }
 
 export const ShinyBadge = () => (
@@ -34,6 +37,7 @@ export const PokemonSprite: React.FC<PokemonSpriteProps> = ({
   className = 'w-12 h-12',
   fainted = false,
   shiny = false,
+  fillTarget,
 }) => {
   const resolvedDex = dexNumber || SPECIES_DEX_MAP[speciesId.toLowerCase()]
 
@@ -52,6 +56,10 @@ export const PokemonSprite: React.FC<PokemonSpriteProps> = ({
   )
   const key = spriteKey(speciesId, side, shiny, resolvedDex)
   const { src, status } = useSpriteSource(key, chain)
+  const fillScale = useSpriteFillScale(
+    side === 'icon' && fillTarget ? src : null,
+    fillTarget ?? AVATAR_FILL_TARGET,
+  )
 
   const size = shiny ? 'w-full h-full' : className
   const label = shiny ? `Shiny ${name}` : name
@@ -88,6 +96,7 @@ export const PokemonSprite: React.FC<PokemonSpriteProps> = ({
       } ${fainted ? 'opacity-25 grayscale translate-y-2' : ''} ${side === 'icon' ? '' : 'sprite-breathe'} ${size}`}
       style={{
         filter: side !== 'icon' ? 'drop-shadow(0 5px 8px rgba(15, 23, 42, 0.22))' : undefined,
+        transform: side === 'icon' && fillScale !== 1 ? `scale(${fillScale})` : undefined,
       }}
     />
   )

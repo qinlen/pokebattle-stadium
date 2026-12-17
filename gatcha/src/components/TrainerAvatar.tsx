@@ -1,11 +1,14 @@
 import React from 'react'
 import { trainerAvatarFor, type TrainerAccessory } from '../data/worldMaps'
+import { PokemonSprite } from './PokemonSprite'
 
 export type TrainerRole = 'player' | 'rick' | 'cynthia'
 
 interface TrainerAvatarProps {
   role?: TrainerRole
   regionId?: string
+  /** Seçilen Pokémon avatarı; verilirse jenerik silüet yerine sprite çizilir. */
+  speciesId?: string
   leader?: boolean
   className?: string
   title?: string
@@ -29,6 +32,7 @@ const ROLE_GRADIENT: Record<TrainerRole, { from: string; to: string; accent: str
 export const TrainerAvatar: React.FC<TrainerAvatarProps> = ({
   role = 'player',
   regionId,
+  speciesId,
   leader = false,
   className = 'w-10 h-10',
   title,
@@ -37,6 +41,36 @@ export const TrainerAvatar: React.FC<TrainerAvatarProps> = ({
   const palette = variant ?? ROLE_GRADIENT[role]
   const accessory = variant?.accessory ?? (role === 'cynthia' ? 'crown' : role === 'rick' ? 'gear' : 'leaf')
   const label = variant?.label ?? (role === 'player' ? 'Eğitmen' : role === 'rick' ? 'Profesör' : 'Şampiyon')
+
+  if (role === 'player' && speciesId) {
+    return (
+      <div
+        className={`trainer-avatar relative rounded-full overflow-hidden border-2 flex items-center justify-center shadow-sm ${className}`}
+        style={{ background: `linear-gradient(140deg, ${palette.from} 0%, ${palette.to} 100%)`, borderColor: palette.accent }}
+        data-avatar-variant={variant?.regionId ?? role}
+        data-avatar-species={speciesId}
+        data-avatar-leader={leader ? 'true' : 'false'}
+        title={title ?? `${label}${leader ? ' · Lider' : ''}`}
+        role="img"
+        aria-label={`${label} avatarı${leader ? ', lider' : ''}`}
+      >
+        <PokemonSprite
+          speciesId={speciesId}
+          name={speciesId}
+          side="icon"
+          fillTarget={0.82}
+          className="w-full h-full"
+        />
+        {leader && (
+          <span className="trainer-crown absolute -top-1 left-1/2 -translate-x-1/2" data-avatar-crown="true" aria-hidden="true">
+            <svg viewBox="0 0 24 14" className="w-4 h-2.5">
+              <path d="M1 12l2-9 5 4 4-6 4 6 5-4 2 9z" fill="#FBBF24" stroke="#B45309" strokeWidth="1.2" />
+            </svg>
+          </span>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div

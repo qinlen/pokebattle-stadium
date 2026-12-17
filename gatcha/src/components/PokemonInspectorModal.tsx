@@ -16,6 +16,9 @@ interface PokemonInspectorModalProps {
   mon: PokemonInstance | null
   skillShards: number
   evoCrystals: number
+  gold: number
+  abilityChangeCost?: number
+  itemChangeCost?: number
   onClose: () => void
   onCompare: () => void
   onUpgradeSkill: (monUid: string, moveId: string) => void
@@ -29,6 +32,9 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
   mon,
   skillShards,
   evoCrystals,
+  gold,
+  abilityChangeCost = 1,
+  itemChangeCost = 250,
   onClose,
   onCompare,
   onUpgradeSkill,
@@ -40,6 +46,9 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
   const [swapSlot, setSwapSlot] = useState<number | null>(null)
 
   if (!mon) return null
+
+  const canChangeAbility = skillShards >= abilityChangeCost
+  const canChangeItem = gold >= itemChangeCost
 
   const evoTargetId = mon.evos?.[0]
   const evoTargetTpl = evoTargetId ? findPokedexTemplate(evoTargetId) : undefined
@@ -242,8 +251,9 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                 <select
                   id="inspector-ability"
                   value={mon.ability.name}
+                  disabled={!canChangeAbility}
                   onChange={(e) => onChangeAbility(mon.uid, e.target.value)}
-                  className="my-2.5 w-full px-3 py-2 rounded-xl border border-[var(--rule)] text-sm font-bold text-[var(--ink)] bg-[var(--paper)]"
+                  className="my-2.5 w-full px-3 py-2 rounded-xl border border-[var(--rule)] text-sm font-bold text-[var(--ink)] bg-[var(--paper)] disabled:opacity-50"
                 >
                   {(mon.allAbilities && mon.allAbilities.length > 0
                     ? mon.allAbilities
@@ -257,6 +267,9 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                 <p className="text-[13px] leading-relaxed text-[var(--muted)]">
                   {getAbilityDefinition(mon.ability.name).description}
                 </p>
+                <p className={`mt-1.5 text-[11px] font-bold ${canChangeAbility ? 'text-[var(--muted)]' : 'text-[var(--danger)]'}`}>
+                  Değişim maliyeti: {abilityChangeCost} Beceri Parçası · Mevcut: {skillShards}
+                </p>
               </div>
 
               <div className="min-w-0 rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-4">
@@ -266,8 +279,9 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                 <select
                   id="inspector-item"
                   value={mon.item.id}
+                  disabled={!canChangeItem}
                   onChange={(e) => onChangeItem(mon.uid, e.target.value)}
-                  className="my-2.5 w-full px-3 py-2 rounded-xl border border-[var(--rule)] text-sm font-bold text-[var(--ink)] bg-[var(--paper)]"
+                  className="my-2.5 w-full px-3 py-2 rounded-xl border border-[var(--rule)] text-sm font-bold text-[var(--ink)] bg-[var(--paper)] disabled:opacity-50"
                 >
                   {Object.values(ITEMS).map((it) => (
                     <option key={it.id} value={it.id}>
@@ -276,6 +290,9 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                   ))}
                 </select>
                 <p className="text-[13px] leading-relaxed text-[var(--muted)]">{mon.item.description}</p>
+                <p className={`mt-1.5 text-[11px] font-bold ${canChangeItem ? 'text-[var(--muted)]' : 'text-[var(--danger)]'}`}>
+                  Değişim maliyeti: {itemChangeCost} G · Altın: {gold} G
+                </p>
               </div>
             </div>
           </div>

@@ -43,7 +43,7 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
         )}
       </div>
 
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-1.5" data-team-roster="true">
         {team.map((mon, idx) => {
           const isOut = idx === activeIndex
           const ratio = mon.maxHp > 0 ? mon.currentHp / mon.maxHp : 0
@@ -91,6 +91,7 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
                     shiny={mon.shiny}
                     name={mon.name}
                     side="icon"
+                    fillTarget={0.8}
                     fainted={mon.fainted}
                     className="w-10 h-10"
                   />

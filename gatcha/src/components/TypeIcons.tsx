@@ -1,6 +1,7 @@
 import React from 'react'
 import { ItemDefinition, PokemonType } from '../types/battle'
 import { TYPE_STYLES } from '../data/typePalette'
+import { PokemonSprite } from './PokemonSprite'
 
 export const TypeIcon: React.FC<{ type: PokemonType; className?: string; colored?: boolean }> = ({
   type,
@@ -213,8 +214,19 @@ export const ItemBadgeIcon: React.FC<{
 
 export const TrainerAvatar: React.FC<{
   role: 'player' | 'rick' | 'cynthia'
+  speciesId?: string
   className?: string
-}> = ({ role, className = 'w-10 h-10' }) => {
+}> = ({ role, speciesId, className = 'w-10 h-10' }) => {
+  if (role === 'player' && speciesId) {
+    return (
+      <div
+        className={`rounded-full overflow-hidden border-2 border-rose-200 bg-gradient-to-br from-rose-100 to-orange-100 flex items-center justify-center shadow-sm ${className}`}
+        data-avatar-species={speciesId}
+      >
+        <PokemonSprite speciesId={speciesId} name={speciesId} side="icon" className="w-full h-full" />
+      </div>
+    )
+  }
   if (role === 'player') {
     return (
       <div
