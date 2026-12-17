@@ -1,5 +1,5 @@
 import React from 'react'
-import { Crown, HeartPulse, MoonStar, Shield, Sun, Compass, Users, X } from 'lucide-react'
+import { Crown, MoonStar, Shield, Sun, Compass, Users, X } from 'lucide-react'
 import { TYPE_STYLES } from '../../data/typeChart'
 import { chanceLabel, encountersFor, SHINY_ODDS, tierLabel } from '../../data/encounters'
 import { trainerRewards } from '../../utils/progression'
@@ -11,14 +11,12 @@ import { PokemonSprite } from '../PokemonSprite'
 
 interface PartyPanelContentProps {
   party: PokemonInstance[]
-  onHealParty: () => void
   onInspectPokemon: (mon: PokemonInstance) => void
   onSetLeadPokemon: (partyIdx: number) => void
 }
 
 export const PartyPanelContent: React.FC<PartyPanelContentProps> = ({
   party,
-  onHealParty,
   onInspectPokemon,
   onSetLeadPokemon,
 }) => (
@@ -27,13 +25,6 @@ export const PartyPanelContent: React.FC<PartyPanelContentProps> = ({
       <h2 className="flex items-center gap-2 text-[15px] font-extrabold text-[var(--ink)]">
         <Users size={17} className="text-[var(--accent)]" /> Takımın <span className="text-sm text-[var(--muted)]">{party.length}/4</span>
       </h2>
-      <button
-        type="button"
-        onClick={onHealParty}
-        className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[var(--success-soft)] text-[var(--success)] text-xs font-extrabold hover:underline"
-      >
-        <HeartPulse className="w-3 h-3" /> Kamp Şifası
-      </button>
     </div>
 
     <div className="space-y-2">
@@ -183,6 +174,7 @@ export const TrainersPanelContent: React.FC<TrainersPanelContentProps> = ({
                 <div className="mt-2 space-y-1 text-xs font-bold text-[var(--warn)]">
                   <span className="flex items-center gap-1"><Shield size={14} /> İlk zafer · {rewards.rewardBadge.name}</span>
                   <span className="block">{rewards.rewardShards} Beceri Parçası · {rewards.rewardCrystals} Evrim Kristali</span>
+                  {rewards.rewardMasterball > 0 && <span className="block">{rewards.rewardMasterball} Master Ball</span>}
                 </div>
               )}
             </div>

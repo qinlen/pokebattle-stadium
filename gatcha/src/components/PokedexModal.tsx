@@ -41,8 +41,11 @@ interface PokedexModalProps {
   currentOpponentTeam: PokemonTemplate[]
   discoveryMap?: Record<string, PokedexDiscoveryStatus>
   isRpgMode?: boolean
+  arenaEnabled?: boolean
   onClose: () => void
   onApplyTeams: (playerTeam: PokemonTemplate[], opponentTeam: PokemonTemplate[]) => void
+  /** PC kutusundaki bir bireyi serbest bırakır. */
+  onReleasePokemon?: (uid: string) => void
 }
 
 const ALL_TYPES: PokemonType[] = [
@@ -80,8 +83,10 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
   currentOpponentTeam,
   discoveryMap,
   isRpgMode = false,
+  arenaEnabled = false,
   onClose,
   onApplyTeams,
+  onReleasePokemon,
 }) => {
   const [search, setSearch] = useState('')
   const [genFilter, setGenFilter] = useState<'all' | number>('all')
@@ -98,7 +103,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
     query.addEventListener('change', resize)
     return () => query.removeEventListener('change', resize)
   }, [])
-  const builder = !isRpgMode || view === 'builder'
+  const builder = arenaEnabled && (!isRpgMode || view === 'builder')
   const progress = useMemo(() => {
     const seen = new Set<number>()
     const caught = new Set<number>()
@@ -281,7 +286,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
 
           {isRpgMode && (
             <div className="flex order-last md:order-none w-full md:w-auto p-1 gap-1 rounded-xl bg-[var(--elev-2)]">
-              {(['dex', 'compare', 'builder'] as const).map(tab => (
+              {(arenaEnabled ? ['dex', 'compare', 'builder'] as const : ['dex', 'compare'] as const).map(tab => (
                 <button key={tab} aria-pressed={view === tab} onClick={() => { setView(tab); setShowDetail(false) }}
                   className={`flex-1 md:flex-none px-2 sm:px-4 py-2 rounded-lg text-xs font-extrabold whitespace-nowrap ${view === tab
                     ? 'bg-[var(--ink)] text-[var(--paper)]' : 'text-[var(--muted)] hover:bg-[var(--paper)]'}`}>
@@ -432,7 +437,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
             {/* Scrollable Species Grid */}
             <div className="flex-1 overflow-y-auto p-3.5 battle-scroll">
               {!filteredList.length && <p className="text-xs text-[var(--muted)]">Bu filtrelerle eşleşen Pokémon yok.</p>}
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5" data-pokedex-grid="true">
                 {filteredList.slice(0, limit).map((mon) => {
                   const isSel = selectedMon.speciesId === mon.speciesId
                   const discStatus: PokedexDiscoveryStatus =
@@ -476,6 +481,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                           speciesId={mon.speciesId}
                           name={mon.name}
                           side="icon"
+                          fillTarget={0.8}
                           className="w-12 h-12 my-1 group-hover:scale-110 transition-transform"
                         />
                       )}
@@ -621,7 +627,33 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                       }} className="w-full flex justify-center items-center gap-2 rounded-xl p-2 bg-[var(--accent)] hover:bg-[var(--accent)] text-[var(--paper)] font-extrabold">
                         <Columns3 size={15} /> {owned.length > 3 ? 'En iyi 3 bireyi karşılaştır' : 'Karşılaştır'}
                       </button>
-                    ) : <p>Takımında veya PC’de bu formdan Pokémon yok.</p>}
+                    ) : <p>Takımında veya PC'de bu formdan Pokémon yok.</p>}
+                  </div>
+                  <div className="rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-3 space-y-2" data-pc-box={pcBox.length}>
+                    <div className="flex items-center justify-between gap-1 font-extrabold text-[var(--ink)]">
+                      <span>PC Kutusu · {pcBox.length}</span>
+                      <span className="text-[10px] text-[var(--muted)]">Serbest bırakma geri alınamaz</span>
+                    </div>
+                    {pcBox.length > 0 ? (
+                      <div className="max-h-44 overflow-y-auto space-y-1 pr-1">
+                        {pcBox.map((mon) => (
+                          <div key={mon.uid} className="flex items-center justify-between gap-2 rounded-lg bg-[var(--soft)] border border-[var(--rule)] px-2 py-1">
+                            <span className="min-w-0 truncate font-bold text-[var(--ink)]">
+                              {mon.name}
+                              <span className="ml-1 font-semibold text-[var(--muted)]">Lv.{mon.level} · IV %{ivQuality(mon.ivs).percent}</span>
+                            </span>
+                            <button
+                              type="button"
+                              data-release-uid={mon.uid}
+                              onClick={() => onReleasePokemon?.(mon.uid)}
+                              className="shrink-0 rounded-lg border border-[var(--danger)] bg-[var(--danger-soft)] px-2 py-1 text-[10px] font-extrabold text-[var(--danger)] hover:brightness-95"
+                            >
+                              Serbest bırak
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : <p>PC kutusu boş.</p>}
                   </div>
                   <div><strong>Yetenekler</strong><p className="mt-1">{selectedMon.allAbilities?.join(' · ') || selectedMon.ability.name}</p></div>
                   {selectedMon.evoLevel && <p><strong>Evrim seviyesi</strong> · Lv.{selectedMon.evoLevel}</p>}
@@ -793,7 +825,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                     }`}
                   >
                     <span className="text-[9px] font-mono font-bold text-[var(--muted)]">#{i + 1}</span>
-                    <PokemonSprite speciesId={m.speciesId} name={m.name} side="icon" className="w-9 h-9" />
+                    <PokemonSprite speciesId={m.speciesId} name={m.name} side="icon" fillTarget={0.8} className="w-9 h-9" />
                     <span className="text-[10px] font-bold text-[var(--ink)] truncate w-full">{m.name}</span>
                   </button>
                 ))}
@@ -804,7 +836,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
         </div>
         )}
 
-        {builder && (
+        {builder && arenaEnabled && (
         <div className="px-5 py-3 bg-[var(--paper)] border-t border-[var(--rule)] flex items-center justify-between gap-3">
           <div className="text-xs text-[var(--muted)] hidden sm:block">
             İpucu: Soldaki herhangi bir Pokémon’a tıklayarak tüm Gen 1–9 statlarını inceleyebilir, skill değiştirebilir veya istediğin slota atayabilirsin.

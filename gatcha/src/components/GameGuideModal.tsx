@@ -563,7 +563,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                   <div className="flex items-center gap-2">
                     <Sun className="w-4 h-4 text-[var(--info)]" />
                     <h3 className="font-black text-sm text-[var(--ink)]">
-                      5. Hava Durumu & Alan Etkileri ([W])
+                      5. Hava Durumu & Alan Etkileri
                     </h3>
                   </div>
                   <div className="grid grid-cols-1 gap-1.5 text-xs">
@@ -589,6 +589,9 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                       )
                     })}
                   </div>
+                  <p className="text-[11px] text-[var(--muted)]">
+                    Hava durumu savaş başlarken bölge biyomuna göre belirlenir; yalnız hamle ve yeteneklerle değişebilir.
+                  </p>
                 </div>
               </div>
             </div>
@@ -888,7 +891,6 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                     {[
                       ['1 – 4', 'İlgili slotun hamlesini (veya Değişim modundaysa Pokémon’u) seç'],
                       ['Q', 'Taktiksel Duruş değiştir (Saldırı / Savunma / Hız)'],
-                      ['W', 'Hava Durumu / Biyom Alanını döngüye al'],
                       ['E', 'Overdrive 3/3 olduğunda Mega / Apex Uyanış veya Patlama tetikle'],
                       ['S', 'Pokémon Değiştir menüsünü aç/kapat (Tag-Switch Asist)'],
                       ['B', 'Vahşi savaşta hızlıca Poké Ball çantasını aç'],
@@ -909,11 +911,11 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                 <div className="flex items-center gap-2">
                   <Award className="w-4 h-4 text-[var(--warn)]" />
                   <h3 className="font-black text-sm text-[var(--ink)]">
-                    Serbest Arena, Gauntlet Modu (5 Tur) & Tactical Relic’ler
+                    Kapalı: Serbest Arena, Gauntlet Modu & Tactical Relic'ler
                   </h3>
                 </div>
                 <p className="text-xs text-[var(--muted)]">
-                  <strong>Serbest Savaş Arenası</strong>’nda 1187 Pokémon’un tamamıyla özel 4v4 takımlar kurabilir veya <strong>Gauntlet</strong> modunu başlatarak art arda 5 güçlü rakiple kapışabilirsin. Her Gauntlet turu sonunda aşağıdaki güçlü Relic’lerden birini seçersin:
+                  <strong>Serbest Savaş Arenası kapatıldı.</strong> Tüm savaşlar macera haritasındaki vahşi karşılaşmalardan, eğitmen düellolarından ve bölge patronlarından başlar; Gauntlet ve Tactical Relic akışı da bu girişle birlikte devre dışı. Aşağıdaki Relic'ler yalnız kayıt dosyalarında kalmış eski Gauntlet verisi için listeleniyor:
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                   {TACTICAL_RELICS.map((r) => (

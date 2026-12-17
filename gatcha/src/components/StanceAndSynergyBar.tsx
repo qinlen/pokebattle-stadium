@@ -13,7 +13,6 @@ interface StanceAndSynergyBarProps {
   weather: WeatherBiome
   resonance: ResonanceState
   onChangeStance: (s: StanceType) => void
-  onCycleWeather: () => void
 }
 
 const STANCES = STANCE_DEFS
@@ -28,7 +27,6 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
   weather,
   resonance,
   onChangeStance,
-  onCycleWeather,
 }) => {
   if (!tacticalMode) return null
   const isCyber = themeMode === 'cyber'
@@ -99,15 +97,13 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onCycleWeather}
-          title="Hava durumunu değiştir [W]"
-          className={`stage-weather inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold transition-transform hover:scale-[1.02] ${wMeta.badge}`}
+        <div
+          title="Hava durumu bölge biyomuna göre başlar; hamle ve yeteneklerle değişebilir."
+          className={`stage-weather inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold ${wMeta.badge}`}
         >
           <WeatherIcon className="w-3 h-3" />
           <span>{weather === 'sun' && period === 'night' ? 'Güneş etkisi' : wMeta.label}</span>
-        </button>
+        </div>
       </div>
     </div>
   )

@@ -389,9 +389,9 @@ export const MapStage: React.FC<MapStageProps> = ({
   const hoverLabel = useMemo(() => {
     if (!hoverTile || !hoverTileType) return null
     if (hoverNpc) return `${hoverNpc.name} · ${hoverNpc.title}`
-    if (hoverTileType === 'heal') return 'Camp Heal'
-    if (hoverTileType === 'shop') return 'PokéMart Shop'
-    if (hoverTileType === 'shrine') return 'Rare Shrine'
+    if (hoverTileType === 'heal') return 'Kamp Şifası'
+    if (hoverTileType === 'shop') return 'PokéMart Mağazası'
+    if (hoverTileType === 'shrine') return 'Nadir Sunak'
     if (hoverTileType === 'portal') {
       return gate.goal
     }
