@@ -42,8 +42,8 @@ interface StadiumViewportProps {
   result: ArenaResult | null
   playerMon: PokemonInstance
   foeMon: PokemonInstance
-  playerAnim: 'idle' | 'lunge' | 'hit' | 'enter'
-  foeAnim: 'idle' | 'lunge' | 'hit' | 'enter'
+  playerAnim: import('../hooks/useBattle').AnimState
+  foeAnim: import('../hooks/useBattle').AnimState
   arenaShake: boolean
   activeVfx: MoveCast | null
   overheat: OverheatCast | null
@@ -56,10 +56,11 @@ interface StadiumViewportProps {
   foeHasRocks: boolean
   overdriveActive: boolean
   weather: WeatherBiome
-  shieldBreakBanner: boolean
+  shieldBreakBanner: string
   vfxEvents?: VfxEvent[]
   tacticalMode?: boolean
-  actsFirst?: boolean
+  orderLabel?: string
+  giantMoveName?: string
   regionId?: string
   isRpgBattle?: boolean
   comboPulse?: boolean
@@ -130,7 +131,7 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
   shieldBreakBanner,
   vfxEvents,
   tacticalMode,
-  actsFirst = true,
+  orderLabel, giantMoveName,
   regionId = 'verdant-meadow',
   isRpgBattle = false,
   comboPulse = false,
@@ -169,9 +170,9 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
       {fieldType && (
         <div className="battle-field-surface" data-field-type={fieldType} data-field-turn={fieldTurn} aria-hidden="true" />
       )}
-      {vfxEvents && vfxEvents.length > 0 && <VfxLayer events={vfxEvents} />}
+      {vfxEvents && vfxEvents.length > 0 && <VfxLayer events={vfxEvents} foeArt={foeArt} />}
 
-      <div className="stage-info">
+      <div className="stage-info" data-combined={!!giantPart && mirrorPhase !== 'idle' || undefined}>
         {!isRpgBattle && (
           <button type="button" className="stage-location"
             onClick={() => setFreeArenaStageIdx(i => (i + 1) % STAGES.length)}
@@ -192,7 +193,9 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
             data-mirror-move={mirrorMoveName ?? ''}
             title={MIRROR_PHASE_LABEL[mirrorPhase]}
           >
-            <Sparkles size={12} /> Ayna · {MIRROR_PHASE_LABEL[mirrorPhase]}
+            <Sparkles size={12} /> Ayna · {giantPart ? ({
+              announced: 'Sonraki tur', window: 'Fırsat açık', copied: 'Kopyaladı', spent: 'Yansıttı',
+            })[mirrorPhase] : MIRROR_PHASE_LABEL[mirrorPhase]}
           </span>
         )}
         {giantPart && (
@@ -207,9 +210,9 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
             title={`Dev hedefi: ${GIANT_PARTS[giantPart].label} · ${GIANT_PARTS[giantPart].result}`}
           >
             <Mountain size={12} /> Dev · {GIANT_PARTS[giantPart].label}
-            {giantParts.length > 1 ? ` (${giantParts.length} parça)` : ''}
-            {giantShieldBonus > 0 ? ` · kalkan +${giantShieldBonus}` : ''}
-            {giantPreparation === 'announced' ? ' · hazırlık' : ''}
+            {giantParts.includes('armor') && !giantShieldBonus && (giantArmorOpen ? ' · zırh açık' : ` · ${giantArmorHits}/2`)}
+            {giantShieldBonus > 0 ? ' · zırh kırıldı' : ''}
+            {giantPreparation === 'announced' ? ' · T3 ' + giantMoveName : ''}
             {giantPreparation === 'resolved' ? ' · çözüldü' : ''}
             {giantPreparation === 'interrupted' ? ' · kesildi' : ''}
           </span>
@@ -223,7 +226,7 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
         )}
         {tacticalMode && !result && (
           <span className="stage-order" title="Hız ve hamle önceliğine göre tahmini sıra">
-            <Zap size={14} /> {actsFirst ? 'Önce sen' : 'Önce rakip'}
+            <Zap size={14} /> {orderLabel}
           </span>
         )}
       </div>
@@ -235,15 +238,16 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
         </div>
       )}
 
-      <div className="absolute left-[9%] bottom-[12%] w-[32%] h-[58%] flex items-end justify-center z-20 pointer-events-none">
+      <div className="battle-position home-side absolute left-[9%] bottom-[12%] w-[32%] h-[58%] flex items-end justify-center z-20 pointer-events-none">
         <div ref={playerArt} className="battle-actor" onLoadCapture={placeShadow}>
           {!playerMon.fainted && <div className="contact-shadow" />}
           <BattlePresence key={playerMon.uid} mon={playerMon} side="player" anim={playerAnim} aura={dragonDanceAura} />
         </div>
       </div>
 
-      <div className="absolute right-[11%] bottom-[30%] w-[28%] h-[48%] flex items-end justify-center z-20 pointer-events-none">
-        <div ref={foeArt} className="battle-actor" onLoadCapture={placeShadow}>
+      <div className="battle-position away-side absolute right-[11%] bottom-[30%] w-[28%] h-[48%] flex items-end justify-center z-20 pointer-events-none">
+        <div ref={foeArt} className="battle-actor" onLoadCapture={placeShadow}
+          style={{ visibility: result && result !== 'victory' && result !== 'defeat' ? 'hidden' : undefined }}>
           {!foeMon.fainted && <div className="contact-shadow" />}
           <BattlePresence key={foeMon.uid} mon={foeMon} side="foe" anim={foeAnim} lingerUntil={lingerUntil} />
         </div>
@@ -263,7 +267,7 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
       {shieldBreakBanner && (
         <div className="absolute inset-x-0 bottom-1 lg:bottom-auto lg:top-3 z-40 pointer-events-none flex justify-center">
           <div className="px-3 py-1 rounded-2xl bg-gradient-to-r from-rose-700 via-orange-600 to-rose-700 text-white font-black text-xs tracking-widest shadow-lg border border-amber-100">
-            KALKAN KIRILDI!
+            {shieldBreakBanner}
           </div>
         </div>
       )}
@@ -273,7 +277,7 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
           <MoveEffect cast={activeVfx} playerArt={playerArt} foeArt={foeArt} rank={activeVfx?.rank ?? 1} />
         )}
 
-      {result && <BattleResult result={result} foeArt={foeArt} />}
+      {result && <BattleResult result={result} />}
 
       {!result && floatingTexts.map((ft) => (
         <div

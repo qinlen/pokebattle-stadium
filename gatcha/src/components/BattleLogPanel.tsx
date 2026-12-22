@@ -1,16 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Activity, ScrollText, Skull, Sparkles, Swords, Trophy, UserPlus, XCircle, Zap, type LucideIcon } from 'lucide-react'
-import { LogEntry, PokemonInstance, PokemonType, ThemeMode } from '../types/battle'
+import { Activity, Gauge, HeartPulse, ScrollText, Skull, Sparkles, Swords, Trophy, UserPlus, XCircle, Zap, type LucideIcon } from 'lucide-react'
+import { LogEntry, PokemonInstance, ThemeMode } from '../types/battle'
 import { PokemonSprite } from './PokemonSprite'
 import { PokeballIcon, TypeIcon } from './TypeIcons'
 import { logKindMeta, type LogKind } from '../utils/logKinds'
-import { TYPE_STYLES, typeNames } from '../data/typeChart'
+import { typeNames } from '../data/typeChart'
+import { battlePace, cycleBattlePace } from '../utils/battlePace'
+import './BattleLogPanel.css'
 
 const KIND_ICON: Record<LogKind, LucideIcon> = {
   move: Swords,
   ability: Zap,
   status: Activity,
-  damage: Skull,
+  damage: Zap,
   sendout: UserPlus,
   win: Trophy,
   loss: XCircle,
@@ -31,40 +33,71 @@ const logFilters = [
   { id: 'foe', label: 'Rakip' },
 ] as const
 
-function eventText(entry: LogEntry) {
-  return entry.text.split(/([+−-]?\d+ HP\b)/g).map((part, index) =>
-    index % 2 ? <strong key={index} className="whitespace-nowrap font-extrabold tabular-nums">{part}</strong> : part,
-  )
+function eventText(entry: LogEntry, compact: boolean) {
+  if (entry.kind === 'move' && entry.moveName && !entry.text.includes('yansıttı')) return <>
+    {entry.actorName} · <b>{entry.moveName}</b>
+    {entry.targetName && <> → {entry.targetName}</>}
+  </>
+  if (entry.kind === 'damage' && entry.moveName) return <>
+    {compact && <span className="attack-repeat">{entry.actorName} · {entry.moveName} → </span>}
+    {entry.targetName}
+  </>
+  return entry.text.split(/([+−-]?\d+ HP\b)/g).map((part, index, parts) => {
+    if (index % 2 === 0) return part
+    const heal = (parts[index + 1] ?? '').startsWith(' yeniledi') || part.startsWith('+')
+    return <b key={index} className={heal ? 'positive' : 'negative'}>{part}</b>
+  })
 }
 
-function KindIcon({ kind }: { kind: LogKind }) {
-  const Icon = KIND_ICON[kind] ?? Sparkles
-  const meta = logKindMeta(kind)
+function BattleEvent({ entry, compact = false }: { entry: LogEntry; compact?: boolean }) {
+  const Icon = entry.outcome === 'faint' ? Skull : entry.outcome ? XCircle :
+    (entry.hpChange ?? 0) > 0 ? HeartPulse : KIND_ICON[entry.kind]
+  const side = entry.side === 'you' ? 'Sen' : entry.side === 'foe' ? 'Rakip' : ''
+  const targeted = entry.kind === 'status' && entry.targetName && entry.actorName !== entry.targetName
+  const type = entry.moveType
+  const effect = entry.effectiveness
   return (
-    <span
-      className="log-kind-icon mt-0.5 inline-grid shrink-0 place-items-center"
-      data-log-tone={meta.tone}
-      title={meta.label}
-      aria-label={meta.label}
-      role="img"
-    >
-      <Icon size={12} aria-hidden />
+    <span className="battle-event" data-log-kind={entry.kind} data-outcome={entry.outcome} data-side={entry.side}>
+      <span className="event-source">
+        {entry.kind === 'move' && type
+          ? <span role="img" aria-label={typeNames[type]}><TypeIcon type={type} className="size-4" colored /></span>
+          : <Icon size={14} role="img" aria-label={logKindMeta(entry.kind).label} />}
+        {side && <b>{side}{targeted && " →"}</b>}
+      </span>
+      <span className="event-message">{eventText(entry, compact)}</span>
+      {entry.kind === 'damage' && entry.hpChange !== undefined && (
+        <span className="event-stats">
+          <b className="negative">{entry.hpChange} HP</b>
+          {entry.critical && <b className="important">Kritik!</b>}
+          {type && effect !== undefined && effect !== 1 && (
+            <b className="log-type-chip" data-log-type={type} data-log-eff={effect}
+              title={`${typeNames[type]} · ${effect > 1 ? 'Süper etkili' : 'Az etkili'}`}>
+              <TypeIcon type={type} className="size-3" colored />×{effect}
+            </b>
+          )}
+        </span>
+      )}
     </span>
   )
 }
 
-function TypeTag({ type, effectiveness }: { type: PokemonType; effectiveness: number }) {
+export function BattleTicker({ logs, onOpen }: { logs: LogEntry[]; onOpen: () => void }) {
+  const [pace, setPace] = useState(battlePace)
+  const last = logs[logs.length - 1]
   return (
-    <span
-      className={`log-type-chip ${TYPE_STYLES[type].pillBg} ${TYPE_STYLES[type].pillText}`}
-      data-log-type={type}
-      data-log-eff={effectiveness}
-      title={`${typeNames[type]} · Süper etkili (×${effectiveness})`}
-    >
-      <TypeIcon type={type} className="w-3 h-3" colored />
-      {typeNames[type]}
-      <b>×{effectiveness}</b>
-    </span>
+    <div className="battle-ticker">
+      <button type="button" className="open-history" aria-label="Savaş günlüğünü aç" aria-haspopup="dialog" onClick={onOpen}>
+        <ScrollText size={17} aria-hidden />
+        <span className="open-title">Günlük</span>
+        <span className="battle-feed" role="status" aria-atomic="true" title={last?.text}>
+          {last && <BattleEvent entry={last} compact />}
+        </span>
+      </button>
+      <button type="button" className="pace-switch" aria-label={`Savaş hızı · ${pace.label}`}
+        title="Savaş hızını değiştir" onClick={() => setPace(cycleBattlePace())}>
+        <Gauge size={16} aria-hidden />{pace.label}
+      </button>
+    </div>
   )
 }
 
@@ -72,33 +105,20 @@ export const BattleLogPanel: React.FC<BattleLogPanelProps> = ({
   foeTeam,
   foeActiveIndex,
   logs,
-  logOpen,
-  themeMode = 'pastel',
 }) => {
-  const isCyber = themeMode === 'cyber'
-  const [expanded, setExpanded] = useState(false)
-  const fullLog = expanded || logOpen
   const [filter, setFilter] = useState<'all' | 'you' | 'foe'>('all')
   const scrollRef = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
-
-  const remainingFoes = foeTeam.filter((m) => !m.fainted).length
-  const firstLog = logs[0]
-
-  const filteredLogs = logs.filter((entry) => {
-    if (!fullLog) return entry.turn === logs[logs.length - 1].turn
-    if (filter === 'all') return true
-    return entry.side === filter
-  })
-
-  useEffect(() => { followLatest.current = true }, [filter, fullLog, firstLog])
+  const remainingFoes = foeTeam.filter(m => !m.fainted).length
+  const filteredLogs = filter === 'all' ? logs : logs.filter(entry => entry.side === filter)
+  useEffect(() => { followLatest.current = true }, [filter])
   useEffect(() => {
     const el = scrollRef.current
     if (el && followLatest.current) el.scrollTop = el.scrollHeight
-  }, [filteredLogs.length, filter, fullLog, firstLog])
+  }, [filteredLogs.length, filter])
 
   return (
-    <aside className="log-panel game-panel">
+    <aside className="log-panel game-panel battle-logbook">
       <div className="foe-roster">
         <span>Rakip</span>
         <div className="flex min-w-0 items-center gap-1">
@@ -148,101 +168,25 @@ export const BattleLogPanel: React.FC<BattleLogPanelProps> = ({
       </div>
 
       <div className="log-head">
-        <button className="flex items-center gap-1.5 text-sm font-extrabold" aria-expanded={fullLog} onClick={() => setExpanded(!expanded)} disabled={logOpen}>
-          <ScrollText size={17} className="hidden min-[360px]:block text-[var(--accent)]" /> {fullLog ? 'Savaş Günlüğü' : 'Son tur'}
-        </button>
-        {!fullLog ? <button className="text-xs font-bold text-[var(--accent)]" onClick={() => setExpanded(true)}>Tüm günlük</button> : (
-        <div className="flex gap-0.5" role="group" aria-label="Günlüğü filtrele">
-          {logFilters.map((tab) => {
-            const active = filter === tab.id
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilter(tab.id)}
-                aria-pressed={active}
-                className={`px-1.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                  active
-                    ? 'text-white'
-                    : 'bg-[var(--soft)] text-[var(--muted)] hover:text-[var(--ink)]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            )
-          })}
-        </div>)}
+        <strong>Savaş Günlüğü</strong>
+        <div role="group" aria-label="Günlüğü filtrele">
+          {logFilters.map(tab => (
+            <button key={tab.id} type="button" onClick={() => setFilter(tab.id)} aria-pressed={filter === tab.id}>
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
-
-      <div
-        ref={scrollRef}
-        role="log"
-        aria-label="Savaş olayları"
-        tabIndex={0}
+      <div ref={scrollRef} role="log" aria-label="Savaş olayları" tabIndex={0}
         onScroll={({ currentTarget: el }) => {
           followLatest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
-        }}
-        className="flex-1 overflow-y-auto overscroll-contain px-3 pb-3 text-ui-sm battle-scroll"
-      >
-        {filteredLogs.map((entry, i) => {
-          const prev = filteredLogs[i - 1]
-          const newTurn = prev?.turn !== entry.turn
-          const continuation = !newTurn && prev.side === entry.side &&
-            (entry.kind === 'damage' || entry.kind === 'status' || entry.kind === 'ability')
-          const sideColor = entry.side === 'you' ? 'text-[var(--accent)]' : isCyber ? 'text-rose-300' : 'text-rose-700'
-
-          return (
-            <React.Fragment key={entry.id}>
-              {newTurn && (
-                <h3 className="sticky top-0 z-10 flex items-center gap-2 bg-[var(--paper)] py-1.5 text-xs font-extrabold text-[var(--muted)]">
-                  {entry.turn}. Tur
-                  <span className="h-px flex-1 bg-[var(--rule)]" />
-                </h3>
-              )}
-              {entry.kind === 'win' || entry.kind === 'loss' ? (
-                <p className={`mt-2 flex items-center justify-center gap-1.5 rounded-lg p-2 text-center font-extrabold ${
-                  entry.kind === 'win' ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'
-                }`} data-log-kind={entry.kind}>
-                  <KindIcon kind={entry.kind} />
-                  {entry.text}
-                </p>
-              ) : entry.side === 'system' ? (
-                <p className="mb-1 flex items-start gap-1.5 text-[var(--muted)]" data-log-kind={entry.kind}>
-                  <KindIcon kind={entry.kind} />
-                  <span className="min-w-0 flex-1">{entry.text}</span>
-                </p>
-              ) : (
-                <div className={`flex gap-2 break-words ${continuation ? 'pt-0.5' : 'pt-2'}`} data-log-kind={entry.kind}>
-                  <div className={`w-9 shrink-0 text-center text-[11px] leading-[18px] font-extrabold ${sideColor}`}>
-                    {!continuation && (
-                      <>
-                        {entry.side === 'you' ? 'Sen' : 'Rakip'}
-                        {entry.kind === 'sendout' && entry.actorSpeciesId && (
-                          <PokemonSprite
-                            speciesId={entry.actorSpeciesId}
-                            shiny={entry.actorShiny}
-                            name={entry.actorName || ''}
-                            side="icon"
-                            className="mx-auto block w-6 h-6"
-                          />
-                        )}
-                      </>
-                    )}
-                  </div>
-                  <p className={`flex min-w-0 flex-1 items-start gap-1.5 border-l-2 pl-2 ${entry.side === 'you' ? 'border-teal-400' : 'border-rose-400'} ${
-                    entry.kind === 'move' ? 'font-extrabold' : entry.kind === 'ability' ? 'font-bold text-[var(--muted)]' : 'font-medium'
-                  }`}>
-                    <KindIcon kind={entry.kind} />
-                    <span className="min-w-0 flex-1">{eventText(entry)}</span>
-                    {entry.moveType && entry.effectiveness !== undefined && entry.effectiveness >= 2 && (
-                      <TypeTag type={entry.moveType} effectiveness={entry.effectiveness} />
-                    )}
-                  </p>
-                </div>
-              )}
-            </React.Fragment>
-          )
-        })}
+        }} className="log-list battle-scroll">
+        {filteredLogs.map((entry, i) => (
+          <React.Fragment key={entry.id}>
+            {filteredLogs[i - 1]?.turn !== entry.turn && <h3>{entry.turn}. Tur</h3>}
+            <BattleEvent entry={entry} />
+          </React.Fragment>
+        ))}
       </div>
     </aside>
   )

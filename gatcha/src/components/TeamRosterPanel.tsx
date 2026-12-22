@@ -1,3 +1,4 @@
+import { switchPreview } from '../utils/battleEngine'
 import React from 'react'
 import { Users } from 'lucide-react'
 import { statNames, statusNames } from '../utils/moveRules'
@@ -7,10 +8,12 @@ import { ItemBadgeIcon } from './TypeIcons'
 
 interface TeamRosterPanelProps {
   team: PokemonInstance[]
+  transferUid?: string
   activeIndex: number
   switchMode: boolean
   disabled: boolean
   themeMode?: ThemeMode
+  entry: { rocks: boolean, tactical: boolean, forced: boolean, charge: number, burst: boolean }
   onSelectSwitch: (index: number) => void
 }
 
@@ -22,11 +25,12 @@ function getHpColor(ratio: number) {
 
 export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
   team,
+  transferUid,
   activeIndex,
   switchMode,
   disabled,
   themeMode = 'pastel',
-  onSelectSwitch,
+  entry, onSelectSwitch,
 }) => {
   const isCyber = themeMode === 'cyber'
   return (
@@ -38,7 +42,7 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
         </h2>
         {switchMode && (
           <span className="text-[11px] font-bold text-teal-600 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-full animate-pulse">
-            Seç
+            {entry.forced ? 'Yeni Pokémon seç' : 'Değiştir'}
           </span>
         )}
       </div>
@@ -48,6 +52,7 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
           const isOut = idx === activeIndex
           const ratio = mon.maxHp > 0 ? mon.currentHp / mon.maxHp : 0
           const canSwitchTo = !isOut && !mon.fainted && !disabled
+          const incoming = switchPreview(mon, entry.rocks, entry.tactical, entry.forced, entry.charge)
           const activeStages = (Object.entries(mon.stages) as [StageKey, number][]).filter(
             ([, v]) => v !== 0,
           )
@@ -55,6 +60,8 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
           return (
             <button
               key={mon.uid}
+              style={mon.uid === transferUid ? { outline: '2px solid #38bdf8', outlineOffset: -2 } : undefined}
+              data-shield-transfer={mon.uid === transferUid || undefined}
               type="button"
               disabled={!canSwitchTo}
               onClick={() => canSwitchTo && onSelectSwitch(idx)}
@@ -107,9 +114,9 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1.5">
                     <span className={`font-bold text-ui-sm truncate ${isCyber ? 'text-slate-100' : 'text-slate-800'}`}>
-                      {mon.name}
+                      {mon.name} <small>Sv. {mon.level}</small>
                     </span>
-                    {isOut ? (
+                    {mon.fainted ? <span className="text-xs font-bold">Baygın</span> : isOut ? (
                       <span className="px-2 py-0.5 rounded-full bg-[#1C8E99] text-white text-[10px] font-extrabold tracking-wide">
                         AKTİF
                       </span>
@@ -117,11 +124,12 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
                       <span className="px-1.5 py-0.5 rounded-md bg-teal-100 text-teal-800 text-[10px] font-mono font-bold">
                         {idx + 1}
                       </span>
-                    ) : mon.status !== 'none' ? (
+                    ) : null}
+                    {!mon.fainted && mon.status !== 'none' && (
                       <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-extrabold">
                         {statusNames[mon.status]}
                       </span>
-                    ) : null}
+                    )}
                   </div>
 
                   {/* HP Bar */}
@@ -140,6 +148,15 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
                   </div>
 
                   {/* Active stat boosts if any */}
+                  {canSwitchTo && (
+                    <div data-switch-preview className="text-[11px] font-bold leading-snug">
+                      {entry.forced ? 'Zorunlu · Ücretsiz' : incoming.assist
+                        ? `−1 yük · Tam kalkan${incoming.speedGain ? ' · +1 hız' : ''}`
+                        : 'Yük harcanmaz'}
+                      {entry.burst && ' · Patlama sona erer'}
+                      {entry.rocks && (incoming.loss ? ` · Kaya −${incoming.loss} HP · ${incoming.hp ? incoming.hp + ' HP kalır' : 'Bayılır!'}` : ' · Botlar korur')}
+                    </div>
+                  )}
                   {activeStages.length > 0 && (
                     <div className="mt-1 flex flex-wrap gap-1">
                       {activeStages.map(([k, v]) => (
@@ -169,20 +186,14 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
           <kbd className="px-1.5 py-0.5 rounded-md bg-white border border-slate-200 shadow-2xs font-mono text-[10px] font-semibold text-slate-700">
             1-4
           </kbd>
-          <span>hamle</span>
+          <span>seç</span>
         </span>
-        <span className="inline-flex items-center gap-1">
+        {!entry.forced && <span className="inline-flex items-center gap-1">
           <kbd className="px-1.5 py-0.5 rounded-md bg-white border border-slate-200 shadow-2xs font-mono text-[10px] font-semibold text-slate-700">
             S
           </kbd>
-          <span>değiştir</span>
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <kbd className="px-1.5 py-0.5 rounded-md bg-white border border-slate-200 shadow-2xs font-mono text-[10px] font-semibold text-slate-700">
-            Esc
-          </kbd>
           <span>geri</span>
-        </span>
+        </span>}
       </div>
     </aside>
   )

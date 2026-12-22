@@ -19,8 +19,8 @@ import { FOCUS_BLAST_CONTACT_MS, type FocusBlastCast } from '../components/Focus
 import { MOVE_CONTACT_MS, type MoveCast } from '../components/MoveEffect'
 import { OVERHEAT_AFTERGLOW_MS, OVERHEAT_CONTACT_MS, type OverheatCast } from '../components/Overheat'
 import {
-  applyShieldDamage,
-  awakenMonster,
+  resolveShieldHit,
+  awakenFoe,
   calculateDamage,
   getVfxForMove,
   moveImmunityReason,
@@ -28,16 +28,17 @@ import {
   resolveMoveEffects,
   shouldFoeAwaken,
   tickMegaTurns,
-  turnOrder,
+  turnOrder, custapReady,
 } from '../utils/battleEngine'
-import { resolveActionStatus } from '../utils/moveRules'
+import { moveUnavailable, resolveActionStatus, statusBlocked, targetsOpponent } from '../utils/moveRules'
+import { battlePace } from '../utils/battlePace'
+import type { giantMovePlan } from '../utils/giantTargets'
 import { soundEngine } from '../utils/soundEngine'
 
 export const TURN_SECONDS = 18
 // Bir tur çözümü bu süreden uzun sürerse kilit açılır; askıda kalan await savaşı kilitlemesin.
 export const TURN_WATCHDOG_MS = 15000
 const FLOATING_TEXT_MS = 1300
-const BETWEEN_ATTACKS_MS = 450
 const CHARMANDER_FORMS = new Set([
   'charmander',
   'charmeleon',
@@ -48,7 +49,7 @@ const CHARMANDER_FORMS = new Set([
 
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms))
 
-export type AnimState = 'idle' | 'lunge' | 'hit' | 'enter'
+export type AnimState = 'idle' | 'prepare' | 'lunge' | 'hit' | 'enter' | 'recall'
 
 export interface AttackOutcome {
   pTeam: PokemonInstance[]
@@ -57,7 +58,6 @@ export interface AttackOutcome {
   attackerFainted: boolean
   nextFieldType: ResonanceState['lastType']
   triggeredReaction: boolean
-  overheatEndsAt?: number
 }
 
 export interface FoeReplacement {
@@ -105,14 +105,16 @@ interface UseBattleOptions {
   setOverdriveActive: Dispatch<SetStateAction<boolean>>
   setOverdriveCharge: Dispatch<SetStateAction<number>>
   setTurn: Dispatch<SetStateAction<number>>
-  setShieldBreakBanner: Dispatch<SetStateAction<boolean>>
+  setShieldBreakBanner: Dispatch<SetStateAction<string>>
   onShieldBreak?: (side: 'player' | 'foe') => void
+  onTurnComplete?: (team: PokemonInstance[]) => void
   onFaint?: (side: 'player' | 'foe') => void
-  onPlayerHit?: (move: MoveInstance, damage: number) => void
-  shieldBonusProvider?: () => number
+  onPlayerHit?: (move: MoveInstance, damage: number, canDamageShield: boolean) => number
   onFoeAwaken?: (mon: PokemonInstance) => void
   /** Ayna yansıması: kopyalanan hamle bir sonraki rakip eyleminde zorunlu kullanılır. */
   mirrorReflection?: MoveInstance | null
+  giantPlan: ReturnType<typeof giantMovePlan>
+  onGiantAttack: () => void
   onMirrorReflectionSpent?: () => void
 
   handleFoeReplacement: (
@@ -131,7 +133,7 @@ interface UseBattleOptions {
     finalTeam: PokemonInstance[],
     finalFoeTeam: PokemonInstance[],
   ) => void
-  finishDefeat: (currentTurn: number, finalTeam: PokemonInstance[]) => void
+  finishDefeat: (currentTurn: number, finalTeam: PokemonInstance[], finalFoeTeam: PokemonInstance[]) => void
 }
 
 export interface BattleState {
@@ -171,18 +173,7 @@ export interface BattleState {
   resolvedIndex: number
   comboPulse: boolean
 
-  executeSingleAttack: (
-    attackerSide: 'player' | 'foe',
-    move: MoveInstance,
-    pTeam: PokemonInstance[],
-    fTeam: PokemonInstance[],
-    pIdx: number,
-    fIdx: number,
-    currentTurn: number,
-    useOverdrive: boolean,
-    fieldType: ResonanceState['lastType'],
-    actsFirst?: boolean,
-  ) => Promise<AttackOutcome>
+  takeFoeTurn: (team: PokemonInstance[], index: number) => Promise<void>
   handleUseMove: (moveIndex: number) => Promise<void>
 }
 
@@ -223,10 +214,10 @@ export function useBattle(options: UseBattleOptions): BattleState {
     setShieldBreakBanner,
     onShieldBreak,
     onFaint,
+    onTurnComplete,
     onFoeAwaken,
     onPlayerHit,
-    shieldBonusProvider,
-    mirrorReflection,
+    mirrorReflection, giantPlan, onGiantAttack,
     onMirrorReflectionSpent,
     handleFoeReplacement,
     applyEndOfTurnEffects,
@@ -241,6 +232,8 @@ export function useBattle(options: UseBattleOptions): BattleState {
   const [arenaShake, setArenaShake] = useState(false)
   const [breakPeak, setBreakPeak] = useState(0)
   const breakPeakTurnRef = useRef(-1)
+  const shieldTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(shieldTimer.current), [])
   const [activeVfx, setActiveVfx] = useState<MoveCast | null>(null)
   const [overheat, setOverheat] = useState<OverheatCast | null>(null)
   const [focusBlast, setFocusBlast] = useState<FocusBlastCast | null>(null)
@@ -252,29 +245,38 @@ export function useBattle(options: UseBattleOptions): BattleState {
   const [secondsLeft, setSecondsLeft] = useState(TURN_SECONDS)
   const [timerPaused, setTimerPaused] = useState(false)
   const turnTokenRef = useRef(0)
+  const knownAbilities = useRef(new Map<string, string>())
+  const firstFoeUid = foeTeam[0]?.uid
+  useEffect(() => { knownAbilities.current.clear() }, [firstFoeUid])
   const [resolvedIndex, setResolvedIndex] = useState(0)
   const [comboPulse, setComboPulse] = useState(false)
 
   const weatherRef = useRef(weather)
   useEffect(() => { weatherRef.current = weather }, [weather])
 
+  const eventSequence = useRef(0)
   const appendLog = useCallback((entry: Omit<LogEntry, 'id'>) => {
-    setLogs((prev) => [
-      ...prev,
-      { ...entry, id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` },
-    ])
+    const id = `log-${++eventSequence.current}`
+    setLogs(prev => [...prev, { ...entry, id }])
   }, [])
 
   const spawnFloatingText = useCallback(
     (side: 'player' | 'foe', text: string, tone: FloatingText['tone'], subtext?: string) => {
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-      setFloatingTexts((prev) => [...prev, { id, side, text, tone, subtext }])
+      const id = `text-${++eventSequence.current}`
+      setFloatingTexts((prev) => [...prev.filter(item => item.side !== side), { id, side, text, tone, subtext }])
       setTimeout(() => {
         setFloatingTexts((prev) => prev.filter((item) => item.id !== id))
       }, FLOATING_TEXT_MS)
     },
     [],
   )
+
+  useEffect(() => {
+    if (turn === 1 && phase === 'IDLE') {
+      breakPeakTurnRef.current = -1
+      setBreakPeak(0)
+    }
+  }, [turn, phase])
 
   const resetTimer = useCallback(() => setSecondsLeft(TURN_SECONDS), [])
 
@@ -288,7 +290,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
 
   const executeSingleAttack = useCallback(async (
     attackerSide: 'player' | 'foe',
-    move: MoveInstance,
+    move: MoveInstance | null,
     pTeam: PokemonInstance[],
     fTeam: PokemonInstance[],
     pIdx: number,
@@ -299,6 +301,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     actsFirst = false,
   ): Promise<AttackOutcome> => {
     const turnId = turnTokenRef.current
+    const pace = battlePace()
     const pause = async (ms: number) => {
       await sleep(ms)
       if (turnId !== turnTokenRef.current) throw new Error('Tur geçerliliğini yitirdi')
@@ -307,7 +310,11 @@ export function useBattle(options: UseBattleOptions): BattleState {
     const defender = attackerSide === 'player' ? fTeam[fIdx] : pTeam[pIdx]
     const defSide = attackerSide === 'player' ? 'foe' : 'player'
 
-    if (attacker.fainted || defender.fainted) {
+    if (!move) {
+      appendLog({ turn: currentTurn, side: 'foe', kind: 'status', outcome: 'blocked', text: 'Dev bu tur başka hamle kullanamadı.' })
+      await pause(pace.short)
+    }
+    if (!move || attacker.fainted || defender.fainted) {
       return {
         pTeam,
         fTeam,
@@ -332,13 +339,18 @@ export function useBattle(options: UseBattleOptions): BattleState {
         setFoeTeam(fTeam)
       }
       spawnFloatingText(attackerSide, reason, 'resisted')
-      appendLog({ turn: currentTurn, side: attackerSide === 'player' ? 'you' : 'foe', kind: 'status',
+      appendLog({ turn: currentTurn, side: attackerSide === 'player' ? 'you' : 'foe', kind: 'status', outcome: 'blocked',
         text: `${attacker.name} · ${reason}, bu tur hamle yapamadı.` })
-      await pause(380)
+      await pause(pace.read)
       return { pTeam, fTeam, defenderFainted: false, attackerFainted: false, nextFieldType: fieldType, triggeredReaction: false }
     }
 
-    const nextAttackerMoves = attacker.moves.map((m) =>
+    const reflecting = attackerSide === 'foe' && move === mirrorReflection
+    if (attackerSide === 'foe' && move === giantPlan.forced) onGiantAttack()
+    if (reflecting) {
+      onMirrorReflectionSpent?.()
+    }
+    const nextAttackerMoves = reflecting ? attacker.moves : attacker.moves.map((m) =>
       m.id === move.id ? { ...m, pp: Math.max(0, m.pp - 1) } : m,
     )
     const updatedAttacker: PokemonInstance = { ...attacker, moves: nextAttackerMoves, hasActed: true,
@@ -356,18 +368,27 @@ export function useBattle(options: UseBattleOptions): BattleState {
       turn: currentTurn,
       side: attackerSide === 'player' ? 'you' : 'foe',
       kind: 'move',
+      moveName: move.name,
+      moveType: move.type,
+      targetName: targetsOpponent(move) ? defender.name : undefined,
       actorName: attacker.name,
       actorSpeciesId: attacker.speciesId,
       actorShiny: attacker.shiny,
-      text: `${attacker.name}, ${move.name} kullandı!`,
+      text: reflecting ? `${attacker.name}, ${move.name} hamlesini yansıttı!` : `${attacker.name}, ${move.name} kullandı!`,
     })
 
+    if (pace.prepare) {
+      const animate = attackerSide === 'player' ? setPlayerAnim : setFoeAnim
+      animate('prepare')
+      await pause(pace.prepare)
+      animate('idle')
+    }
     soundEngine.playMove(move.type, move.category === 'Status')
     const result = calculateDamage(attacker, defender, move, {
       tacticalMode,
       attackerStance: attackerSide === 'player' ? stance : undefined,
       defenderStance: defSide === 'player' ? stance : undefined,
-      weather: weatherRef.current,
+      weather: weatherRef.current, targetHasRocks: rocks.current[defSide],
       lastFieldType: fieldType,
       overdriveActive: attackerSide === 'player' && useOverdrive,
       relicIds: attackerSide === 'player' ? relicIds : [],
@@ -417,8 +438,6 @@ export function useBattle(options: UseBattleOptions): BattleState {
       if (move.category !== 'Status') {
         if (attackerSide === 'player') setPlayerAnim('lunge')
         else setFoeAnim('lunge')
-        const vfx = getVfxForMove(move)
-        if (cast.willHit && (vfx === 'earthquake' || vfx === 'explosion')) setArenaShake(true)
       }
     }
     setActiveVfx(cast)
@@ -427,7 +446,11 @@ export function useBattle(options: UseBattleOptions): BattleState {
     setPlayerAnim('idle')
     setFoeAnim('idle')
     setArenaShake(false)
-    if (cast?.willHit) setActiveVfx({ ...cast, contactAt: performance.now() })
+    if (cast?.willHit) {
+      setActiveVfx({ ...cast, contactAt: performance.now() })
+      const vfx = getVfxForMove(move)
+      if (vfx === 'earthquake' || vfx === 'explosion') setArenaShake(true)
+    }
 
     if (result.missed) {
       spawnFloatingText(defSide, 'ISKALA!', 'resisted')
@@ -435,9 +458,10 @@ export function useBattle(options: UseBattleOptions): BattleState {
         turn: currentTurn,
         side: attackerSide === 'player' ? 'you' : 'foe',
         kind: 'status',
+        outcome: 'miss',
         text: `${attacker.name}'in saldırısı ıskaladı!`,
       })
-      await pause(380)
+      await pause(pace.read)
       return {
         pTeam,
         fTeam,
@@ -449,17 +473,22 @@ export function useBattle(options: UseBattleOptions): BattleState {
     }
 
     if (result.effectiveness === 0) {
-      const immuneBy = moveImmunityReason(attacker, defender, move)
-      spawnFloatingText(defSide, immuneBy ? `${immuneBy} · ETKİSİZ` : 'ETKİSİZ', 'resisted')
+      const reason = statusBlocked(attacker, defender, move, rocks.current[defSide])
+      const immuneBy = reason ? null : moveImmunityReason(attacker, defender, move)
+      if (immuneBy && attackerSide === 'foe') knownAbilities.current.set(defender.uid, defender.ability.id)
+      spawnFloatingText(defSide, reason ?? (immuneBy ? `${immuneBy} · ETKİSİZ` : 'ETKİSİZ'), 'resisted')
       appendLog({
         turn: currentTurn,
         side: attackerSide === 'player' ? 'you' : 'foe',
         kind: 'status',
-        text: immuneBy
+        outcome: 'blocked',
+        rematchHint: attackerSide === 'player' ? defender.name + ' · ' + move.name + ' etkisiz' +
+          (immuneBy ? ' (' + immuneBy + ')' : '') : undefined,
+        text: reason ? `${move.name} · ${reason}` : immuneBy
           ? `${defender.name} · ${immuneBy} yeteneği ${move.name} hamlesini emdi.`
           : `${defender.name} üzerinde hiç etkisi olmadı...`,
       })
-      await pause(380)
+      await pause(pace.read)
       return {
         pTeam,
         fTeam,
@@ -470,18 +499,25 @@ export function useBattle(options: UseBattleOptions): BattleState {
       }
     }
 
-    const applyEffects = (target: PokemonInstance) => {
+    const applyEffects = async (target: PokemonInstance) => {
       const playerAttacks = attackerSide === 'player'
       const { self, foe, selfLabels, foeLabels, setsRocks, clearsRocks, healed, weather: nextWeather } = resolveMoveEffects(
         updatedAttacker, target, move, result, rocks.current[attackerSide], rocks.current[defSide],
         playerAttacks && relicIds.includes('vampiricFang'), actsFirst,
       )
+      // İlk karede HP ve darbe görünür. İkincil etkiler aynı vuruşa ait
+      // hesaplanmış sonuçtan, ayrı bir ritimde uygulanır.
+      if (move.category !== 'Status' && (selfLabels.length || foeLabels.length || healed || setsRocks || clearsRocks)) {
+        if (playerAttacks) setFoeTeam(fTeam.map((m, i) => i === fIdx ? target : m))
+        else setPlayerTeam(pTeam.map((m, i) => i === pIdx ? target : m))
+        await pause(pace.effect)
+      }
       if (nextWeather) {
         weatherRef.current = nextWeather
         setWeather(nextWeather)
       }
-      const logEffect = (text: string) => appendLog({
-        turn: currentTurn, side: playerAttacks ? 'you' : 'foe', kind: 'status', text,
+      const logEffect = (text: string, extra?: Pick<LogEntry, 'outcome' | 'hpChange' | 'targetName'>) => appendLog({
+        turn: currentTurn, side: playerAttacks ? 'you' : 'foe', kind: 'status', actorName: attacker.name, text, ...extra,
       })
       if (setsRocks) {
         rocks.current[defSide] = true
@@ -492,16 +528,16 @@ export function useBattle(options: UseBattleOptions): BattleState {
         logEffect(`${self.name} kendi tarafındaki kaya tuzağını temizledi.`)
       }
       if (selfLabels.length) {
-        spawnFloatingText(attackerSide, selfLabels.join(' · '), self.currentHp < updatedAttacker.currentHp ? 'damage' : 'boost')
+        if (!healed) spawnFloatingText(attackerSide, selfLabels.join(' · '), self.currentHp < updatedAttacker.currentHp ? 'damage' : 'boost')
         logEffect(`${self.name} · ${selfLabels.join(' · ')}`)
       }
       if (foeLabels.length) {
         if (move.category === 'Status') spawnFloatingText(defSide, foeLabels.join(' · '), 'resisted')
-        logEffect(`${foe.name} · ${foeLabels.join(' · ')}`)
+        logEffect(`${foe.name} · ${foeLabels.join(' · ')}`, { targetName: foe.name })
       }
       if (healed) {
-        spawnFloatingText(attackerSide, `+${healed} HP`, 'heal')
-        logEffect(`${self.name} ${healed} HP yeniledi.`)
+        spawnFloatingText(attackerSide, `+${healed} HP`, 'heal', selfLabels.join(' · '))
+        logEffect(`${self.name} ${healed} HP yeniledi.`, { hpChange: healed })
       }
       if (danceCast && selfLabels.length) {
         setDragonDance({ ...danceCast, boostAt: performance.now() })
@@ -514,7 +550,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
           : move.setsHazard ? 'Tuzak zaten kurulu' : move.healPercent && !move.selfStatChange ? 'Can dolu'
           : move.foeStatChange ? 'Rakibin özellikleri düşürülemedi' : 'Kademe sınırı'
         spawnFloatingText(move.statusEffect || move.foeStatChange ? defSide : attackerSide, reason, 'resisted')
-        logEffect(`${move.name} etkisiz kaldı. ${reason}.`)
+        logEffect(`${move.name} etkisiz kaldı. ${reason}.`, { outcome: 'blocked' })
       }
       pTeam = pTeam.map((m, i) => i === pIdx ? (playerAttacks ? self : foe) : m)
       fTeam = fTeam.map((m, i) => i === fIdx ? (playerAttacks ? foe : self) : m)
@@ -524,30 +560,37 @@ export function useBattle(options: UseBattleOptions): BattleState {
     }
 
     if (move.category === 'Status') {
-      applyEffects(defender)
-      await pause(340)
+      await applyEffects(defender)
+      await pause(Math.max(pace.read, danceCast ? 690 : 650))
       return { pTeam, fTeam, defenderFainted: false, attackerFainted: false,
         nextFieldType: fieldType, triggeredReaction: false }
     }
 
-    const overheatContactAt = overheatCast?.willHit ? performance.now() : undefined
-    const overheatEndsAt = overheatContactAt === undefined ? undefined : overheatContactAt + OVERHEAT_AFTERGLOW_MS
-    if (overheatCast && overheatContactAt !== undefined) setOverheat({ ...overheatCast, contactAt: overheatContactAt })
+    const impactAt = performance.now()
+    if (overheatCast?.willHit) setOverheat({ ...overheatCast, contactAt: impactAt })
     if (focusCast?.willHit) setFocusBlast({ ...focusCast, contactAt: performance.now() })
     if (dragonCast?.willHit) setDragonPulse({ ...dragonCast, contactAt: performance.now() })
     soundEngine.playHit(result.effectiveness)
     if (overheatCast?.willHit) setFoeAnim('hit')
 
+    const nextFieldType = result.damage > 0 ? (result.reaction ? null : move.type) : fieldType
+    if (result.damage > 0) {
+      setResonance(prev => ({ lastType: nextFieldType, appliedAtTurn: currentTurn, sourceUid: attacker.uid,
+        comboCount: prev.comboCount + Number(!!result.reaction) }))
+    }
     const newDefHp = Math.max(0, defender.currentHp - result.damage)
-    if (attackerSide === 'player' && result.damage > 0 && !result.missed) onPlayerHit?.(move, result.damage)
     const defFainted = newDefHp <= 0
+    const canDamageShield = tacticalMode && !defFainted && defender.shield > 0 && !defender.brokenTurns
+    const bonus = attackerSide === 'player' && result.damage > 0 && !result.missed
+      ? onPlayerHit?.(move, result.damage, canDamageShield) ?? 0 : 0
 
     let nextShield = defender.shield
     let nextBrokenTurns = defender.brokenTurns
     let triggeredBreak = false
-    if (tacticalMode && !defFainted && defender.shield > 0) {
-      const bonus = attackerSide === 'player' ? Math.max(0, shieldBonusProvider?.() ?? 0) : 0
-      const breakResult = applyShieldDamage(defender.shield, result.shieldDamage, bonus)
+    let opensSecondShield = false
+    if (canDamageShield) {
+      const breakResult = resolveShieldHit(defender, result.shieldDamage, bonus)
+      opensSecondShield = breakResult.opensSecondShield
       if (breakResult.shield !== defender.shield) {
         nextShield = breakResult.shield
         if (breakResult.broke) {
@@ -563,10 +606,13 @@ export function useBattle(options: UseBattleOptions): BattleState {
       fainted: defFainted,
       shield: nextShield,
       brokenTurns: nextBrokenTurns,
+      ...(opensSecondShield ? { masterPhase: 2 as const } : {}),
+      ...(triggeredBreak || opensSecondShield ? { shieldBreaks: (defender.shieldBreaks ?? 0) + 1 } : {}),
       itemConsumed: defender.itemConsumed || result.triggeredSash,
     }
 
-    const dmgLabel = `-${result.damage} HP`
+    const lostHp = defender.currentHp - newDefHp
+    const dmgLabel = `-${lostHp} HP`
     const subLabel = [
       result.isCrit && 'Kritik vuruş',
       result.reaction ? 'Rezonans' : result.effectiveness >= 2 ? 'Süper etkili'
@@ -603,28 +649,39 @@ export function useBattle(options: UseBattleOptions): BattleState {
       turn: currentTurn,
       side: attackerSide === 'player' ? 'you' : 'foe',
       kind: 'damage',
+      moveName: move.name,
+      targetName: defender.name,
+      hpChange: -lostHp,
+      critical: result.isCrit,
       actorName: attacker.name,
       actorSpeciesId: attacker.speciesId,
       actorShiny: attacker.shiny,
       moveType: move.type,
+      rematchHint: attackerSide === 'foe' && defFainted
+        ? attacker.name + ' · ' + move.name + ' (' + defender.name + ' bayıldı)' : undefined,
       effectiveness: result.effectiveness,
-      text: `${defender.name} ${result.damage} HP kaybetti.${critMsg}${effMsg}`,
+      text: `${defender.name} ${lostHp} HP kaybetti.${critMsg}${effMsg}`,
     })
 
-    if (triggeredBreak) {
-      setBreakPeak(nextBrokenTurns)
-      breakPeakTurnRef.current = currentTurn
-      setShieldBreakBanner(true)
+    if (triggeredBreak || opensSecondShield) {
+      if (triggeredBreak) {
+        setBreakPeak(nextBrokenTurns)
+        breakPeakTurnRef.current = currentTurn
+      }
+      window.clearTimeout(shieldTimer.current)
+      setShieldBreakBanner(opensSecondShield ? 'İKİNCİ KALKAN AÇILDI' : 'KALKAN KIRILDI!')
       setArenaShake(true)
       onShieldBreak?.(defSide)
       appendLog({
         turn: currentTurn,
         side: attackerSide === 'player' ? 'you' : 'foe',
         kind: 'ability',
-        text: `${defender.name} kalkanını kaybetti. Gelecek turun sonuna kadar %35 fazla hasar alır.`,
+        text: opensSecondShield
+          ? `${defender.name} ilk kalkanını kaybetti. İkinci kalkan açıldı.`
+          : `${defender.name} kalkanını kaybetti. Gelecek turun sonuna kadar %35 fazla hasar alır.`,
       })
-      setTimeout(() => {
-        setShieldBreakBanner(false)
+      shieldTimer.current = window.setTimeout(() => {
+        setShieldBreakBanner('')
         setArenaShake(false)
       }, 900)
     }
@@ -645,11 +702,11 @@ export function useBattle(options: UseBattleOptions): BattleState {
       })
     }
 
-    let latestAttacker = applyEffects(nextDefender)
+    let latestAttacker = await applyEffects(nextDefender)
     let attackerFainted = latestAttacker.fainted
 
     if (defSide === 'foe' && !defFainted && shouldFoeAwaken(fTeam[fIdx], fTeam[fIdx].currentHp / fTeam[fIdx].maxHp)) {
-      const mega = awakenMonster(fTeam[fIdx])
+      const mega = awakenFoe(fTeam[fIdx])
       if (mega) {
         fTeam = fTeam.map((m, i) => (i === fIdx ? mega : m))
         setFoeTeam(fTeam)
@@ -678,8 +735,12 @@ export function useBattle(options: UseBattleOptions): BattleState {
         turn: currentTurn,
         side: attackerSide === 'player' ? 'you' : 'foe',
         kind: 'status',
+        outcome: 'faint',
         text: `${attacker.name}, ${move.name} kullandıktan sonra bayıldı!`,
       })
+    } else if (attackerFainted) {
+      appendLog({ turn: currentTurn, side: attackerSide === 'player' ? 'you' : 'foe',
+        kind: 'status', outcome: 'faint', text: `${attacker.name} geri tepme nedeniyle bayıldı!` })
     }
 
     if (defFainted) {
@@ -687,27 +748,31 @@ export function useBattle(options: UseBattleOptions): BattleState {
         turn: currentTurn,
         side: defSide === 'player' ? 'you' : 'foe',
         kind: 'status',
+        outcome: 'faint',
         text: `${defender.name} bayıldı!`,
       })
     }
-    if (attackerFainted) await pause(FAINT_MS)
-    else if (defFainted) await pause(overheatEndsAt === undefined ? 400 : Math.max(400, overheatEndsAt - performance.now()))
+    const windowMs = Math.max(pace.read, overheatCast?.willHit ? OVERHEAT_AFTERGLOW_MS : 650)
+    await pause(Math.max(attackerFainted || defFainted ? FAINT_MS : 0, windowMs - (performance.now() - impactAt)))
+    if (overheatCast?.willHit) setFoeAnim('idle')
+    if (!triggeredBreak && !opensSecondShield) setArenaShake(false)
 
     return {
       pTeam,
       fTeam,
       defenderFainted: defFainted,
       attackerFainted,
-      nextFieldType: result.reaction ? null : move.type,
+      nextFieldType,
       triggeredReaction: Boolean(result.reaction),
-      overheatEndsAt,
     }
   }, [
     appendLog,
     onShieldBreak,
     onFoeAwaken,
+    giantPlan, onGiantAttack, setResonance,
+    mirrorReflection,
+    onMirrorReflectionSpent,
     onPlayerHit,
-    shieldBonusProvider,
     relicIds,
     rocks,
     setActiveVfx,
@@ -729,11 +794,98 @@ export function useBattle(options: UseBattleOptions): BattleState {
     tacticalMode,
   ])
 
+  // Zorunlu değişim dışında her eylem aynı tur sonunu çalıştırır.
+  const completeTurn = useCallback(async (
+    pTeam: PokemonInstance[], fTeam: PokemonInstance[], pIdx: number, fIdx: number,
+    currentTurn: number, token: number, useOverdrive?: boolean,
+  ) => {
+    if (token !== turnTokenRef.current) return
+    if (pTeam.some(m => !m.fainted) && fTeam.some(m => !m.fainted)) {
+      const eot = await applyEndOfTurnEffects(pTeam, fTeam, pIdx, fIdx, currentTurn)
+      if (token !== turnTokenRef.current) return
+      pTeam = eot.pTeam
+      fTeam = eot.fTeam
+
+      const megaTick = tickMegaTurns(pTeam, fTeam)
+      pTeam = megaTick.pTeam
+      fTeam = megaTick.fTeam
+      for (const gone of megaTick.expired) {
+        appendLog({
+          turn: currentTurn,
+          side: gone.side === 'player' ? 'you' : 'foe',
+          kind: 'ability',
+          text: `${gone.name} mega formundan geri döndü.`,
+        })
+      }
+      setPlayerTeam(pTeam)
+      setFoeTeam(fTeam)
+    }
+
+    if (breakPeakTurnRef.current !== currentTurn) setBreakPeak(0)
+    if (pTeam[pIdx].fainted) onFaint?.('player')
+    if (!pTeam.some(m => !m.fainted)) {
+      finishDefeat(currentTurn, pTeam, fTeam)
+      busyRef.current = false
+      return
+    }
+    if (fTeam[fIdx].fainted) {
+      onFaint?.('foe')
+      const rep = await handleFoeReplacement(fTeam, currentTurn)
+      if (token !== turnTokenRef.current) return
+      if (rep.allDefeated) {
+        finishVictory(currentTurn, pTeam, rep.fTeam)
+        busyRef.current = false
+        return
+      }
+    }
+    if (useOverdrive) {
+      setOverdriveActive(false)
+      setOverdriveCharge(0)
+    } else if (useOverdrive === false) {
+      setOverdriveCharge(c => Math.min(3, c + 1))
+    }
+    onTurnComplete?.(pTeam)
+    setTurn(currentTurn + 1)
+    setSecondsLeft(TURN_SECONDS)
+    if (pTeam[pIdx].fainted) {
+      setPhase('FORCE_SWITCH')
+      setSwitchMode(true)
+      setPromptText(pTeam[pIdx].name + ' bayıldı! Göndermek için bir Pokémon seç!')
+    } else {
+      setPhase('IDLE')
+      setPromptText(pTeam[pIdx].name + ' ne yapacak?')
+    }
+    busyRef.current = false
+  }, [appendLog, applyEndOfTurnEffects, busyRef, finishDefeat, finishVictory, handleFoeReplacement,
+    onFaint, onTurnComplete, setFoeTeam, setOverdriveActive, setOverdriveCharge, setPhase, setPlayerTeam, setPromptText, setSwitchMode, setTurn])
+
+  const chooseFoeMove = useCallback((foe: PokemonInstance, player: PokemonInstance) => {
+    if (mirrorReflection) return mirrorReflection
+    if (giantPlan.forced) return giantPlan.forced
+    if (giantPlan.moves !== foe.moves && !giantPlan.moves.some(m => m.pp > 0)) return null
+    return pickBotMove({ ...foe, moves: giantPlan.moves }, player, difficulty, playerHasRocks,
+      { tacticalMode, weather: weatherRef.current, lastFieldType: resonance.lastType, defenderStance: stance },
+      knownAbilities.current.get(player.uid) === player.ability.id)
+  }, [mirrorReflection, giantPlan, difficulty, playerHasRocks, tacticalMode, resonance.lastType, stance])
+
+  const resolveFoeTurn = useCallback(async (team: PokemonInstance[], index: number, token: number) => {
+    setResolvedIndex(0)
+    let enemies = foeTeam
+    if (!team[index].fainted) {
+      const move = chooseFoeMove(enemies[foeActiveIndex], team[index])
+      const result = await executeSingleAttack('foe', move, team, enemies, index, foeActiveIndex, turn, false, resonance.lastType)
+      team = result.pTeam
+      enemies = result.fTeam
+      setResolvedIndex(1)
+    }
+    await completeTurn(team, enemies, index, foeActiveIndex, turn, token)
+  }, [completeTurn, chooseFoeMove, executeSingleAttack, foeActiveIndex, foeTeam, resonance.lastType, turn])
+
   const resolveTurn = useCallback(
-    async (moveIndex: number, token?: number) => {
+    async (moveIndex: number, token: number) => {
       if (busyRef.current || phase !== 'IDLE') return
       const move = battleMoves[moveIndex]
-      if (!move || move.pp <= 0) return
+      if (!move || moveUnavailable(move, playerTeam[playerActiveIndex].hasActed)) return
 
       busyRef.current = true
       setSwitchMode(false)
@@ -744,19 +896,13 @@ export function useBattle(options: UseBattleOptions): BattleState {
       let pTeam = [...playerTeam]
       let fTeam = [...foeTeam]
       const pIdx = playerActiveIndex
-      let fIdx = foeActiveIndex
+      const fIdx = foeActiveIndex
       const currentTurn = turn
       const useOverdrive = overdriveActive
       let fieldType = resonance.lastType
       let comboCount = resonance.comboCount
 
-      const reflected = mirrorReflection && mirrorReflection.pp > 0 ? mirrorReflection : null
-      const foeMove = reflected ?? pickBotMove(fTeam[fIdx], pTeam[pIdx], difficulty, playerHasRocks)
-      if (reflected) {
-        appendLog({ turn: currentTurn, side: 'foe', kind: 'status',
-          text: `${fTeam[fIdx].name} kopyaladığı ${reflected.name} hamlesini yansıttı.` })
-        onMirrorReflectionSpent?.()
-      }
+      const foeMove = chooseFoeMove(fTeam[fIdx], pTeam[pIdx])
 
       const playerFirst =
         turnOrder(
@@ -767,9 +913,18 @@ export function useBattle(options: UseBattleOptions): BattleState {
           stance,
           tacticalMode,
           relicIds.includes('chronoGear'),
-          true,
+          true, weatherRef.current,
         ) === 'player'
 
+      if (foeMove && (move.priority ?? 0) === (foeMove.priority ?? 0)) {
+        const consumeBerry = (mon: PokemonInstance, side: 'you' | 'foe') => {
+          if (!custapReady(mon)) return mon
+          appendLog({ turn: currentTurn, side, kind: 'ability', text: mon.name + ' Custap Berry kullandı.' })
+          return { ...mon, itemConsumed: true }
+        }
+        pTeam[pIdx] = consumeBerry(pTeam[pIdx], 'you')
+        fTeam[fIdx] = consumeBerry(fTeam[fIdx], 'foe')
+      }
       if (playerFirst) {
         const res1 = await executeSingleAttack(
           'player',
@@ -789,19 +944,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
         if (res1.triggeredReaction) comboCount += 1
         setResolvedIndex(1)
 
-        if (res1.defenderFainted) {
-          const rep = await handleFoeReplacement(fTeam, currentTurn)
-          fTeam = rep.fTeam
-          fIdx = rep.nextFoeIdx
-          if (rep.allDefeated) {
-            finishVictory(currentTurn, pTeam, fTeam)
-            busyRef.current = false
-            return
-          }
-        } else if (!res1.attackerFainted && fTeam[fIdx].brokenTurns < 2) {
-          await sleep(res1.overheatEndsAt === undefined
-            ? BETWEEN_ATTACKS_MS
-            : Math.max(0, res1.overheatEndsAt - performance.now()))
+        if (!res1.defenderFainted && !res1.attackerFainted && (!tacticalMode || fTeam[fIdx].brokenTurns < 2)) {
           if (token !== turnTokenRef.current) return
           const res2 = await executeSingleAttack(
             'foe',
@@ -818,18 +961,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
           fTeam = res2.fTeam
           fieldType = res2.nextFieldType
           setResolvedIndex(2)
-
-          if (res2.attackerFainted) {
-            const rep = await handleFoeReplacement(fTeam, currentTurn)
-            fTeam = rep.fTeam
-            fIdx = rep.nextFoeIdx
-            if (rep.allDefeated && !res2.defenderFainted) {
-              finishVictory(currentTurn, pTeam, fTeam)
-              busyRef.current = false
-              return
-            }
-          }
-        } else if (fTeam[fIdx].brokenTurns === 2) {
+        } else if (tacticalMode && fTeam[fIdx].brokenTurns === 2) {
           appendLog({
             turn: currentTurn,
             side: 'foe',
@@ -855,19 +987,8 @@ export function useBattle(options: UseBattleOptions): BattleState {
         fieldType = res1.nextFieldType
         setResolvedIndex(1)
 
-        if (res1.attackerFainted) {
-          const rep = await handleFoeReplacement(fTeam, currentTurn)
-          fTeam = rep.fTeam
-          fIdx = rep.nextFoeIdx
-          if (rep.allDefeated && !res1.defenderFainted) {
-            finishVictory(currentTurn, pTeam, fTeam)
-            busyRef.current = false
-            return
-          }
-        }
-
-        if (!res1.defenderFainted && !pTeam[pIdx].fainted) {
-          if (pTeam[pIdx].brokenTurns === 2) {
+        if (!res1.attackerFainted && !res1.defenderFainted && !pTeam[pIdx].fainted) {
+          if (tacticalMode && pTeam[pIdx].brokenTurns === 2) {
             appendLog({
               turn: currentTurn,
               side: 'you',
@@ -875,7 +996,6 @@ export function useBattle(options: UseBattleOptions): BattleState {
               text: `${pTeam[pIdx].name} kalkanı kırıldığı için bu tur hamle yapamadı.`,
             })
           } else {
-            await sleep(BETWEEN_ATTACKS_MS)
             if (token !== turnTokenRef.current) return
             const res2 = await executeSingleAttack(
               'player',
@@ -893,120 +1013,36 @@ export function useBattle(options: UseBattleOptions): BattleState {
             fieldType = res2.nextFieldType
             if (res2.triggeredReaction) comboCount += 1
             setResolvedIndex(2)
-
-            if (res2.defenderFainted) {
-              const rep = await handleFoeReplacement(fTeam, currentTurn)
-              fTeam = rep.fTeam
-              fIdx = rep.nextFoeIdx
-              if (rep.allDefeated) {
-                finishVictory(currentTurn, pTeam, fTeam)
-                busyRef.current = false
-                return
-              }
-            }
           }
         }
       }
 
-      setResonance({ lastType: fieldType, comboCount })
       if (comboCount > resonance.comboCount) {
         setComboPulse(true)
         soundEngine.playResonance()
         window.setTimeout(() => setComboPulse(false), 700)
       }
-      const eot = await applyEndOfTurnEffects(pTeam, fTeam, pIdx, fIdx, currentTurn)
-      if (token !== turnTokenRef.current) return
-      pTeam = eot.pTeam
-      fTeam = eot.fTeam
-
-      const megaTick = tickMegaTurns(pTeam, fTeam)
-      pTeam = megaTick.pTeam
-      fTeam = megaTick.fTeam
-      for (const gone of megaTick.expired) {
-        appendLog({
-          turn: currentTurn,
-          side: gone.side === 'player' ? 'you' : 'foe',
-          kind: 'ability',
-          text: `${gone.name} mega formundan geri döndü.`,
-        })
-      }
-
-      if (fTeam[fIdx].fainted && pTeam.some(mon => !mon.fainted)) {
-        onFaint?.('foe')
-        const rep = await handleFoeReplacement(fTeam, currentTurn)
-        if (rep.allDefeated) {
-          finishVictory(currentTurn, pTeam, fTeam)
-          busyRef.current = false
-          return
-        }
-      }
-
-      if (useOverdrive) {
-        setOverdriveActive(false)
-        setOverdriveCharge(0)
-      } else {
-        setOverdriveCharge((c) => Math.min(3, c + 1))
-      }
-
-      if (pTeam[pIdx].fainted) {
-        onFaint?.('player')
-        const anyAlive = pTeam.some((m) => !m.fainted)
-        if (!anyAlive) {
-          finishDefeat(currentTurn, pTeam)
-          busyRef.current = false
-          return
-        }
-        setPhase('FORCE_SWITCH')
-        setSwitchMode(true)
-        setPromptText(`${pTeam[pIdx].name} bayıldı! Göndermek için bir Pokémon seç!`)
-        busyRef.current = false
-        return
-      }
-
-      // Bekçi zaman aşımına uğradıysa geç gelen sonuç yeni turu ezmesin.
-      if (token !== undefined && token !== turnTokenRef.current) return
-
-      const nextTurn = currentTurn + 1
-      // Kırılma tepe değeri yalnız kırılmanın olduğu turu işaretler; sonraki turda sıfırlanır.
-      if (breakPeakTurnRef.current !== currentTurn) setBreakPeak(0)
-      setTurn(nextTurn)
-      setSecondsLeft(TURN_SECONDS)
-      setPhase('IDLE')
-      setPromptText(`${pTeam[pIdx].name} ne yapacak?`)
-      busyRef.current = false
+      await completeTurn(pTeam, fTeam, pIdx, fIdx, currentTurn, token, useOverdrive)
     },
     [
       appendLog,
-      applyEndOfTurnEffects,
+      completeTurn,
       battleMoves,
       busyRef,
-      difficulty,
+      chooseFoeMove,
       executeSingleAttack,
-      finishDefeat,
-      finishVictory,
       foeActiveIndex,
       foeTeam,
-      handleFoeReplacement,
-      onFaint,
       overdriveActive,
       phase,
       playerActiveIndex,
-      playerHasRocks,
       playerTeam,
       relicIds,
-      mirrorReflection,
-      onMirrorReflectionSpent,
       resonance.comboCount,
       resonance.lastType,
       setHoveredMoveIdx,
-      setOverdriveActive,
-      setOverdriveCharge,
       setPhase,
-      setPromptText,
-      setResonance,
-      setSecondsLeft,
       setSwitchMode,
-      setTurn,
       stance,
       tacticalMode,
       turn,
@@ -1015,8 +1051,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
 
   // Tur çözümü sırasında beklenmedik bir hata olursa kilit açılır; aksi halde
   // busyRef ve 'ANIMATING' evresi takılı kalır ve oyuncu hamle yapamaz.
-  const handleUseMove = useCallback(async (moveIndex: number) => {
-    if (busyRef.current || phase !== 'IDLE' || !(battleMoves[moveIndex]?.pp > 0)) return
+  const runTurn = useCallback(async (resolve: (token: number) => Promise<void>) => {
     const token = turnTokenRef.current + 1
     turnTokenRef.current = token
     const watchdog = window.setTimeout(() => {
@@ -1024,11 +1059,11 @@ export function useBattle(options: UseBattleOptions): BattleState {
       turnTokenRef.current = token + 1
       busyRef.current = false
       setPhase('IDLE')
-      setPromptText('Tur çözümü yanıt vermedi, hamleni tekrar seç.')
-      appendLog({ turn, side: 'system', kind: 'status', text: 'Tur çözümü yanıt vermedi; savaş kilidi açıldı.' })
+      setPromptText('Savaş durakladı. Hamleni tekrar seç.')
+      appendLog({ turn, side: 'system', kind: 'status', text: 'Savaş durakladı. Hamleni tekrar seç.' })
     }, TURN_WATCHDOG_MS)
     try {
-      await resolveTurn(moveIndex, token)
+      await resolve(token)
     } catch (error) {
       if (token !== turnTokenRef.current) return
       console.error('Tur çözümü başarısız oldu', error)
@@ -1038,7 +1073,15 @@ export function useBattle(options: UseBattleOptions): BattleState {
     } finally {
       window.clearTimeout(watchdog)
     }
-  }, [appendLog, battleMoves, busyRef, phase, resolveTurn, setPhase, setPromptText, turn])
+  }, [appendLog, busyRef, setPhase, setPromptText, turn])
+
+  const handleUseMove = useCallback(async (moveIndex: number) => {
+    if (busyRef.current || phase !== 'IDLE' || moveUnavailable(battleMoves[moveIndex], playerTeam[playerActiveIndex].hasActed)) return
+    await runTurn(token => resolveTurn(moveIndex, token))
+  }, [battleMoves, busyRef, phase, playerTeam, playerActiveIndex, resolveTurn, runTurn])
+
+  const takeFoeTurn = useCallback((team: PokemonInstance[], index: number) =>
+    runTurn(token => resolveFoeTurn(team, index, token)), [resolveFoeTurn, runTurn])
 
   return {
     logs, setLogs, appendLog,
@@ -1055,6 +1098,6 @@ export function useBattle(options: UseBattleOptions): BattleState {
     floatingTexts, spawnFloatingText,
     secondsLeft, setSecondsLeft, timerPaused, setTimerPaused, resetTimer,
     resolvedIndex, comboPulse,
-    executeSingleAttack, handleUseMove,
+    takeFoeTurn, handleUseMove,
   }
 }

@@ -1,0 +1,79 @@
+.battle-ticker, .battle-logbook {
+  --player-tone: var(--mint, #45e0bb);
+  --foe-tone: #ff9b8c;
+  --hint-tone: #b8c9dc;
+  color: #f7faff;
+  background: var(--panel, #13253c);
+  border: 1px solid var(--edge, #ffffff26);
+  border-radius: var(--r-sm, 10px);
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.battle-ticker, .battle-ticker button, .battle-feed, .battle-event, .event-stats, .event-stats b, .event-source {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+.battle-ticker { height: 100%; min-height: 32px; max-height: 42px; gap: 0; overflow: hidden; }
+.battle-ticker button { height: 100%; color: inherit; padding: 0 10px; font-weight: inherit; }
+.battle-ticker button:hover, .battle-logbook button:hover { background-color: #ffffff14; }
+.battle-ticker button:focus-visible { outline-offset: -3px; }
+.battle-ticker svg, .battle-logbook svg { flex-shrink: 0; }
+.battle-ticker .open-history { flex: 1; text-align: left; gap: 10px; }
+.battle-ticker .pace-switch { border-left: 1px solid #ffffff26; color: var(--gold, #ffc85a); white-space: nowrap; }
+.battle-feed { flex: 1; justify-content: center; pointer-events: none; }
+.battle-feed .battle-event { min-width: 0; }
+.battle-feed .event-message { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.battle-feed .event-source { color: var(--hint-tone); white-space: nowrap; }
+.event-stats, .event-stats b, .event-source { flex-shrink: 0; }
+.event-stats b { font-size: 12px; font-weight: 850; white-space: nowrap; gap: 3px; }
+.event-stats .log-type-chip { color: var(--gold, #ffc85a); background: #ffc85a1c; padding: 1px 5px; }
+.battle-event[data-side="you"] { --side: var(--player-tone); }
+.battle-event[data-side="foe"] { --side: var(--foe-tone); }
+.battle-event[data-side="system"] { --side: var(--hint-tone); }
+.event-source b { color: var(--side); font-size: 11px; font-weight: 850; }
+.battle-event .negative, .battle-event[data-outcome="faint"] .event-message, .battle-event[data-log-kind="loss"] { color: var(--foe-tone); }
+.battle-event .positive, .battle-event[data-log-kind="win"] { color: var(--player-tone); }
+.battle-event .important, .battle-event[data-outcome="blocked"] .event-message, .battle-event[data-outcome="miss"] .event-message { color: var(--gold, #ffc85a); }
+.battle-event[data-log-kind="ability"] .event-message { color: #ddd3ff; }
+.battle-event[data-log-kind="narrative"] .event-message { color: var(--hint-tone); }
+.battle-logbook.log-panel { padding: 0; box-shadow: var(--shadow); border-radius: var(--r-md, 16px); background: var(--panel, #13253c); }
+.battle-logbook .foe-roster, .battle-logbook .log-head {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  flex-shrink: 0; background: transparent; color: inherit; border-color: #ffffff24; padding: 9px 12px;
+}
+.battle-logbook .foe-roster > span:last-child { color: var(--hint-tone); }
+.battle-logbook .log-head strong { font-size: 14px; font-weight: 800; }
+.battle-logbook .log-head div { display: flex; gap: 3px; }
+.battle-logbook .log-head button { color: #e9effc; border-radius: 8px; padding: 6px 8px; font-size: 12px; }
+.battle-logbook .log-head button[aria-pressed=true] { background: var(--player-tone); color: #122339; }
+.battle-logbook .log-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 10px; }
+.battle-logbook .log-list h3 {
+  position: sticky; top: 0; padding: 7px 0; display: flex; align-items: center;
+  gap: 8px; color: var(--gold, #ffc85a); font-weight: 850; font-size: 12px; background: #14273f;
+}
+.battle-logbook .log-list h3::after { content: ""; height: 1px; background: #ffffff24; flex: 1; }
+.battle-logbook .battle-event { align-items: start; padding: 5px 0; }
+.battle-logbook .battle-event[data-log-kind="move"] { border-top: 1px solid #ffffff19; padding-top: 9px; margin-top: 4px; }
+.battle-logbook .event-source { width: 52px; gap: 4px; line-height: 18px; }
+.battle-logbook .event-source svg { color: #b4cbe0; }
+.battle-logbook .event-message { overflow-wrap: anywhere; }
+.battle-logbook .event-stats { flex-shrink: 1; flex-wrap: wrap; }
+.battle-logbook .battle-event[data-log-kind="damage"] .event-stats { min-width: min(125px, 50%); }
+.battle-logbook [data-log-kind="move"] .event-message { font-weight: 800; }
+@media (max-width: 660px) {
+  .battle-ticker { font-size: 12px; }
+  .battle-ticker .open-history, .battle-feed, .battle-feed .battle-event, .battle-feed .event-stats { gap: 4px; }
+  .battle-ticker button { padding: 0 7px; }
+  .battle-ticker .open-title, .battle-ticker .event-source svg, .battle-ticker .attack-repeat { display: none; }
+}
+@media (max-width: 450px) {
+  .battle-ticker .pace-switch { padding: 0 6px; font-size: 11px; }
+  .battle-ticker .pace-switch svg, .battle-ticker .event-stats svg { display: none; }
+  .battle-ticker .event-stats b { font-size: 11px; }
+  .battle-logbook .log-head { padding: 6px 9px; }
+  .battle-logbook .log-list { padding-inline: 9px; }
+}

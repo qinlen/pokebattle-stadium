@@ -38,9 +38,12 @@ export interface ResonanceState {
   lastType: PokemonType | null
   comboCount: number
   lastReaction?: string
+  appliedAtTurn?: number
+  sourceUid?: string
 }
 
 export interface MovePreview {
+  accuracy: number
   minDamage: number
   maxDamage: number
   minPercent: number
@@ -49,6 +52,7 @@ export interface MovePreview {
   shieldDamage: number
   shieldBreak: number
   breaksShield: boolean
+  opensSecondShield?: boolean
   isLethal: boolean
   triggeredReaction: string | null
   immuneReason: string | null
@@ -154,6 +158,7 @@ export interface PokemonInstance {
   uid: string
   ivs?: BaseStats
   shiny?: boolean
+  mirrorMoveId?: string
   encounterTier?: EncounterTier
   encounterChance?: number
   speciesId: string
@@ -194,6 +199,8 @@ export interface PokemonInstance {
   shield: number
   maxShield: number
   brokenTurns: number
+  shieldBreaks?: number
+  masterPhase?: 1 | 2
   awakened: boolean
   megaTurnsLeft?: number
   preMega?: MegaSnapshot
@@ -220,6 +227,12 @@ export interface LogEntry {
   turn: number
   side: 'system' | 'you' | 'foe'
   kind: 'narrative' | 'sendout' | 'ability' | 'move' | 'damage' | 'status' | 'win' | 'loss'
+  rematchHint?: string
+  moveName?: string
+  targetName?: string
+  hpChange?: number
+  critical?: boolean
+  outcome?: 'miss' | 'blocked' | 'faint'
   actorName?: string
   actorSpeciesId?: string
   actorShiny?: boolean

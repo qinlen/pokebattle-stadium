@@ -1,4 +1,4 @@
-import { ivQuality } from '../utils/pokemonStats'
+import { IndividualSummary } from './IndividualSummary'
 import { MechanicHint } from './MechanicHint'
 import React, { useRef } from 'react'
 import {
@@ -13,7 +13,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { getEffectivenessBadge, typeNames, TYPE_STYLES } from '../data/typeChart'
-import { describeMove } from '../utils/moveRules'
+import { moveUnavailable, describeMove } from '../utils/moveRules'
 import {
   BattlePhase,
   MoveInstance,
@@ -36,9 +36,12 @@ export interface MegaStatPreview {
 }
 
 interface MoveDeckProps {
+  canSwitch: boolean
+  casting?: string
   moves: MoveInstance[]
   skillRanks?: PokemonInstance['skillRanks']
   movePreviews: MovePreview[]
+  foeHp: number
   foeTypes: PokemonType[]
   disabled: boolean
   phase: BattlePhase
@@ -50,6 +53,7 @@ interface MoveDeckProps {
   timeline?: React.ReactNode
   overdriveCharge: number
   overdriveActive: boolean
+  hasActed?: boolean
   alreadyAwakened: boolean
   megaPreview?: MegaStatPreview | null
   megaPreviewOpen?: boolean
@@ -64,7 +68,8 @@ interface MoveDeckProps {
   onInspectMove: (move: MoveInstance) => void
   onToggleSwitch: () => void
   onOpenBattleBag?: () => void
-  catchResult?: { mon: PokemonInstance; inParty: boolean; summary: string }
+  catchResult?: { mon: PokemonInstance; pcIndex: number; summary: string }
+  onInspectCatch: () => void
   onCompareCatch?: () => void
   onRun: () => void
   onEndAction?: () => void
@@ -103,9 +108,11 @@ function moveDescription(move: MoveInstance, moves: MoveInstance[], rank: number
 }
 
 export const MoveDeck: React.FC<MoveDeckProps> = ({
+  canSwitch, casting,
   moves,
   skillRanks,
   movePreviews,
+  foeHp,
   foeTypes,
   disabled,
   phase,
@@ -117,6 +124,7 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
   timeline,
   overdriveCharge,
   overdriveActive,
+  hasActed,
   alreadyAwakened,
   megaPreview,
   megaPreviewOpen,
@@ -132,6 +140,7 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
   onToggleSwitch,
   onOpenBattleBag,
   catchResult,
+  onInspectCatch,
   onCompareCatch,
   onRun,
   onEndAction,
@@ -140,7 +149,6 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
 }) => {
   const canOverdrive = overdriveCharge >= 3 && !overdriveActive && !disabled
   const isCyber = themeMode === 'cyber'
-  const quality = catchResult && ivQuality(catchResult.mon.ivs)
   const isFinished = phase === 'VICTORY' || phase === 'DEFEAT'
   const holdTimer = useRef<number | null>(null)
   const previewShown = useRef(false)
@@ -174,12 +182,12 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
 
   return (
     <div className="move-deck game-panel">
-      <div className="move-head" data-finished={isFinished}>
-        {catchResult && quality ? (
+      <div className="move-head" data-idle={phase === 'IDLE'} data-finished={isFinished}>
+        {catchResult ? (
           <div role="status" className="catch-summary">
             <strong>{catchResult.mon.shiny && '✦ Shiny '}{catchResult.mon.name} yakalandı!</strong>
-            <span>IV %{quality.percent} · {quality.label}{catchResult.mon.shiny && ' · ' + quality.perfect + ' stat 31/31'}</span>
-            <b>{catchResult.inParty ? 'Takıma eklendi' : 'PC kutusuna gönderildi'}</b>
+            <IndividualSummary mon={catchResult.mon} />
+            <b>{catchResult.pcIndex < 0 ? 'Takıma eklendi' : `PC ${catchResult.pcIndex + 1} konumuna gönderildi`}</b>
             <small>{catchResult.summary}</small>
           </div>
         ) : (
@@ -193,11 +201,11 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
                 : 'bg-teal-500 animate-pulse'
             }`}
           />
-          <MechanicHint enabled={firstTurn && tacticalMode && !switchMode && phase === 'IDLE' && !promptText.includes('Shiny')}
+          <MechanicHint enabled={firstTurn && !mirrorActive && tacticalMode && !switchMode && phase === 'IDLE' && !promptText.includes('Shiny')}
             prompt={switchMode && phase === 'IDLE' ? 'Takımından bir Pokémon seç.' : promptText} />
         </div>)}
 
-        {timeline && <div className="chrono-slot">{timeline}</div>}
+        {!isFinished && timeline && <div className="chrono-slot">{timeline}</div>}
         <div className="stance-controls relative">
           {/* Awaken / Overdrive Charge Pill */}
           {!isFinished && (
@@ -240,7 +248,7 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
                   <Sparkles className="w-3 h-3" /> {alreadyAwakened ? 'Patlama [E]' : 'Uyandır [E]'}
                 </span>
               ) : (
-                <span>{overdriveActive ? 'Uyanış aktif' : `Uyanış ${overdriveCharge}/3`}</span>
+                <span>{overdriveActive ? 'Patlama aktif' : `Uyanış ${overdriveCharge}/3`}</span>
               )}
             </button>
           )}
@@ -301,6 +309,10 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
             </div>
           )}
 
+          {isFinished && catchResult && <button data-inspect-catch type="button" onClick={onInspectCatch}
+            className="rounded-xl px-3 py-2 text-xs font-bold bg-[var(--accent)] text-white">
+            {catchResult.pcIndex < 0 ? 'İncele' : 'PC’de incele'}
+          </button>}
           {isFinished && onCompareCatch && (
             <button type="button" onClick={onCompareCatch}
               className="px-3 py-2 rounded-xl font-bold text-sm bg-[var(--accent)] text-[var(--paper)]">
@@ -310,7 +322,7 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
           {isFinished && onReplay && (
             <button type="button" onClick={onReplay} data-replay-open
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--rule)] bg-[var(--soft)] text-[var(--ink)] text-xs font-extrabold hover:underline">
-              <Play size={14} /> Özeti izle
+              <Play size={14} /> Savaşı tekrar izle
             </button>
           )}
           {/* Victory / Defeat Action */}
@@ -334,62 +346,73 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
         </div>
       </div>
 
-      {!isFinished && <div className="move-cards">
+      {!isFinished && <div className="move-cards" role="group" aria-label="Hamleler" data-count={moves.length}>
         {moves.map((move, idx) => {
           const style = TYPE_STYLES[move.type]
           const badge = getEffectivenessBadge(move.type, move.category, foeTypes)
           const preview = movePreviews[idx]
-          const unavailable = disabled || move.pp <= 0
+          const reason = moveUnavailable(move, hasActed)
+          const unavailable = disabled || !!reason
           const status = move.category === 'Status'
           const showPreview = preview && !status && !isFinished
           const immune = showPreview && preview.effectiveness === 0
-          const result = move.pp <= 0 ? 'Kullanım bitti' : status ? statusSummary(move, moves)
+          const result = reason ? reason : status ? preview?.immuneReason ?? statusSummary(move, moves)
             : immune ? (preview.immuneReason ? `${preview.immuneReason} · etkisiz` : 'Etkisiz') : showPreview ? damageRange(preview)
             : move.category === 'Physical' ? 'Fiziksel' : 'Özel'
-          const effect = immune || move.pp <= 0 ? '' : tacticalMode && showPreview && preview.triggeredReaction ? 'Rezonans'
-            : showPreview && preview.isLethal ? 'Bitirici'
+          const effect = immune || reason || (status && preview?.immuneReason) ? ''
+            : showPreview && preview.isLethal ? 'Bayıltır'
+            : showPreview && preview.maxDamage >= foeHp && foeHp > 0 ? 'Bayıltabilir'
+            : tacticalMode && showPreview && preview.triggeredReaction ? 'Rezonans'
             : move.id === 'struggle' ? 'Geri tepme' : badge.label
           const shieldBreak = tacticalMode && showPreview && move.pp > 0 ? preview.shieldBreak : 0
           const breaksShield = shieldBreak > 0 && preview.breaksShield
 
           const rank = skillRanks?.[move.id] ?? 1
+          const description = moveDescription(move, moves, rank)
+          const accuracy = preview && preview.accuracy < 100 ? ` · İsabet %${Math.round(preview.accuracy)}` : ''
+          const kind = status ? 'Durum' : 'Güç ' + powerLabel(move, rank)
           const mirrorOk = mirrorEligibleIds ? mirrorEligibleIds.has(move.id) : null
           return (
             <div key={move.id} className={`move-card${rank >= 3 ? ' is-rank-3' : ''}`} data-rank={rank}
+              data-availability={reason ? 'unavailable' : immune ? 'immune' : badge.kind}
+              data-casting={casting === move.id || undefined}
               data-mirror-eligible={mirrorOk === null ? undefined : String(mirrorOk)}
               style={{ '--type-color': style.iconColor } as React.CSSProperties}>
               <button type="button" className="move-action" disabled={unavailable}
+                title={`${typeNames[move.type]} · ${kind}${accuracy} · ${reason || description}`}
                 aria-keyshortcuts={String(idx + 1)}
                 onFocus={() => onHoverMove(idx)} onBlur={() => onHoverMove(null)}
                 onMouseEnter={() => !unavailable && onHoverMove(idx)} onMouseLeave={() => onHoverMove(null)}
                 onClick={() => onUseMove(idx)}>
-                <span className="move-title">
+                <span className="skill-orb">
+                  <TypeIcon type={move.type} />
                   <kbd title="Klavye kısayolu">{idx + 1}</kbd>
+                </span>
+                <span className="skill-title">
                   <span className="move-name">{move.name}</span>
                   <span className="move-rank" aria-label={`Kademe ${rank}/3`} title={`Kademe ${rank}/3`}>
                     {[1, 2, 3].map((n) => <i key={n} className={n <= rank ? 'on' : ''} />)}
                   </span>
                 </span>
-                <span className="move-spec">
-                  <span className="move-symbol"><TypeIcon type={move.type} className="w-4 h-4" /></span>
-                  <span>{typeNames[move.type]}</span>
-                  <span className="move-power">{status ? 'Durum' : 'Güç ' + powerLabel(move, skillRanks?.[move.id])}</span>
-                  {move.id !== 'struggle' && <span className="move-pp" title="Kalan kullanım hakkı">PP {move.pp}/{move.maxPp}</span>}
-                  {shieldBreak > 0 && (
+                <span className="skill-spec">
+                  <span className="skill-type">{typeNames[move.type]}</span>
+                  {move.id !== 'struggle' && <span className="move-pp" data-low={move.pp <= 3} title="Kalan kullanım hakkı">PP {move.pp}/{move.maxPp}</span>}
+                  {accuracy && <span className="skill-accuracy" title="Güncel isabet">◎%{Math.round(preview.accuracy)}</span>}
+                  {(shieldBreak > 0 || (showPreview && preview.opensSecondShield)) && (
                     <span className="move-shield" data-shield-break={shieldBreak}
                       data-shield-break-warn={breaksShield ? 'true' : undefined}>
-                      <span className="move-shield-badge" role="img" aria-label={`Bu hamle ${shieldBreak} kalkan puanı kırar`}
+                      {!preview.opensSecondShield && <span className="move-shield-badge" role="img" aria-label={`Bu hamle ${shieldBreak} kalkan puanı kırar`}
                         title={`Bu hamle ${shieldBreak} kalkan puanı kırar`}>
                         <ShieldPips points={shieldBreak} />
-                        <b>×{shieldBreak}</b>
-                      </span>
+                        <b>−{shieldBreak}</b>
+                      </span>}
                       {breaksShield && <span className="move-shield-warn">kırar</span>}
+                      {preview.opensSecondShield && <span className="move-shield-warn" title="Fazla puan ikinci kalkana taşınmaz">2. faz</span>}
                     </span>
                   )}
                 </span>
-                <span className="move-rank-bar" aria-hidden="true"><i style={{ width: `${(rank / 3) * 100}%` }} /></span>
-                <span className="move-desc" data-move-desc={move.id} data-move-status={status ? 'true' : 'false'}>
-                  {moveDescription(move, moves, rank)}
+                <span className="sr-only" data-move-desc={move.id} data-move-status={status ? 'true' : 'false'}>
+                  {kind} · {description}
                 </span>
                 {mirrorActive && mirrorOk !== null && (
                   <span className="move-mirror" data-mirror-ok={String(mirrorOk)}>
@@ -414,17 +437,18 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
       </div>}
 
       {!isFinished && <div className="move-dock">
-        {canCatchWild && onOpenBattleBag ? (
+        {isRpgBattle && onOpenBattleBag ? (
           <button
             type="button"
             disabled={disabled}
             onClick={onOpenBattleBag}
+            aria-label={canCatchWild ? 'Çanta ve Toplar · Poké Ball Fırlat [B]' : 'Savaş Çantası [B]'}
             className={`h-10 rounded-xl px-3 bg-gradient-to-r from-amber-400 to-orange-400 hover:brightness-105 text-amber-950 border border-amber-500 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-xs transition-all ${
               disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
             }`}
           >
             <Package className="w-4 h-4" />
-            <span>Poké Ball Fırlat</span>
+            <span>{canCatchWild ? 'Çanta ve Toplar' : 'Savaş Çantası'}</span>
             <kbd className="px-1.5 py-0.5 rounded bg-white/60 text-[10px] font-mono">B</kbd>
           </button>
         ) : null}
@@ -433,7 +457,8 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
           type="button"
           onClick={onToggleSwitch}
           aria-pressed={switchMode}
-          disabled={disabled}
+          disabled={disabled || !canSwitch}
+          title={canSwitch ? 'Pokémon değiştir [S]' : 'Savaşa girebilecek yedek yok'}
           className={`h-10 rounded-xl px-3 font-extrabold text-xs flex items-center justify-center gap-1.5 border transition-all ${
             switchMode
               ? 'bg-[var(--accent)] text-[var(--paper)] border-[var(--accent-line)] ring-2 ring-[var(--accent-line)]'
@@ -441,7 +466,7 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
           } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
         >
           <RefreshCw className={`w-3.5 h-3.5 ${switchMode ? 'animate-spin' : ''}`} />
-          <span>Pokémon Değiştir</span>
+          <span>Değiştir</span>
           <kbd className="px-1.5 py-0.5 rounded bg-white/80 text-teal-900 text-[10px] font-mono">S</kbd>
         </button>
 
@@ -456,7 +481,7 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
           }`}
         >
           <Flag className="w-3.5 h-3.5 text-rose-500" />
-          <span>Haritaya Kaç</span>
+          <span>Kaç</span>
         </button>}
       </div>}
     </div>

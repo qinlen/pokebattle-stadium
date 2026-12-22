@@ -6,6 +6,8 @@ import { WEATHER_DEFS } from '../data/weather'
 import { ResonanceState, StanceType, ThemeMode, WeatherBiome } from '../types/battle'
 
 interface StanceAndSynergyBarProps {
+  disabled: boolean
+  transferred?: boolean
   period: EncounterPeriod
   tacticalMode: boolean
   themeMode: ThemeMode
@@ -20,6 +22,8 @@ const STANCES = STANCE_DEFS
 const WEATHER_META = WEATHER_DEFS
 
 export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
+  disabled,
+  transferred,
   tacticalMode,
   period,
   themeMode,
@@ -35,7 +39,7 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
 
   return (
     <div
-      className={`w-full rounded-2xl px-3.5 py-2 border flex flex-wrap items-center justify-between gap-2 ${
+      className={`stance-slot w-full rounded-2xl px-3.5 py-2 border flex flex-wrap items-center justify-between gap-2 ${
         isCyber
           ? 'bg-slate-900/85 border-indigo-500/30 text-slate-100'
           : 'bg-white/95 border-slate-200/80 text-slate-800 shadow-2xs'
@@ -52,11 +56,13 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
           return (
             <button
               key={st.id}
+              disabled={disabled}
               type="button"
               onClick={() => onChangeStance(st.id)}
               aria-pressed={active}
               data-stance-btn={st.id}
               title={`${st.hint} [Q]`}
+              aria-label={`${st.label} · ${st.hint}`}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold transition-all ${
                 active
                   ? st.activeClass
@@ -66,7 +72,7 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
               }`}
             >
               <Icon className="w-3 h-3" />
-              <span>{st.label}</span>
+              <span>{st.label}{st.id === 'guard' && transferred && <span role="status" className="block text-[10px]">Kalkan aktarıldı</span>}</span>
             </button>
           )
         })}

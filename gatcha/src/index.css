@@ -1495,8 +1495,8 @@
   transform-origin: 50% 92%;
 }
 @keyframes sprite-breathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.02); }
+  0%, 100% { scale: 1; }
+  50% { scale: 1.02; }
 }
 .sprite-shadow {
   animation: sprite-shadow 3.4s ease-in-out infinite;
@@ -2657,7 +2657,7 @@
 [data-theme=cyber] .starter-scene {
   background-image: linear-gradient(175deg,#0b263933,#07213ab5), url('./assets/maps/night-battle-verdant-meadow.webp');
 }
-.starter-shell { max-height: min(820px,100%); border: 2px solid var(--edge); box-shadow: var(--shadow-2); }
+.starter-shell { height: min(740px,100%); border: 2px solid var(--edge); box-shadow: var(--shadow-2); }
 .starter-shell > div { overscroll-behavior: contain; }
 .starter-shell .starter-head, .inventory-head, [aria-labelledby=settings-title] > div > header, .dex-shell .dex-head {
   color: #fff; background: linear-gradient(110deg,#12263e,#1d4154); border-bottom: 2px solid var(--gold);
@@ -2694,7 +2694,8 @@
 .starter-grid button:is(:hover,[aria-pressed=true]) .starter-art > * { transform: translateY(-2px) scale(1.13); }
 .starter-facts dt { display: flex; align-items: center; gap: 6px; }
 .starter-facts dt svg { flex-shrink: 0; }
-.starter-shell .starter-choice { min-width: 0; max-width: min(35%, 180px); }
+.starter-shell .starter-choice { width: clamp(94px,24vw,175px); min-width: 0; }
+.starter-choice strong { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .starter-shell :focus-visible, .inventory-head :focus-visible { outline-color: var(--mint); outline-offset: -3px; }
 @media (max-width: 639px) {
   .starter-number { font-size: 9px; margin-left: 2px; }
@@ -2765,6 +2766,7 @@
 
 /* Çanta ve Market */
 .inventory-window { max-height: min(760px,calc(100dvh - 32px)); }
+.inventory-window:has([data-inventory-tab]) { height: min(680px,calc(100dvh - 32px)); }
 .inventory-window > .battle-scroll { flex: 0 1 auto; }
 .inventory-window .inventory-head > span, #settings-title svg { color: var(--gold); }
 [aria-labelledby=settings-title] > div > header button:hover { background: var(--edge); }

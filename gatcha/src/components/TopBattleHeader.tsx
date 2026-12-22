@@ -5,7 +5,6 @@ import {
   Headphones,
   HelpCircle,
   Info,
-  ScrollText,
   Settings,
   Shield,
   ShieldOff,
@@ -34,6 +33,7 @@ interface TopUtilityBarProps {
   soundEnabled: boolean
   pokedexCount: number
   gameMode: GameMode
+  nextMode: GameMode
   gauntletRound: number | null
   isRpgBattle?: boolean
   regionName?: string
@@ -48,16 +48,17 @@ interface TopUtilityBarProps {
   onOpenArena: () => void
   /** Serbest arena kapatıldığında giriş düğmesi devre dışı kalır. */
   arenaDisabled?: boolean
-  onOpenLog: () => void
 }
 
 export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
-  soundEnabled, pokedexCount, gameMode, gauntletRound, isRpgBattle, regionName,
+  soundEnabled, pokedexCount, gameMode, nextMode, gauntletRound, isRpgBattle, regionName,
   onReturnToMap, returnLabel = 'Harita', exitLocked, onToggleSound, onToggleGameMode,
-  onOpenPokedex, onOpenGuide, onOpenSettings, onOpenArena, onOpenLog, arenaDisabled = false,
+  onOpenPokedex, onOpenGuide, onOpenSettings, onOpenArena, arenaDisabled = false,
 }) => {
   const soundLabel = soundEnabled ? 'Sesi kapat' : 'Sesi aç'
   const modeLabel = gameMode === 'tactical' ? 'Taktik' : 'Klasik'
+  const nextLabel = nextMode === 'tactical' ? 'Taktik' : 'Klasik'
+  const modeHint = `Bu savaş · ${modeLabel}. Sonraki savaş · ${nextLabel}. Sonraki modu değiştirmek için dokun.`
   return (
     <nav className="game-nav" aria-label="Savaş araçları">
       {onReturnToMap && (
@@ -67,9 +68,10 @@ export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
         </button>
       )}
       {isRpgBattle ? (
-        <button data-label={modeLabel} onClick={onToggleGameMode} title="Taktik ve klasik mod arasında geçiş yap"
-          aria-pressed={gameMode === 'tactical'} aria-label={`Savaş modu · ${modeLabel}`}>
+        <button data-label={modeLabel} onClick={onToggleGameMode} title={modeHint}
+          aria-pressed={nextMode === 'tactical'} aria-label={`Savaş modu · ${modeHint}`}>
           <Sparkles /><span>{modeLabel}</span>
+          {gameMode !== nextMode && <strong className="queued-mode" role="status">Sonraki savaş · {nextLabel}</strong>}
         </button>
       ) : (
         <button data-label={arenaDisabled ? 'Arena kapalı' : gauntletRound !== null ? `Seri ${gauntletRound}/5` : 'Arena'}
@@ -92,9 +94,6 @@ export const TopUtilityBar: React.FC<TopUtilityBarProps> = ({
       </button>
       <button data-label="Ayarlar" onClick={onOpenSettings} title="Ayarlar" aria-label="Ayarlar">
         <Settings /><span>Ayarlar</span>
-      </button>
-      <button className="log-toggle" data-label="Günlük" onClick={onOpenLog} aria-label="Savaş günlüğü" title="Savaş günlüğü">
-        <ScrollText /><span>Günlük</span>
       </button>
     </nav>
   )
@@ -149,6 +148,8 @@ export const MatchupHeaderBar: React.FC<MatchupHeaderBarProps> = ({
 )
 
 interface ActiveHudRowProps {
+  children?: React.ReactNode
+  isRpgBattle: boolean
   turn: number
   playerMon: PokemonInstance
   foeMon: PokemonInstance
@@ -174,6 +175,8 @@ function hpBarColor(ratio: number) {
 }
 
 export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
+  children,
+  isRpgBattle,
   turn,
   playerMon,
   foeMon,
@@ -210,18 +213,26 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
     const hp = foe ? remainingAfterPreviewPct : Math.max(0, Math.min(100, playerRatio * 100))
     const hideTypes = foe && (foeTypesHidden || !mon.revealed)
     const hiddenItem = foe && !mon.itemConsumed
+    const itemState = ['berry', 'sash'].includes(mon.item.id) ? mon.itemConsumed ? 'Kullanıldı' : 'Hazır' : ''
     const xpCap = mon.nextLevelXp || xpNeededForLevel(mon.level)
     const xpPct = mon.level >= 100 ? 100 : xpCap > 0 ? Math.min(100, Math.max(0, ((mon.xp ?? 0) / xpCap) * 100)) : 0
     return (
       <section className={`health-panel ${foe ? 'foe' : 'player'}`}>
         <div className="health-row">
           <strong className="truncate" title={mon.name}>{mon.name}</strong>
+          {tacticalMode && mon.masterPhase && (
+            <span className="inline-flex shrink-0 gap-0.5" role="img" data-master-phase={mon.masterPhase}
+              aria-label={`Usta · ${mon.masterPhase}. faz · ${mon.shield} kalkan`} title={`Bölge ustası · ${mon.masterPhase}. faz`}>
+              {[1, 2].map(pip => <Shield key={pip} size={12} fill={mon.shield >= pip ? '#0ea5e9' : 'none'}
+                className={mon.shield >= pip ? 'text-sky-600' : 'text-slate-400'} />)}
+            </span>
+          )}
           <span className="health-level">Lv.{mon.level}</span>
-          <span className="held-item" title={hiddenItem ? 'Rakibin eşyası gizli' : mon.item.description}>
+          <span className="held-item" title={hiddenItem ? 'Rakibin eşyası gizli' : itemState ? `${mon.item.name} · ${itemState} · Kampta yenilenir. ${mon.item.description}` : mon.item.description}>
             {!hiddenItem && <ItemBadgeIcon kind={mon.item.iconKind} className="w-3.5 h-3.5" />}
-            {hiddenItem ? 'Eşya gizli' : mon.item.name}
+            {hiddenItem ? 'Eşya gizli' : itemState || mon.item.name}
           </span>
-          <button className="inspect-mon" onClick={foe ? onInspectFoe : onInspectPlayer} title={`${mon.name} bilgileri`}>
+          <button className="inspect-mon" aria-label={`${mon.name} bilgileri · ${hiddenItem ? 'Eşya gizli' : mon.item.name + ' ' + itemState}`} onClick={foe ? onInspectFoe : onInspectPlayer} title={`${mon.name} bilgileri`}>
             <Info size={16} />
           </button>
         </div>
@@ -231,12 +242,12 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
           {hideTypes ? (
             <span className="type-chip type-chip-hidden" data-type="hidden">
               <TypeIcon type="Normal" className="w-3 h-3" />
-              Tür gizli
+              <span>Tür gizli</span>
             </span>
           ) : mon.types.map(t => (
             <span key={t} className={`type-chip ${TYPE_STYLES[t].pillBg} ${TYPE_STYLES[t].pillText}`} data-type={t}>
               <TypeIcon type={t} className="w-3 h-3" colored />
-              {typeNames[t]}
+              <span>{typeNames[t]}</span>
             </span>
           ))}
         </div>
@@ -286,7 +297,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
           {mon.status !== 'none' && <span className="rounded bg-amber-100 text-amber-800 px-1 font-bold">{statusNames[mon.status]}</span>}
           {foe && mon.encounterTier && mon.encounterChance !== undefined && (
             <span className="encounter-info" title={`Türün görülme oranı ${chanceLabel(mon.encounterChance)}`}>
-              {mon.shiny ? `Shiny şansı 1/${SHINY_ODDS}` : `${tierLabel[mon.encounterTier]} · Görülme ${chanceLabel(mon.encounterChance)}`}
+              {mon.shiny ? `Shiny 1/${SHINY_ODDS}` : `${tierLabel[mon.encounterTier]} · ${chanceLabel(mon.encounterChance)}`}
             </span>
           )}
           {tacticalMode && (
@@ -296,11 +307,12 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
               data-break-peak={breakPeak}
               title={mon.brokenTurns > 0
                 ? `Kalkan ${mon.brokenTurns} tur daha kırık kalacak: alınan hasar %35 artar, hız %35 azalır.`
+                : mon.masterPhase === 1 ? 'İlk kalkan kırıldığında ikinci kalkan açılır. Faz geçişi tur harcamaz.'
                 : 'Kalkan kırılırsa alınan hasar %35 artar ve hız %35 azalır.'}>
               {mon.brokenTurns > 0 ? <><ShieldOff size={13} /><span>Kalkan kırık ·</span><b className="tabular-nums">{mon.brokenTurns} tur</b></>
-                : <><Shield size={13} /><span>{`Kalkan ${mon.shield}/${mon.maxShield}`}</span></>}
+                : <><Shield size={13} /><span>Kalkan</span><b className="tabular-nums">{mon.shield}/{mon.maxShield}</b></>}
               <em className="shield-hint">
-                {mon.brokenTurns > 0 ? 'hasar +%35 · hız −%35' : 'kırılınca hasar +%35'}
+                {mon.brokenTurns > 0 ? 'hasar +%35 · hız −%35' : mon.masterPhase === 1 ? 'ikinci kalkan hazır' : 'kırılınca hasar +%35'}
               </em>
             </span>
           )}
@@ -313,8 +325,8 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
     <div className="battle-hud">
       {activeCard(playerMon, false)}
       <div className="turn-clock">
-        <span data-battle-turn={turn}>Tur {turn}</span>
-        <button
+        <span data-battle-turn={turn}>Tur <b>{turn}</b></span>
+        {!isRpgBattle && <button
           type="button"
           onClick={onToggleTimer}
           title={timerPaused ? 'Süreyi devam ettir' : 'Süreyi duraklat'}
@@ -340,9 +352,10 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
           <span className={`absolute font-mono text-xs font-extrabold ${secondsLeft <= 5 ? 'text-rose-500' : ''}`}>
             {timerPaused ? 'II' : formatTime(secondsLeft)}
           </span>
-        </button>
+        </button>}
       </div>
       {activeCard(foeMon, true)}
+      {children}
     </div>
   )
 }

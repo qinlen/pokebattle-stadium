@@ -6,7 +6,7 @@ import { StadiumViewport } from './StadiumViewport'
 import { ChronoTimelineBar } from './ChronoTimelineBar'
 import { MoveDeck, type MegaStatPreview } from './MoveDeck'
 import { TeamRosterPanel } from './TeamRosterPanel'
-import { BattleLogPanel } from './BattleLogPanel'
+import { BattleLogPanel, BattleTicker } from './BattleLogPanel'
 import type { Daylight } from './Daylight'
 import type { AnimState } from '../hooks/useBattle'
 import type { MoveCast } from './MoveEffect'
@@ -35,10 +35,12 @@ import type {
 import type { PokedexDiscoveryStatus, RpgEncounterContext, WorldRegion } from '../types/rpg'
 import type { FieldState } from '../utils/battleField'
 import type { MirrorState } from '../utils/mirrorMove'
-import { GIANT_PARTS, type GiantState } from '../utils/giantTargets'
+import { GIANT_PARTS, preparationResolves, type GiantState } from '../utils/giantTargets'
 import type { VfxEvent } from '../types/vfx'
 import { FULL_POKEDEX } from '../data/fullPokedexDb'
 import { soundEngine } from '../utils/soundEngine'
+import { useMenuLayer } from '../hooks/useMenuLayer'
+import './BattleScreen.css'
 
 export interface BattleScreenProps {
   themeMode: ThemeMode
@@ -50,6 +52,7 @@ export interface BattleScreenProps {
   difficulty: BotDifficulty
   rating: number
   gameMode: GameMode
+  nextMode: GameMode
   gauntletRound: number | null
   gauntletRelics: RelicDefinition[]
   isRpgBattle: boolean
@@ -70,6 +73,7 @@ export interface BattleScreenProps {
   timerPaused: boolean
   tacticalMode: boolean
   breakPeak: number
+  transferUid?: string
   playerAnim: AnimState
   foeAnim: AnimState
   arenaShake: boolean
@@ -84,9 +88,9 @@ export interface BattleScreenProps {
   foeHasRocks: boolean
   overdriveActive: boolean
   overdriveCharge: number
-  shieldBreakBanner: boolean
+  shieldBreakBanner: string
   vfxEvents: VfxEvent[]
-  playerActsFirst: boolean
+  orderLabel: string
   comboPulse: boolean
   resolvedIndex: number
   resonance: ResonanceState
@@ -98,8 +102,9 @@ export interface BattleScreenProps {
   mirrorState: MirrorState
   giantState: GiantState | null
   capturedBall: BallType | null
+  capturedMon?: PokemonInstance
+  capturedPcIndex: number
   catchSummary: string
-  catchPartner: PokemonInstance | undefined
   battleMoves: MoveInstance[]
   mirrorEligibleIds: Set<string>
   mirrorOn: boolean
@@ -133,6 +138,7 @@ export interface BattleScreenProps {
   onInspectMove: (move: MoveInstance) => void
   onToggleSwitch: () => void
   onOpenBattleBag: () => void
+  onInspectCatch: () => void
   onCompareCatch: () => void
   onReplay: () => void
   onEndAction: () => void
@@ -151,6 +157,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   difficulty,
   rating,
   gameMode,
+  nextMode,
   gauntletRound,
   gauntletRelics,
   isRpgBattle,
@@ -171,6 +178,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   timerPaused,
   tacticalMode,
   breakPeak,
+  transferUid,
   playerAnim,
   foeAnim,
   arenaShake,
@@ -187,7 +195,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   overdriveCharge,
   shieldBreakBanner,
   vfxEvents,
-  playerActsFirst,
+  orderLabel,
   comboPulse,
   resolvedIndex,
   resonance,
@@ -199,8 +207,9 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   mirrorState,
   giantState,
   capturedBall,
+  capturedMon,
+  capturedPcIndex,
   catchSummary,
-  catchPartner,
   battleMoves,
   mirrorEligibleIds,
   mirrorOn,
@@ -234,6 +243,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   onInspectMove,
   onToggleSwitch,
   onOpenBattleBag,
+  onInspectCatch,
   onCompareCatch,
   onReplay,
   onEndAction,
@@ -241,6 +251,11 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   onDismissSide,
   onSwitchPokemon,
 }) => {
+  const canSwitch = playerTeam.some((mon, index) => index !== playerActiveIndex && !mon.fainted && mon.currentHp > 0)
+  const latest = logs[logs.length - 1]
+  const casting = phase === 'ANIMATING' && latest?.kind === 'move' && latest.side === 'you'
+    ? battleMoves.find(move => move.name === latest.moveName)?.id : undefined
+  useMenuLayer(choosingTeam, onDismissSide, '.battle-side.show-team')
   return (
     <div className="game-layout battle-layout" data-theme={themeMode}>
       <header className="game-bar">
@@ -255,7 +270,6 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
           onOpenAvatarPicker={onOpenAvatarPicker}
         />
         <TopUtilityBar
-          onOpenLog={onOpenLog}
           soundEnabled={soundEnabled}
           onOpenArena={() => { if (arenaEnabled) onOpenArena() }}
           arenaDisabled={!arenaEnabled}
@@ -265,6 +279,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               : FULL_POKEDEX.length
           }
           gameMode={gameMode}
+          nextMode={nextMode}
           gauntletRound={gauntletRound}
           isRpgBattle={isRpgBattle}
           regionName={currentRegion.name}
@@ -311,6 +326,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
         <main className="battle-main" data-foe-uid={foeActive?.uid ?? ''} data-player-uid={playerActive?.uid ?? ''}>
           <div className="battle-field game-panel">
             <ActiveHudRow
+              isRpgBattle={isRpgBattle}
               turn={turn}
               playerMon={playerActive}
               foeMon={foeActive}
@@ -334,10 +350,10 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                 soundEngine.playClick()
                 onInspectFoe()
               }}
-            />
-
-            <div className="stance-slot">
-              <StanceAndSynergyBar
+            >
+              {phase !== 'VICTORY' && phase !== 'DEFEAT' && <StanceAndSynergyBar
+                disabled={phase !== 'IDLE'}
+                transferred={!!transferUid}
                 period={daylight.period}
                 tacticalMode={tacticalMode}
                 themeMode={themeMode}
@@ -348,8 +364,8 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                   soundEngine.playClick()
                   onChangeStance(next)
                 }}
-              />
-            </div>
+              />}
+            </ActiveHudRow>
 
             <StadiumViewport
               daylight={daylight}
@@ -363,6 +379,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               giantArmorHits={giantState?.armorHits ?? 0}
               giantArmorOpen={giantState?.armorOpen ?? false}
               giantPreparation={giantState?.preparation ?? 'none'}
+              giantMoveName={foeActive.moves.find(m => m.id === giantState?.announcedMoveId)?.name}
               giantPreparationTurn={giantState?.preparationTurn ?? 0}
               result={phase === 'VICTORY' ? capturedBall ?? 'victory' : phase === 'DEFEAT' ? 'defeat' : null}
               playerMon={playerActive}
@@ -384,7 +401,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               shieldBreakBanner={shieldBreakBanner}
               vfxEvents={vfxEvents}
               tacticalMode={tacticalMode}
-              actsFirst={playerActsFirst}
+              orderLabel={orderLabel}
               regionId={currentRegion.id}
               isRpgBattle={isRpgBattle}
               comboPulse={comboPulse}
@@ -403,7 +420,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                     className="giant-part-btn"
                     data-giant-part-btn={part}
                     aria-pressed={giantState.target === part}
-                    disabled={phase !== 'IDLE'}
+                    disabled={phase !== 'IDLE' || (part === 'wing' && (giantState.preparation !== 'announced' || preparationResolves(giantState, turn)))}
                     title={GIANT_PARTS[part].result}
                     onClick={() => {
                       soundEngine.playClick()
@@ -411,22 +428,31 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                     }}
                   >
                     <span className="giant-part-label">{GIANT_PARTS[part].label}</span>
-                    <span className="giant-part-hint">{GIANT_PARTS[part].hint}</span>
+                    <span className="giant-part-hint">
+                      {part === 'wing' ? (giantState.preparation === 'announced' && !preparationResolves(giantState, turn) ? 'Hazırlığı kes' : 'Kesinti kapalı')
+                        : part !== 'armor' ? GIANT_PARTS[part].hint : giantState.shieldBonus ? 'Bonus kullanıldı'
+                        : giantState.armorOpen ? 'Gövdeye vur · +1 kırma' : `Zırhı aç · ${giantState.armorHits}/2`}
+                    </span>
                   </button>
                 ))}
               </div>
             )}
           </div>
+          <BattleTicker logs={logs} onOpen={onOpenLog} />
           <MoveDeck
+            casting={casting}
+            canSwitch={canSwitch}
             moves={battleMoves}
+            hasActed={playerActive.hasActed}
             skillRanks={playerActive.skillRanks}
             mirrorEligibleIds={mirrorEligibleIds}
-            mirrorActive={mirrorOn && mirrorState.phase !== 'idle'}
+            mirrorActive={mirrorOn && mirrorState.phase === 'window'}
             movePreviews={movePreviews}
+            foeHp={foeActive.currentHp}
             foeTypes={foeActive.types}
             disabled={phase !== 'IDLE'}
             phase={phase}
-            firstTurn={turn === 1}
+            firstTurn={turn === 1 && !giantState && !foeActive.brokenTurns}
             promptText={promptText}
             switchMode={switchMode}
             tacticalMode={tacticalMode}
@@ -462,10 +488,11 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               onToggleSwitch()
             }}
             onOpenBattleBag={onOpenBattleBag}
-            catchResult={capturedBall && isRpgBattle && phase === 'VICTORY' ? {
-              mon: foeActive, inParty: rpgParty.some(m => m.uid === foeActive.uid), summary: catchSummary,
+            catchResult={capturedBall && capturedMon && isRpgBattle && phase === 'VICTORY' ? {
+              mon: capturedMon, pcIndex: capturedPcIndex, summary: catchSummary,
             } : undefined}
-            onCompareCatch={catchPartner ? onCompareCatch : undefined}
+            onInspectCatch={onInspectCatch}
+            onCompareCatch={capturedBall && capturedMon && isRpgBattle && phase === 'VICTORY' ? onCompareCatch : undefined}
             onRun={onReturnToMap}
             onReplay={onReplay}
             onEndAction={onEndAction}
@@ -473,30 +500,36 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
           />
         </main>
 
-        <div className={`battle-side${choosingTeam ? ' show-team' : logOpen ? ' show-log' : ''}`}>
-          <button className="side-backdrop" aria-label="Kapat" onClick={onDismissSide} />
+        {(choosingTeam || logOpen) && <div className={`battle-side ${choosingTeam ? 'show-team' : 'show-log'}`}
+          role="dialog" aria-modal="true" aria-label={choosingTeam ? 'Takımından bir Pokémon seç' : 'Savaş geçmişi'}
+          onKeyDown={e => {
+            if (!choosingTeam || e.repeat) return
+            if (/^[1-4]$/.test(e.key)) onSwitchPokemon(Number(e.key) - 1)
+            if (e.key.toLowerCase() === 's') onDismissSide()
+          }}>
+          <div className="side-backdrop" aria-hidden="true" onClick={onDismissSide} />
           <div className="battle-panels">
             {phase !== 'FORCE_SWITCH' && (
-              <button className="side-close" onClick={onDismissSide} aria-label="Paneli kapat"><X size={18} /></button>
+              <button data-back className="side-close" onClick={onDismissSide} aria-label="Paneli kapat"><X size={18} /></button>
             )}
-            <TeamRosterPanel
+            {choosingTeam ? <TeamRosterPanel
+              transferUid={transferUid}
               team={playerTeam}
               activeIndex={playerActiveIndex}
               switchMode={choosingTeam}
               disabled={phase === 'ANIMATING' || phase === 'VICTORY' || phase === 'DEFEAT'}
               themeMode={themeMode}
+              entry={{ rocks: playerHasRocks, tactical: tacticalMode, forced: phase === 'FORCE_SWITCH', charge: overdriveCharge, burst: overdriveActive }}
               onSelectSwitch={onSwitchPokemon}
-            />
-
-            <BattleLogPanel
+            /> : <BattleLogPanel
               foeTeam={foeTeam}
               foeActiveIndex={foeActiveIndex}
               logOpen={logOpen && !choosingTeam}
               logs={logs}
               themeMode={themeMode}
-            />
+            />}
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   )
