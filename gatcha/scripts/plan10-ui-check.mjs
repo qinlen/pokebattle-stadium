@@ -35,12 +35,6 @@ async function review(theme) {
         const viewport = document.documentElement
         const item = { state, w:innerWidth, h:innerHeight, width:Math.round(box.width), height:Math.round(box.height),
           x:Math.round(box.x), y:Math.round(box.y), overX:viewport.scrollWidth-innerWidth, overY:viewport.scrollHeight-innerHeight }
-        if ((state==='map' || state==='battle') && innerWidth>=1180) {
-          const frame = rect(document.querySelector('.game-layout'))
-          item.frame = [Math.round(frame.width), Math.round(frame.height)]
-          item.misplaced = frame.width>1160 || frame.height>760 ||
-            Math.abs(frame.left+frame.right-innerWidth)>1 || Math.abs(frame.top+frame.bottom-innerHeight)>1
-        }
         const grid = state==='starter' ? '[data-starter]' : state==='dex' ? '[data-pokedex-grid] > button' : null
         if (grid) {
           const cards = Array.from(document.querySelectorAll(grid),rect)
@@ -63,7 +57,7 @@ async function review(theme) {
         return item
       },{state,selector})
       rows.push(row)
-      if((state==='starter' && row.visible<5) || row.overX || row.overY || row.misplaced || row.clipped || row.visible<row.row || (width===320 && row.visible<4)) errors.push(row)
+      if((state==='starter' && row.visible<5) || row.overX || row.overY || row.clipped || row.visible<row.row || (width===320 && row.visible<4)) errors.push(row)
     }
     await page.setViewportSize({width:320,height:568})
     await wait()
