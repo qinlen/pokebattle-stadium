@@ -45,7 +45,7 @@ export function GameSettings({
     <div role="dialog" aria-modal="true" aria-labelledby="settings-title"
       className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--scrim)] p-3 backdrop-blur-sm"
       onClick={event => { if (event.target === event.currentTarget) onClose() }}>
-      <div className="w-full max-w-md max-h-full overflow-y-auto rounded-2xl border border-[var(--rule)] bg-[var(--paper)] text-sm font-bold text-[var(--ink)] shadow-[var(--shadow-2)]">
+      <div className="w-full max-w-[388px] max-h-full overflow-y-auto rounded-xl border border-[var(--rule)] bg-[var(--paper)] text-sm font-bold text-[var(--ink)] shadow-[var(--shadow-2)]">
         <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-[var(--rule)] bg-[var(--paper)] px-4 py-2">
           <h2 id="settings-title" className="flex items-center gap-2 text-lg font-extrabold">
             <Settings size={20} className="text-[var(--accent)]" /> Ayarlar
@@ -53,7 +53,7 @@ export function GameSettings({
           <button type="button" data-back aria-label="Kapat" onClick={onClose}
             className="grid h-10 w-10 place-items-center rounded-xl hover:bg-[var(--soft)]"><X size={19} /></button>
         </header>
-        <div className="space-y-4 p-4">
+        <div className="space-y-3 px-4 py-3 text-[13px]">
           <fieldset>
             <legend className="mb-2">Arayüz teması</legend>
             <div className="flex gap-2">
@@ -116,8 +116,8 @@ export function GameSettings({
               Açılışta sessiz başla
             </label>
           </div>
-          <section className="border-t border-[var(--rule)] pt-2" aria-label="Kayıt yedekleri">
-            <h3>Kayıt yedekleri</h3>
+          <details className="border-t border-[var(--rule)]">
+            <summary className="cursor-pointer pt-3 pb-1 text-[var(--accent)]">Kayıt yedekleri</summary>
             {snapshots.length === 0 ? (
               <p className="text-xs font-medium text-[var(--muted)]">
                 Henüz anlık görüntü yok. Oynadıkça son üç kayıt burada tutulur.
@@ -159,7 +159,7 @@ export function GameSettings({
                 className="mt-1 w-full rounded-lg border border-[var(--rule)] bg-[var(--soft)] p-2 font-mono text-[11px] text-[var(--ink)]" />
             </label>
             {codeError && <p role="alert" className="mt-1 text-xs font-bold text-[var(--danger)]">{codeError}</p>}
-          </section>
+          </details>
         </div>
       </div>
     </div>

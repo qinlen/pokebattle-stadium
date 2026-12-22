@@ -1,13 +1,13 @@
 /* Saha, olay şeridi ve komutlar ekranı paylaşır. Takım ve geçmiş istek üzerine açılır. */
 .battle-layout {
-  --inset: max(var(--gap), (100vw - 1440px) / 2);
+  --inset: var(--gap);
   min-height: min(100dvh, 320px);
   background: var(--panel);
 }
 .battle-layout .game-bar {
   padding: max(4px, env(safe-area-inset-top)) var(--inset) 4px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--edge);
+  background: var(--binding);
+  border-bottom: 1px solid #ceb57f70;
 }
 .battle-layout .matchup { gap: 8px; font-size: 13px; }
 .battle-layout .matchup-avatar { width: 34px; height: 34px; }
@@ -42,18 +42,18 @@
   pointer-events: none;
   z-index: 1;
 }
-.battle-layout .player-art { width: min(62cqh, 42cqw, 360px); }
-.battle-layout .foe-art { width: min(54cqh, 38cqw, 310px); }
+.battle-layout .player-art { width: min(56cqh, 40cqw, 246px); }
+.battle-layout .foe-art { width: min(48cqh, 36cqw, 208px); }
 .battle-layout .stage-info { inset-inline: var(--inset); top: 8px; }
 .battle-layout .stage-info > * { border-radius: 99px; padding: 5px 9px; font-size: 11px; }
 .battle-layout .stage-info .daylight-remaining { display: none; }
 .battle-layout .stage-hazards { pointer-events: none; }
 .battle-layout .battle-hud {
   display: grid;
-  padding: 7px var(--inset);
+  padding: 5px var(--inset);
   grid-template: "player turn foe" auto "player stance foe" auto / minmax(0,1fr) auto minmax(0,1fr);
   gap: 2px clamp(16px, 3vw, 64px);
-  background: linear-gradient(95deg, #1c3c53, #13253c 40% 60%, #392d43);
+  background: linear-gradient(95deg, #72b6b41a, transparent 40% 60%, #dda68416), var(--panel);
   color: #fff9e9;
   border-bottom: 1px solid var(--edge);
   align-items: center;
@@ -162,8 +162,8 @@
   gap: 7px 12px;
   border: none;
   border-radius: 0;
-  padding: 7px var(--inset) max(8px, env(safe-area-inset-bottom));
-  background: var(--paper);
+  padding: 6px var(--inset) max(7px, env(safe-area-inset-bottom));
+  background: var(--page);
 }
 .battle-layout .move-head { gap: 8px; min-width: 0; flex-wrap: nowrap; }
 .battle-layout .move-head[data-finished=true] { grid-column: 1 / -1; grid-row: 1 / -1; }
@@ -188,12 +188,12 @@
   width: 100%;
   justify-self: center;
 }
-.battle-layout .move-cards[data-count="1"] { max-width: 460px; }
-.battle-layout .move-cards[data-count="2"] { max-width: 920px; }
-.battle-layout .move-cards[data-count="3"] { max-width: 1320px; }
+.battle-layout .move-cards[data-count="1"] { max-width: 328px; }
+.battle-layout .move-cards[data-count="2"] { max-width: 656px; }
+.battle-layout .move-cards[data-count="3"] { max-width: 906px; }
 .battle-layout .move-card {
-  border-radius: var(--r-md);
-  background: linear-gradient(115deg, color-mix(in srgb, var(--type-color) 16%, var(--elev-1)), var(--elev-1) 78%);
+  border-radius: var(--r-sm);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--type-color) 14%, var(--elev-1)), var(--elev-1) 68%);
   border-color: color-mix(in srgb, var(--type-color) 64%, var(--paper));
   border-bottom-color: var(--type-color);
   transition: transform var(--fast) var(--ease), box-shadow var(--fast);
@@ -217,7 +217,7 @@
   align-items: center;
   align-content: center;
   gap: 2px 12px;
-  padding: 7px 12px;
+  padding: 5px 11px;
 }
 .skill-orb {
   position: relative;
@@ -268,6 +268,8 @@
 .battle-layout .move-meta .move-effect { padding: 2px 5px; font-size: 11px; line-height: 1.15; }
 .battle-layout .move-mirror { grid-column: 1/-1; grid-row: 4; margin: 0; justify-self: center; }
 .battle-layout .move-dock { gap: 5px; min-width: 0; }
+.battle-layout .move-dock > button { border-radius: var(--r-sm); }
+.battle-layout .move-dock > button:has(.lucide-package) { background: var(--gold); border-color: #b88642; color: #392809; }
 .battle-layout .move-dock > button { flex: 1 0 auto; height: 36px; padding: 0 10px; border-radius: var(--r-sm); font-size: 12px; }
 .battle-layout .move-dock kbd { padding: 1px 4px; }
 .battle-layout .move-dock button:enabled:active, .battle-layout .move-action:enabled:active { transform: scale(.985); }
@@ -295,8 +297,6 @@
   .battle-layout .move-action .move-meta { min-height: 16px; }
 }
 
-.battle-layout .move-cards { max-width: 1440px; }
-.battle-layout .move-cards[data-count="3"] { max-width: 1130px; }
 .battle-layout .move-head .mechanic-hint { min-width: 0; font-size: 12px; line-height: 1.3; }
 .battle-layout .move-head .stance-controls:empty { display: none; }
 .battle-layout .move-head[data-finished=true] { flex-wrap: wrap; align-content: start; }

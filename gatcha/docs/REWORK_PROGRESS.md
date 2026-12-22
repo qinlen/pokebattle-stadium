@@ -32,9 +32,15 @@
 - `npm run check` ile TypeScript ve 41 dosyadaki 661 test geçti. Yakalama efekti testindeki Canvas taklidi tamamlandı. Tek ESLint uyarısı `BattlePresence` içinde giderildi ve dosya yeniden denetlendi. Son üretim derlemesi geçti.
 - Chrome’da `scripts/plan10-ui-check.mjs` iki temada 12 boyut ve sekiz ekran için 192 ölçümde sorun bulmadı. `scripts/plan10-quest-check.mjs` ve `scripts/sell-item-check.mjs` geçti. Yerel sunucu için `ARENA_DEV_URL` değeri `http://127.0.0.1:5197/` idi.
 - Ayrı tarayıcı kayıtlarıyla başlangıç, Pokédex, takım ve depo, savaşta değişim, baygın üye engeli, üç hız, dört hamle, ses sinyali, yakalama, ödül ve kayıt yükleme denendi. Yakalama başarısı testte sabitlendi. Seviye denemesi 1 XP kala başlatıldı. Savaş sonunda 6. seviye, Withdraw ve yeniden yüklemede 417 altın görüldü.
-- Son doğrulama commit’i bu dosyanın `git log -1 -- docs/REWORK_PROGRESS.md` kaydında.
+- İlk doğrulama ve giriş rengi düzeltmesi `e332af9`.
+
+## Ekran boyutu ve menü düzenlemesi
+
+- 1180 piksel ve üzerinde oyun ortalanıyor ve en fazla 1160×760 oluyor. 1366×768 tarayıcıda oyun 1160×707, harita 1160×601 ve savaş sahnesi 1160×422 ölçüldü. Daha dar pencerelerde oyun alanı korunuyor. Hareket ve çarpışma kodu değişmedi.
+- Pastel temada koyu yeşil başlıklar, çizilmiş eğrelti dalı (`src/assets/fern.svg`) ve açık kâğıt tonu kullanıldı. Başlangıç 726×558, çanta ve market 582×554, Pokédex 914×618, kapalı yedek bölümüyle ayarlar 388×514 oldu. Kayıt yedekleri başlığından dışa aktarma açılıyor.
+- İki temada 192 tarayıcı ölçümü geçti. Masaüstü çerçevesinin ortalanması ve üst sınırı `scripts/plan10-ui-check.mjs` ile denetleniyor. Yedek kodu oluşturma mobilde ve masaüstünde çalıştı. Son boşluk düzenlemelerinden sonra market ve Pokédex 390, 1366 ve 1920 pikselde yeniden doğrulandı. Mobilde uzun içerik dikey kaydırılıyor. Yerel görüntüler `artifacts/rework/son-*` altında. Son commit için `git log -1 -- docs/REWORK_PROGRESS.md` kullanılabilir.
 
 ## Açık noktalar
 
-- Vite ana uygulama paketi için 762,45 kB uyarısı verdi. Tüm hikâye, fiziksel telefon performansı ve sesin işitsel değerlendirmesi doğrulanmadı.
+- Vite ana uygulama paketi için 762,50 kB uyarısı verdi. Tüm hikâye, fiziksel telefon performansı ve sesin işitsel değerlendirmesi doğrulanmadı.
 - Testler mevcut çalışma dizininde yapıldı. Düzenlenen dosyalardaki önceki değişiklikler korundu. Uygulamanın önceden düzenlenmiş diğer kaynakları ve takip dışı varlıkları bu commit’lere dahil edilmedi. Temiz kurulumda doğrulama için önce bu bağımlılıkların sürüm kontrolüne alınması gerekiyor.
