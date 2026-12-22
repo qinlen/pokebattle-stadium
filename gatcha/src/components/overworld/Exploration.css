@@ -1,0 +1,242 @@
+.world-layout.game-layout {
+  min-height: 0;
+  background: #102037;
+  --rim: max(10px,env(safe-area-inset-left));
+  --rim-end: max(10px,env(safe-area-inset-right));
+  --hud-gradient: linear-gradient(110deg,#12243b,#1e3e50 64%,#11253d);
+}
+.world-layout .game-bar, .field-dock {
+  padding: 4px var(--rim-end) 4px var(--rim);
+  background: var(--hud-gradient);
+  gap: clamp(6px,1.25vw,22px);
+  color: #fff9e9;
+  border-bottom: 1px solid #ffffff30;
+}
+.world-layout .game-bar { padding-top: max(4px,env(safe-area-inset-top)); }
+.world-layout .trainer-profile { font-size: 13px; flex-shrink: 0; gap: 7px; }
+.world-layout .trainer-profile strong { max-width: 11vw; }
+.trainer-profile .item-icon { width: 16px; height: 16px; }
+.field-region { position: relative; min-width: 0; border-left: 1px solid var(--edge); padding-left: var(--gap); }
+.field-region .region-name { gap: 7px; max-width: 100%; font-size: 16px; }
+.field-region .region-name:hover, .field-region .region-name svg.lucide { color: var(--mint); }
+.field-region .region-level { font-size: 10px; color: var(--gold); letter-spacing: .05em; }
+.field-region .region-menu { top: calc(100% + 10px); left: 0; width: min(330px,92vw); color: var(--ink); }
+.world-layout .game-bar .daylight-clock {
+  display: flex; align-items: center; width: auto; height: auto; gap: 4px;
+  border: none; padding: 0; color: #fff; background: transparent;
+}
+.world-layout .game-bar .daylight-phase { display: flex; background: transparent; padding: 0; color: var(--gold); }
+.world-layout .game-bar .daylight-clock[data-light=night] .daylight-phase { color: #b5cdff; }
+.world-layout .game-bar .daylight-clock strong { font-size: 13px; margin: 0; }
+.world-layout .game-bar .daylight-clock :is(small,.daylight-remaining,.daylight-phase span) { display: none; }
+.world-layout .game-nav { flex: none; min-width: 0; gap: 3px; }
+.world-layout .game-nav button { height: var(--tap); min-width: var(--tap); padding-inline: 10px; }
+.world-layout .game-nav .journal-open { background: transparent; color: #fff9e9; }
+.world-layout .game-nav .journal-open svg { color: var(--gold); }
+.world-layout .game-nav .journal-open:hover { background: #ffffff20; }
+.world-layout .game-nav .journal-open:has([data-pending=true]) { color: var(--gold); box-shadow: inset 0 -2px var(--gold); }
+.field-wallet { display: flex; align-items: center; gap: 6px; background: var(--soft); font-weight: 750; padding: 8px 12px; font-size: 13px; border-radius: var(--r-sm); }
+.field-wallet svg.lucide { margin-left: auto; }
+.world-layout .world-main { position: relative; display: block; min-height: 0; flex: 1; isolation: isolate; }
+.world-main .map-window { height: 100%; }
+.field-chart, .field-status { position: absolute; z-index: var(--layer-hud); }
+.world-layout .game-bar .quest-tracker { position: relative; flex: 0 1 360px; min-width: 256px; margin-left: auto; }
+.world-layout .game-bar .quest-tracker[data-folded=true] { flex-basis: 235px; min-width: 180px; }
+.world-layout .game-bar .tracker-strip { padding: 0; background: #08192f70; box-shadow: none; border-radius: var(--r-sm); }
+.world-layout .game-bar .tracker-tools { display: flex; }
+.world-layout .game-bar .tracker-tools button { width: 34px; min-height: 36px; }
+.world-layout .game-bar .tracker-focus { gap: 1px; padding: 3px 6px; }
+.world-layout .game-bar .tracker-notice {
+  position: absolute; z-index: var(--layer-hud); left: 0; top: 100%; width: 100%;
+}
+.world-layout .game-bar .tracker-notice button { width: 100%; }
+.world-layout .game-bar .tracker-focus span:last-child:not(:first-child) {
+  display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
+}
+.world-layout .game-bar .tracker-focus b { flex: none; }
+.world-layout .game-bar .tracker-focus strong { min-width: 0; line-height: 1.25; }
+.world-layout .game-bar .tracker-tools .tracker-go { color: var(--mint); }
+.world-layout .game-bar .tracker-focus span:first-child { font-size: 12px; }
+.field-chart {
+  right: var(--rim-end); top: var(--gap); width: clamp(118px,10vw,154px); padding: 0 5px 5px;
+  color: #fff; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--r-md); box-shadow: var(--shadow);
+}
+.field-chart > button {
+  width: 100%; min-height: 30px; display: flex; align-items: center; justify-content: space-between;
+  font-size: 12px; font-weight: 800; padding-inline: 4px; color: var(--mint);
+}
+.field-chart > button span { color: #fff; }
+.field-chart[data-folded=true] { padding: 0; width: var(--tap); border-radius: var(--r-sm); }
+.field-chart[data-folded=true] > button { justify-content: center; height: var(--tap); }
+.field-chart > button:hover { color: var(--gold); }
+.field-chart .route-map { width: 100%; border-radius: var(--r-sm); }
+.field-chart .route-map button { width: 18px; height: 18px; border: 1px solid #fff; }
+.field-chart .route-map button svg { width: 12px; height: 12px; }
+.field-chart .route-map button:is(:hover,:focus-visible) { scale: 1.28; z-index: 2; outline: 2px solid var(--gold); }
+.field-chart .route-map b { width: 11px; height: 11px; border-width: 2px; }
+.field-chart .route-map i { width: 3px; height: 3px; }
+.field-status {
+  display: grid; gap: 4px; left: 50%; bottom: 12px; transform: translateX(-50%); pointer-events: none;
+  width: max-content; max-width: min(92%,520px); font-size: 13px; font-weight: 700; text-align: center;
+}
+.field-status > * { border-radius: var(--r-md); padding: 8px 13px; box-shadow: var(--shadow); }
+.field-status > span { color: white; background: var(--panel); }
+.field-status button { pointer-events: auto; }
+.world-main:has(.interact-hint) .field-status { bottom: 66px; }
+.world-main .map-window .interact-hint { top: auto; bottom: 12px; }
+.world-main .map-window:has([data-joystick]) .interact-hint { top: auto; bottom: 110px; }
+.world-main:has([data-joystick]) .field-status { bottom: 106px; }
+.world-main:has([data-joystick]):has(.interact-hint) .field-status { bottom: 164px; }
+.world-main .map-event-banner { max-width: min(48%,540px); }
+.world-main .map-mark:not(:hover,:focus-visible) .map-mark-info { display: none; }
+.world-main :is(.field-sign,.field-clue,.map-mark,[data-map-npc] .map-figure,.map-badge) {
+  transition: filter var(--fast) var(--ease);
+}
+.world-main :is(.field-sign,.field-clue,.map-mark,[data-map-npc] .map-figure,.map-badge):is(:hover,:focus-visible) {
+  filter: brightness(1.16) drop-shadow(0 0 5px #ffdb74);
+}
+.field-dock, .field-tools, .field-party, .field-tool, .field-tip, .party-health, .party-position > div, .party-storage {
+  display: flex; align-items: center; min-width: 0;
+}
+.field-dock { flex: none; border-top: 1px solid var(--edge); border-bottom: none; padding-bottom: max(4px,env(safe-area-inset-bottom)); }
+.field-tools { gap: 6px; flex: none; margin-left: auto; }
+.field-dock :is(.field-tool,.map-tool,.wild-search) {
+  flex: none; justify-content: center; height: var(--tap); min-width: var(--tap); font-size: 13px;
+  font-weight: 800; border-radius: var(--r-sm); gap: 6px; padding-inline: 10px; border: 1px solid var(--edge);
+  background: #ffffff0d; color: inherit;
+}
+.field-dock .field-tool svg, .field-dock .map-tool { color: var(--mint); }
+.field-dock .wild-search { color: #14263a; background: linear-gradient(#ffe097,var(--gold)); box-shadow: inset 0 -3px #bd741f77; }
+.field-dock :is(.map-tool[aria-pressed=true],.field-tool:hover,.map-tool:hover) { background: #45e0bb33; }
+.field-dock .short-search { display: none; }
+.field-dock .wild-search svg { display: block; }
+.field-chart .route-map [data-pin=portal] { margin-top: -5px; }
+.field-tip { font-size: 12px; font-weight: 700; gap: 7px; margin-inline: auto; text-align: left; color: #daedf1; }
+.field-tip span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.field-tip svg { flex: none; color: var(--mint); }
+.field-tip:hover { color: var(--gold); }
+.field-party { gap: 4px; flex: none; }
+.field-member {
+  position: relative; display: grid; grid-template-columns: 39px minmax(0,1fr); gap: 1px 6px;
+  align-items: center; width: clamp(110px,11vw,160px); min-height: 44px; text-align: left; padding: 1px 7px 1px 2px;
+  background: #ffffff0b; border: 1px solid var(--edge); border-radius: var(--r-sm);
+}
+.field-member[data-active=true] { border-color: var(--gold); background: #ffcc5c17; }
+.field-member[data-active=true]::before {
+  content: ''; position: absolute; left: 4px; top: 4px; width: 6px; height: 6px;
+  transform: rotate(45deg); background: var(--gold); box-shadow: 0 0 4px #ffdb69;
+}
+.field-member:hover { box-shadow: inset 0 0 0 1px var(--mint); }
+.field-member .field-portrait { grid-row: 1/3; width: 39px; height: 39px; }
+.field-member > span { display: flex; align-items: center; justify-content: space-between; gap: 3px; align-self: end; font-size: 12px; }
+.field-member strong { min-width: 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.field-member small { font-size: 11px; font-weight: 850; color: var(--gold); }
+.field-member > i { height: 5px; align-self: start; margin-top: 3px; border-radius: 6px; background: #020c1899; overflow: hidden; }
+.field-member > i b { display: block; height: 100%; }
+.field-member em {
+  position: absolute; bottom: 1px; left: 2px; font-size: 10px; font-style: normal; font-weight: 800;
+  padding: 0 3px; border-radius: 4px; background: #8d233d; color: white;
+}
+.world-layout :is(.field-member,.field-tool,.field-tip,.field-chart button,.quest-tracker button,.map-tool):focus-visible { outline-color: var(--gold); }
+.world-layout .world-drawer { max-height: calc(100dvh - 12px); width: min(405px,96vw); }
+.world-drawer:has(.party-order) { border-radius: var(--radius-l); height: auto; align-self: center; margin-inline: auto; border: 1px solid var(--rule); }
+.party-order h2 { min-height: 32px; }
+.party-position > div { gap: 4px; }
+.party-position button { display: grid; place-items: center; width: 34px; height: 36px; background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.party-order button:disabled { opacity: .45; }
+.party-order button:enabled:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+.party-health { flex-wrap: wrap; gap: 5px; font-size: 11px; }
+.party-health strong { color: var(--danger); }
+.party-storage { width: 100%; justify-content: center; gap: 6px; min-height: var(--tap); font-size: 13px; background: var(--panel); color: white; font-weight: 800; border-radius: var(--r-sm); }
+@media (max-width: 1150px) {
+  .field-dock .wild-search span, .field-tools .field-tool span { display: none; }
+  .field-dock .wild-search .short-search { display: inline; }
+  .world-main .map-event-text { display: none; }
+}
+@media (max-width: 1130px) {
+  .world-layout .game-nav button[data-label]::after, .world-layout .game-nav button span, .world-layout .game-nav b { display: none; }
+  .world-layout .game-nav button[data-label], .world-layout .game-nav .journal-open { min-width: var(--tap); padding: 0; }
+}
+@media (max-width: 960px), (max-height: 500px) {
+  .world-layout .game-bar { gap: 8px; }
+  .field-member { width: 53px; grid-template-columns: 1fr; grid-template-rows: 36px 5px; padding: 1px 4px 3px; }
+  .field-member .field-portrait { grid-row: 1; width: 36px; height: 36px; justify-self: center; }
+  .field-member > span { position: absolute; top: 0; right: 2px; }
+  .field-member small { text-shadow: 0 1px 3px #000; padding-inline: 1px; border-radius: 4px; background: #112239cd; }
+  .field-member strong { display: none; }
+  .field-member > i { margin: 0; }
+  .field-member em { bottom: 6px; font-size: 9px; }
+  .world-layout .game-bar .trainer-profile > div, .world-layout .game-bar .field-badge { display: none; }
+  .world-layout .game-bar .quest-tracker { flex-basis: 295px; min-width: 247px; }
+  .world-layout .game-bar .tracker-tools button { width: 30px; }
+}
+@media (max-width: 700px), (max-height: 500px) {
+  .world-layout.game-layout { --rim: max(5px,env(safe-area-inset-left)); --rim-end: max(5px,env(safe-area-inset-right)); }
+  .world-layout .trainer-profile > div, .field-badge, .field-tool span, .field-dock .wild-search .short-search { display: none; }
+  .world-layout .game-bar, .field-dock, .field-tools, .field-party { gap: 3px; }
+  .world-layout .game-nav { gap: 0; }
+  .world-layout .game-bar { padding-block: max(2px,env(safe-area-inset-top)) 2px; }
+  .world-layout .field-region { padding-left: 4px; border: none; }
+  .field-region .region-name { height: var(--tap); font-size: 14px; }
+  .field-region .region-menu { position: fixed; top: 51px; left: var(--rim); }
+  .field-region .region-level { display: none; }
+  .field-chart { width: 103px; padding: 0 3px 3px; }
+  .field-dock { padding-block: 2px max(2px,env(safe-area-inset-bottom)); }
+  .field-dock :is(.field-tool,.map-tool,.wild-search) { padding-inline: 2px; }
+  .field-party { flex: 0 1 auto; }
+  .field-member { min-width: 0; width: min(calc((100vw - var(--rim) - var(--rim-end) - 4 * var(--tap) - 25px)/4),52px); padding-inline: 2px; }
+  .field-member .field-portrait { max-width: 100%; }
+  .world-main .map-window .interact-hint { max-width: 94%; min-height: 34px; }
+}
+@media (max-width: 759px) {
+  .world-layout .game-bar { flex-wrap: wrap; gap: 3px; }
+  .world-layout .game-bar .quest-tracker, .world-layout .game-bar .quest-tracker[data-folded=true] {
+    order: 1; flex: 1 0 100%; width: 100%;
+  }
+  .world-layout .game-bar .tracker-tools button { width: var(--tap); min-height: 38px; }
+  .world-layout .game-bar .quest-tracker[data-folded=true] .tracker-tools button { min-height: 27px; }
+  .world-layout .game-bar .tracker-focus { padding: 3px 5px; }
+  .world-layout .game-bar .tracker-focus span:first-child { font-size: 12px; }
+  .world-layout .game-bar .quest-tracker .tracker-focus span:last-child:not(:first-child) { font-size: 11px; }
+  .world-layout .game-bar .quest-tracker .tracker-focus { overflow: hidden; }
+}
+@media (max-width: 590px) {
+  .field-tip { display: none; }
+  .world-layout .game-bar .daylight-clock { display: none; }
+  .field-region .region-name .font-display { font-size: 13px; }
+  .world-main .map-event-banner { left: var(--rim); transform: none; max-width: 60%; font-size: 11px; gap: 4px; }
+}
+@media (max-width: 375px) {
+  .world-layout.game-layout { --tap: 37px; }
+  .world-layout .game-bar .trainer-profile :is(button,button > *) { width: 32px; height: 32px; }
+  .world-layout .game-nav button[data-label] { min-width: var(--tap); }
+  .field-member > span small { font-size: 9px; }
+}
+@media (max-height: 500px) {
+  .world-layout.game-layout { --tap: 36px; }
+  .world-main .map-window:has([data-joystick]) .interact-hint { bottom: 10px; max-width: 48%; }
+  .world-main:has([data-joystick]) .field-status { bottom: 60px; max-width: 48%; }
+  .world-main .map-event-banner { top: 8px; }
+  .world-main .map-window [data-joystick] { width: 78px; height: 78px; }
+}
+
+.world-layout .game-bar .field-wallet .daylight-clock { display: none; }
+@media (max-width: 590px) {
+  .world-layout .game-bar .field-wallet .daylight-clock { display: flex; color: var(--ink); margin-left: auto; }
+  .world-layout .field-wallet .daylight-phase svg { color: var(--accent); }
+}
+
+.world-layout .game-nav .journal-open svg[data-pending=true] { color: #12243b; }
+.field-chart .route-map button[data-waypoint=true], .map-world [data-waypoint=true] .map-badge {
+  background: var(--gold); color: #102239; border-color: #fffadd;
+  box-shadow: 0 0 0 2px #7e4e13, 0 0 9px #ffda69;
+}
+.quest-waypoint {
+  position: absolute; z-index: 21; pointer-events: none; width: 7%; aspect-ratio: 2;
+  transform: translate(-50%,-50%); border-radius: 50%;
+  border: 2px solid #ffe68a; box-shadow: inset 0 0 6px #ffb91b, 0 1px 3px #702e0a, 0 0 8px #ffbd32;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .quest-waypoint { animation: quest-light 2s ease-in-out infinite; }
+  @keyframes quest-light { 50% { opacity: .62; transform: translate(-50%,-50%) scale(.88); } }
+}

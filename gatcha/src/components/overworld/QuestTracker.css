@@ -1,0 +1,57 @@
+.quest-tracker {
+  width: min(290px, 54vw);
+  color: #fff9e9;
+  font-size: var(--text-sm);
+  line-height: 1.25;
+  pointer-events: auto;
+}
+.tracker-strip, .tracker-notice {
+  display: flex;
+  align-items: stretch;
+  padding: 2px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow);
+}
+.quest-tracker button {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--r-sm);
+  text-align: left;
+  transition: background var(--fast) var(--ease);
+}
+.quest-tracker button:is(:hover,:focus-visible) { background: #ffffff21; }
+.quest-tracker svg { width: 16px; height: 16px; flex-shrink: 0; }
+.tracker-tools { display: grid; grid-auto-rows: 1fr; }
+.tracker-tools button { justify-content: center; width: 34px; min-height: 29px; }
+.tracker-tools button[aria-pressed="true"] { color: var(--gold); }
+.tracker-tools .tracker-go { color: var(--mint); background: #45e0bb1c; }
+.tracker-tools .tracker-go svg { width: 20px; height: 20px; }
+.tracker-focus { flex: 1; flex-direction: column; justify-content: center; padding: 4px 7px; gap: 3px; }
+.tracker-focus span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  font-size: 12px;
+  font-weight: 650;
+}
+.tracker-focus span:first-child { color: var(--gold); font-size: var(--text-sm); }
+.tracker-focus[data-state="ready"] span:first-child { color: var(--mint); }
+.tracker-focus strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 850; }
+.tracker-focus b { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+.tracker-notice { margin-top: 4px; border-color: var(--mint); }
+.tracker-notice button { flex: 1; gap: 9px; padding: 5px 10px; }
+.tracker-notice :is(svg,b) { display: block; color: var(--mint); }
+@media (prefers-reduced-motion: no-preference) {
+  .tracker-notice { animation: quest-arrival .24s var(--ease); }
+}
+@media (max-width: 500px) {
+  .quest-tracker { width: min(64vw, 258px); }
+  .tracker-tools button { width: 30px; }
+  .tracker-focus { padding-inline: 4px; }
+  .tracker-focus span, .tracker-focus span:first-child { font-size: 11px; gap: 3px; }
+  .tracker-focus span:first-child svg { display: none; }
+}
