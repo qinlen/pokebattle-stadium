@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { drawEvent } from './VfxLayer'
-import { makeVfxEvent, VFX_KINDS } from '../../types/vfx'
+import { capturePose } from './capture'
+import { CAPTURE_MS, makeVfxEvent, VFX_KINDS } from '../../types/vfx'
 
 function stubContext() {
   const calls: string[] = []
@@ -20,6 +21,9 @@ function stubContext() {
       calls.push('createLinearGradient')
       return gradient
     },
+    measureText: (text: string) => ({ width: text.length * 8 }),
+    roundRect: () => calls.push('roundRect'),
+    fillText: (text: string) => calls.push(text),
     fillRect: () => calls.push('fillRect'),
     clearRect: () => calls.push('clearRect'),
     beginPath: () => calls.push('beginPath'),
@@ -71,8 +75,35 @@ describe('VfxLayer çizim yolu', () => {
     expect(shake.calls.filter((c) => c === 'fillRect').length).toBeGreaterThan(0)
 
     const star = stubContext()
-    drawEvent(star.ctx, makeVfxEvent('catch', 'foe', 2), 0.95, 596, 320)
-    expect(star.calls.filter((c) => c === 'quadraticCurveTo').length).toBeGreaterThan(0)
+    drawEvent(star.ctx, makeVfxEvent('catch', 'foe', 2, { capture: { ball: 'pokeball', caught: true } }), 0.95, 596, 320)
+    expect(star.calls).toContain('YAKALANDI!')
+    expect(star.calls.filter(c => c === 'lineTo').length).toBeGreaterThanOrEqual(30)
+
+    const escaped = stubContext()
+    drawEvent(escaped.ctx, makeVfxEvent('catch', 'foe', 2, { capture: { ball: 'pokeball', caught: false } }), 0.95, 596, 320)
+    expect(escaped.calls).toContain('KURTULDU!')
+    expect(escaped.calls).not.toContain('YAKALANDI!')
+  })
+
+  it('temastan sonra Pokémon topa girer, top yerde üç kez sallanır ve yalnız kaçışta Pokémon geri gelir', () => {
+    const pose = (ms: number, caught = true) => capturePose(ms, caught, 600, 300, 140)
+    const hit = pose(CAPTURE_MS.contact)
+    expect(hit.x).toBe(hit.target)
+    expect(hit.y).toBeCloseTo(hit.hit)
+    expect(hit.scale).toBe(1)
+    expect(pose(CAPTURE_MS.close).scale).toBe(0)
+    for (const start of CAPTURE_MS.shakes) {
+      const right = pose(start+120)
+      const left = pose(start+270)
+      expect(right.x).toBeGreaterThan(hit.x)
+      expect(left.x).toBeLessThan(hit.x)
+      expect(right.y+right.r).toBeCloseTo(hit.ground)
+      expect(left.y).toBe(right.y)
+      expect(left.scale).toBe(0)
+    }
+    expect(pose(CAPTURE_MS.end).scale).toBe(0)
+    expect(pose(CAPTURE_MS.end, false).scale).toBeCloseTo(1)
+    expect(pose(CAPTURE_MS.end, false).bodyY).toBeCloseTo(0)
   })
 
   it('kalkan kırılması beyaz flaş ve cam parçaları üretir', () => {

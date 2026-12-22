@@ -8,6 +8,9 @@ const count = (base: number) => Math.max(1, Math.round(base * Q))
 import { PokemonSprite } from './PokemonSprite'
 import { individualLook, lookStyle } from '../utils/individuality'
 
+import { BattleBall } from './ItemIcon'
+
+export const RECALL_MS = 480
 export const FAINT_MS = 820
 const { sin, cos, PI } = Math
 
@@ -31,7 +34,7 @@ type Context = CanvasRenderingContext2D
 type Props = {
   mon: PokemonInstance
   side: 'player' | 'foe'
-  anim: 'idle' | 'lunge' | 'hit' | 'enter'
+  anim: import('../hooks/useBattle').AnimState
   aura?: boolean
   lingerUntil?: number
 }
@@ -193,36 +196,50 @@ export function BattlePresence({ mon, side, anim, aura, lingerUntil = 0 }: Props
   const { fainted, awakened, currentHp, status, brokenTurns } = mon
   const player = side === 'player'
   const dir = player ? -1 : 1
+  const ball = useRef<HTMLDivElement>(null)
+  const recall = anim === 'recall'
+  const returning = fainted || recall
+  const duration = fainted ? FAINT_MS : recall ? RECALL_MS : 500
   const body = useRef<HTMLDivElement>(null)
   const layer = useRef<HTMLCanvasElement>(null)
   const clock = useRef({ start: 0, hp: currentHp, healed: -Infinity, stun: -Infinity, broken: false })
-  const color = fainted ? '#ff4562' : mon.shiny ? '#ffda54' : awakened ? '#ffbd3d' : '#26dfff'
+  const color = returning ? '#ff4562' : mon.shiny ? '#ffda54' : awakened ? '#ffbd3d' : '#26dfff'
   const motion = anim === 'lunge' ? (player ? 'animate-lunge-right' : 'animate-lunge-left')
-    : anim === 'hit' ? 'animate-hit-shake' : anim === 'enter' ? '' : 'animate-float-idle'
+    : anim === 'hit' ? 'animate-hit-shake' : anim === 'enter' || recall ? '' : 'animate-float-idle'
 
   useLayoutEffect(() => {
     const now = performance.now()
     const delay = fainted ? Math.max(0, lingerUntil - now - FAINT_MS - 30) : 0
     clock.current.start = now + delay
     if (!body.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const bright = 'brightness(0) invert(1) drop-shadow(0 0 9px ' + color + ')'
-    const frames = fainted ? [
+    const bright = 'brightness(0) invert(1) drop-shadow(0 0 9px var(--presence-color))'
+    const frames = returning ? [
       { offset: 0, transform: 'none', opacity: 1, filter: 'none' },
       { offset: 0.24, transform: 'none', opacity: 1, filter: 'none' },
-      { offset: 0.4, transform: 'translateY(10%) rotate(' + dir * 13 + 'deg) scale(1.02,0.89)', opacity: 1, filter: 'brightness(1.25) drop-shadow(0 0 5px #ff4057)' },
+      { offset: 0.4, transform: 'translateY(10%) rotate(' + dir * (fainted ? 13 : 0) + 'deg) scale(1.02,0.89)', opacity: 1, filter: 'brightness(1.25) drop-shadow(0 0 5px #ff4057)' },
       { offset: 0.49, transform: 'translateY(12%) scale(0.77,0.74)', opacity: 1, filter: bright },
       { offset: 0.62, transform: 'translateY(15%) scale(0.04)', opacity: 0, filter: bright },
       { offset: 1, transform: 'scale(0)', opacity: 0, filter: bright },
     ] : [
       { offset: 0, transform: 'scale(0.04)', opacity: 0, filter: bright },
-      { offset: 0.23, transform: 'translateY(-7%) scale(0.12)', opacity: 0, filter: bright },
-      { offset: 0.46, transform: 'translateY(-6%) scale(0.9,1.08)', opacity: 1, filter: bright },
-      { offset: 0.68, transform: 'translateY(3%) scale(1.05,0.94)', opacity: 1, filter: 'brightness(1.18) drop-shadow(0 0 4px ' + color + ')' },
+      { offset: 0.44, transform: 'translateY(-7%) scale(0.12)', opacity: 0, filter: bright },
+      { offset: 0.65, transform: 'translateY(-6%) scale(0.9,1.08)', opacity: 1, filter: bright },
+      { offset: 0.82, transform: 'translateY(3%) scale(1.05,0.94)', opacity: 1, filter: 'brightness(1.18) drop-shadow(0 0 4px var(--presence-color))' },
       { offset: 1, transform: 'none', opacity: 1, filter: 'none' },
     ]
-    const presence = body.current.animate(frames, { duration: fainted ? FAINT_MS : 460, delay, fill: 'backwards' })
-    return () => presence.cancel()
-  }, [fainted, awakened, dir, color, lingerUntil])
+    const presence = body.current.animate(frames, { duration, delay, fill: 'both' })
+    const pose = (offset: number, x: number, y: number, spin: number, opacity = 1) => ({
+      offset, opacity, transform: 'translate(-50%,-50%) translate(' + dir*x + 'px,' + y + 'px) rotate(' + dir*spin + 'deg)',
+    })
+    const flight = ball.current?.animate(returning ? [
+      pose(0, 111, -56, 180, 0), pose(.19, 46, -34, 80), pose(.38, 0, 21, 0),
+      pose(.71, 0, 21, 0), pose(.9, 73, -51, 180), pose(1, 132, -64, 300, 0),
+    ] : [
+      pose(0, 166, 34, 360, 0), pose(.09, 135, -17, 285), pose(.24, 79, -53, 155),
+      pose(.34, 37, -43, 70), pose(.45, 0, -9, 0), pose(.54, 0, -9, 0), pose(.68, 0, -9, 0, 0),
+    ], { duration, delay, fill: 'both' })
+    return () => { presence.cancel(); flight?.cancel() }
+  }, [fainted, returning, duration, dir, lingerUntil])
 
   useLayoutEffect(() => {
     const canvas = layer.current
@@ -239,7 +256,6 @@ export function BattlePresence({ mon, side, anim, aura, lingerUntil = 0 }: Props
     const size = Math.round(272 * ratio)
     if (canvas.width !== size) canvas.width = canvas.height = size
     const top = -body.current.clientHeight * 0.30
-    const duration = fainted ? FAINT_MS : 570
     const poolKey = `presence:${mon.uid}`
     const pool = acquireParticlePool(poolKey, Math.max(1, count(36)))
     if (pool.activeCount === 0) {
@@ -261,12 +277,17 @@ export function BattlePresence({ mon, side, anim, aura, lingerUntil = 0 }: Props
       const age = (time - fx.start) / duration
       const stun = (time - fx.stun) / 1000
       const heal = (time - fx.healed) / 1000
-      if (!reduced && age >= 0 && age < 1) transfer(ctx, age, fainted, dir, color, pool)
-      if (!fainted) {
+      if (!reduced && age >= 0 && age < 1) {
+        const open = returning ? clamp((age-.32)*10)*clamp((.71-age)*14) : clamp((age-.4)*11)
+        ball.current?.style.setProperty('--split', open*24+'%')
+        ball.current?.style.setProperty('--lit', String(open))
+        if (returning || age > .32) transfer(ctx, returning ? age : (age-.32)/.68, returning, dir, color, pool)
+      }
+      if (!returning) {
         if (fx.broken || (!reduced && stun < 0.9)) stagger(ctx, reduced ? 0.7 : stun, top, pool)
         if (age > 0.53 || reduced) condition(ctx, status, reduced ? 0.11 : age * 0.57, reduced ? -1 : heal, pool)
       }
-      if (!reduced && (age < 1 || (!fainted && (status !== 'none' || fx.broken || stun < 0.9 || heal < 0.68)))) {
+      if (!reduced && (age < 1 || (!returning && (status !== 'none' || fx.broken || stun < 0.9 || heal < 0.68)))) {
         raf = requestAnimationFrame(draw)
       }
     }
@@ -275,14 +296,14 @@ export function BattlePresence({ mon, side, anim, aura, lingerUntil = 0 }: Props
       cancelAnimationFrame(raf)
       releaseParticlePool(poolKey)
     }
-  }, [currentHp, brokenTurns, status, fainted, awakened, dir, color, lingerUntil, mon.uid])
+  }, [currentHp, brokenTurns, status, returning, duration, dir, color, lingerUntil, mon.uid])
 
   // Bireyin görünümü yalnız uid'den türetilir; boy hitbox veya stat değiştirmez.
   const look = individualLook(mon.uid, mon.ivs, mon.speciesId)
 
   return (
     <div className="relative" data-battle-side={side} data-presence={fainted ? 'faint' : anim} data-condition={brokenTurns ? 'broken' : status}>
-      <div ref={body} style={{ opacity: fainted ? 0 : 1 }}>
+      <div ref={body} style={{ opacity: fainted ? 0 : 1, '--presence-color': color } as React.CSSProperties}>
         <div className={motion}>
           <div
             data-dragon-dance-aura={aura ? 'active' : undefined}
@@ -311,6 +332,9 @@ export function BattlePresence({ mon, side, anim, aura, lingerUntil = 0 }: Props
             )}
           </div>
         </div>
+      </div>
+      <div className="capture-ball presence-ball" ref={ball} aria-hidden="true" style={{ color }}>
+        <BattleBall item={mon.caughtBall ?? 'pokeball'} />
       </div>
       <canvas ref={layer} aria-hidden="true" className="presence-layer" />
     </div>
