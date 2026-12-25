@@ -30,7 +30,15 @@ import {
   type TrainerProfilePrefs,
 } from '../utils/trainerProfile'
 import { soundEngine } from '../utils/soundEngine'
+import { normalizeTrainerName, TRAINER_NAME_MAX, validateTrainerName, type TrainerNameError } from '../utils/trainerName'
 import './TrainerCardModal.css'
+
+const NAME_ERR_TR: Record<TrainerNameError, string> = {
+  empty: 'Eğitmen adı boş olamaz.',
+  too_short: 'En az 3 karakter olmalı.',
+  too_long: 'En fazla 16 karakter olabilir.',
+  invalid_chars: 'Özel karakter ve boşluk kullanılamaz.',
+}
 
 interface PartnerShowcase {
   form: string
@@ -94,6 +102,7 @@ export const TrainerCardModal: React.FC<TrainerCardModalProps> = ({
   const [ghostError, setGhostError] = useState('')
   const [editingName, setEditingName] = useState(false)
   const [draftName, setDraftName] = useState(trainerName)
+  const [nameError, setNameError] = useState<string>('')
 
   const shinyCount = [...party, ...pcBox].filter(m => m.shiny).length
   const effectiveCareer: TrainerCareerInput = useMemo(() => career ?? {
@@ -133,8 +142,14 @@ export const TrainerCardModal: React.FC<TrainerCardModalProps> = ({
 
   const handleSaveName = (e?: React.FormEvent) => {
     e?.preventDefault()
-    const cleaned = draftName.trim().slice(0, 24)
-    if (cleaned && onUpdateTrainerName) onUpdateTrainerName(cleaned)
+    const err = validateTrainerName(draftName)
+    if (err) {
+      setNameError(NAME_ERR_TR[err])
+      return
+    }
+    const cleaned = normalizeTrainerName(draftName)
+    if (onUpdateTrainerName) onUpdateTrainerName(cleaned)
+    setNameError('')
     setEditingName(false)
     soundEngine.playClick()
   }
@@ -287,19 +302,22 @@ export const TrainerCardModal: React.FC<TrainerCardModalProps> = ({
                 <span className="tcard-level-pill" data-trainer-level={levelInfo.level}>Lv.{levelInfo.level}</span>
               </div>
               {editingName ? (
-                <form className="tcard-name-form" onSubmit={handleSaveName}>
-                  <input
-                    type="text"
-                    maxLength={24}
-                    value={draftName}
-                    onChange={e => setDraftName(e.target.value)}
-                    aria-label="Yeni eğitmen adı"
-                    data-tcard-name-input
-                    autoFocus
-                  />
-                  <button type="submit" data-tcard-save-name aria-label="Adı kaydet"><Check size={14} /></button>
-                  <button type="button" onClick={() => { setEditingName(false); setDraftName(trainerName) }} aria-label="Vazgeç"><X size={14} /></button>
-                </form>
+                <div>
+                  <form className="tcard-name-form" onSubmit={handleSaveName}>
+                    <input
+                      type="text"
+                      maxLength={TRAINER_NAME_MAX}
+                      value={draftName}
+                      onChange={e => { setDraftName(e.target.value); setNameError('') }}
+                      aria-label="Yeni eğitmen adı"
+                      data-tcard-name-input
+                      autoFocus
+                    />
+                    <button type="submit" data-tcard-save-name aria-label="Adı kaydet"><Check size={14} /></button>
+                    <button type="button" onClick={() => { setEditingName(false); setDraftName(trainerName); setNameError('') }} aria-label="Vazgeç"><X size={14} /></button>
+                  </form>
+                  {nameError && <p role="alert" className="mt-1 text-[11px] font-bold text-rose-400">{nameError}</p>}
+                </div>
               ) : (
                 <div className="tcard-name-row">
                   <h2 id="tcard-title">{trainerName}</h2>

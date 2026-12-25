@@ -44,6 +44,7 @@ try {
   // Create real Slot 2 via Starter Lab -> verifies rpc_create_cloud_slot in live browser!
   await page.locator('[data-slot-card="2"] button:has-text("Yeni Macera Başlat"), [data-slot-card="2"] button:has-text("Start New Adventure")').click()
   await page.waitForSelector('[data-starter="charmander"]', { timeout: 15000 })
+  await page.fill('[data-trainer-name-input]', 'Ash99')
   await page.waitForTimeout(300)
   await page.click('button[aria-label*="Maceraya Başla"], button[aria-label*="Start Adventure"], button:has-text("Başla"), button:has-text("Start")')
   await page.waitForSelector('.world-layout', { timeout: 15000 })

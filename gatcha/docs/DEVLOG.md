@@ -1126,3 +1126,34 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 ![Ayarlar · Bulut Hesabı Salt-Okunur Arşiv & İçe Aktarma Kilidi — Cyber (v0.47)](devlog-assets/v0.47/settings-ranked-lock-cyber.png)
 
 ![Ayarlar · Pastel Tema (v0.47)](devlog-assets/v0.47/settings-ranked-lock-pastel.png)
+
+
+---
+
+## v0.48 — Zorunlu & Doğrulanmış Eğitmen Adı (3–16 Karakter, Özel Karakter Yasak) (25.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* Yeni macera başlatırken (`StarterLabModal`) eğitmen adı alanı `<details>` içinde gizliydi, boş bırakılabiliyordu (varsayılan `Eğitmen` atanıyordu) ve özel karakter / boşluk sınırlaması yoktu; sunucu doğrulamasında (`private.validate_save_structure`) eğitmen adı format kontrolü bulunmuyordu.
+  - *Ne oldu:*
+    - **Ortak Doğrulayıcı (`src/utils/trainerName.ts`, `trainerName.test.ts`):** `3–16 karakter`, yalnızca harf (Türkçe `ÇçĞğİıÖöŞşÜü` dahil) ve rakam (`0–9`); özel karakter, boşluk ve emoji reddedilir.
+    - **Sunucu Doğrulaması (`0003_trainer_name_validation.sql`):** `private.validate_save_structure` içinde `trainerName` için `^[A-Za-z0-9ÇçĞğİıÖöŞşÜü]{3,16}$` kontrolü eklendi (`invalid_trainer_name`); `private.compute_career_stats` 16 karakter sınırına çekildi. `generateServerAuthorityMigration.mjs` eşitlendi.
+    - **Arayüz & Zorunluluk (`StarterLabModal.tsx`, `TrainerCardModal.tsx`, `App.tsx`, `i18n`):**
+      - Eğitmen adı girişi `<details>` dışına çıkarılarak doğrudan görünür, **`Zorunlu`** etiketli, canlı **`X/16`** sayaçlı ve yeşil onaylı karta taşındı.
+      - Boş, 1–2 karakter veya özel karakterli adlarda **`Başla`** düğmesi ilerlemiyor, karta kaydırıp anlık kırmızı hata mesajı (`role="alert"`) gösteriyor ve alt önizleme satırında geçersiz adı yankılamıyor.
+      - Eğitmen Kartı üzerinden ad değiştirme de aynı `3–16` kuralına bağlandı.
+      - Mevcut üretim Playwright betikleri (`release-auth-check`, `i18n-check`, `mobile-matrix-check`, `live-smoke-check`, `v047-ranked-ui-shots`, `supabase-auth-e2e-check`) geçerli `Ash99` adı girecek şekilde güncellendi.
+- **Önemli notlar:**
+  - Mevcut slot (`Qinlen`) kurala tam uygundur. `qaActive` yalnızca geliştirme `?qa=1` oturumlarında varsayılan ad verir; üretim derlemesinde her yeni oyuncu geçerli ad girmek zorundadır.
+  - Doğrulama:
+    - `npm run check` (**72 dosya / 827 test geçti**, 0 hata / 0 uyarı), `validateLayouts.mjs` (6/6 OK), `npm run build` başarılı.
+    - Canlı Supabase doğrulaması: `""`, `"Ab"`, `"Ash@99"`, `"Ash 99"`, `"VeryLongTrainerName123"` → `invalid_trainer_name`; `"Qinlen"` ve `"Çağlar99"` → `null` (geçerli).
+    - Playwright (`release-auth-check`, `i18n-check`, `mobile-matrix-check`, `v048-trainer-name-check`): tümü **`ok: true`**, `mobileOverflow: 0`, `consoleErrors: []`, `pageErrors: []`.
+- **Görseller:**
+
+![Başlangıç Laboratuvarı · Geçersiz Özel Karakter Hatası — Pastel (v0.48)](devlog-assets/v0.48/starter-name-error-pastel.png)
+
+![Başlangıç Laboratuvarı · Geçerli Türkçe+Rakam Ad — Pastel (v0.48)](devlog-assets/v0.48/starter-name-valid-pastel.png)
+
+![Başlangıç Laboratuvarı · Geçerli Ad — Cyber (v0.48)](devlog-assets/v0.48/starter-name-valid-cyber.png)
+
+![Başlangıç Laboratuvarı · Mobil 390×844 Hata Görünümü (v0.48)](devlog-assets/v0.48/starter-name-mobile.png)

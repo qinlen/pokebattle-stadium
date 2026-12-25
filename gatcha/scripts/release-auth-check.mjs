@@ -47,6 +47,7 @@ try {
   // Misafir olarak oyna -> Starter Lab -> Charmander seç -> Harita (İlk Adımlar rehberi + Misafir rozeti)
   await page.click('[data-play-guest]')
   await page.waitForSelector('[data-starter="charmander"]', { timeout: 10000 })
+  await page.fill('[data-trainer-name-input]', 'Ash99')
   await page.waitForTimeout(300)
   await page.click('button[aria-label*="Maceraya Başla"]')
   await page.waitForSelector('[data-cloud-badge="guest"]', { timeout: 10000 })

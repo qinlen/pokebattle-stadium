@@ -77,6 +77,7 @@ try {
   // Stage 3: Start Slot 1 new adventure -> Charmander -> Map -> wait for cloud save sync
   await page.click('[data-slot-card="1"] button')
   await page.waitForSelector('[data-starter="charmander"]', { timeout: 15000 })
+  await page.fill('[data-trainer-name-input]', 'Ash99')
   await page.click('button[aria-label*="Maceraya Başla"]')
   await page.waitForSelector('.world-layout', { timeout: 15000 })
   // Wait for 4s debounced cloud save + network roundtrip

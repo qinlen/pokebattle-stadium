@@ -46,6 +46,7 @@ try {
   // Enter guest mode -> Starter Lab -> Map
   await page.click('[data-play-guest]')
   await page.waitForSelector('[data-starter="charmander"]', { timeout: 15000 })
+  await page.fill('[data-trainer-name-input]', 'Ash99')
   await page.click('button[aria-label*="Maceraya Başla"]')
   await page.waitForSelector('.world-layout', { timeout: 15000 })
   await page.waitForTimeout(900)

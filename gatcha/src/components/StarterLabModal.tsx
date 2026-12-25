@@ -3,7 +3,7 @@ import { SHOP_CATALOG } from '../data/shop'
 import { EvolutionArt } from './AdventureArt'
 import { ItemIcon } from './ItemIcon'
 import React, { useMemo, useRef, useState } from 'react'
-import { Compass, HelpCircle, User } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Compass, HelpCircle, User } from 'lucide-react'
 import { FULL_POKEDEX, createPokemonAtLevel, findPokedexTemplate } from '../data/fullPokedexDb'
 import { TYPE_STYLES } from '../data/typeChart'
 import { PokemonSprite } from './PokemonSprite'
@@ -11,6 +11,13 @@ import { AvatarGrid } from './AvatarGrid'
 import { TypeIcon } from './TypeIcons'
 import { paths, routeOf } from '../data/partnerRoutes'
 import { STARTER_BY_GEN, isAvatarUnlocked, nextAvatarThreshold } from '../utils/avatarUnlock'
+import {
+  normalizeTrainerName,
+  TRAINER_NAME_MAX,
+  TRAINER_NAME_MIN,
+  validateTrainerName,
+  type TrainerNameError,
+} from '../utils/trainerName'
 import type { InventoryState } from '../types/rpg'
 import { useI18n } from '../i18n'
 
@@ -19,24 +26,42 @@ interface StarterLabModalProps {
   open: boolean
   /** Yakalanan tür sayısı; avatar kilidini açar. */
   caughtCount?: number
+  defaultTrainerName?: string
   onSelectStarter: (speciesId: string, trainerName: string, avatarSpeciesId: string) => void
   onOpenGuide?: () => void
 }
+
+const NAME_ERROR_KEYS = {
+  empty: 'starter.trainerNameErrEmpty',
+  too_short: 'starter.trainerNameErrShort',
+  too_long: 'starter.trainerNameErrLong',
+  invalid_chars: 'starter.trainerNameErrChars',
+} as const satisfies Record<TrainerNameError, string>
 
 export const StarterLabModal: React.FC<StarterLabModalProps> = ({
   inventory,
   open,
   caughtCount = 0,
+  defaultTrainerName = '',
   onSelectStarter,
   onOpenGuide,
 }) => {
   const { t, typeName } = useI18n()
   const partnerDetails = useRef<HTMLElement>(null)
-  const [trainerName, setTrainerName] = useState('')
+  const nameCardRef = useRef<HTMLElement>(null)
+  const nameInputRef = useRef<HTMLInputElement>(null)
+  const [trainerName, setTrainerName] = useState(defaultTrainerName)
+  const [nameTouched, setNameTouched] = useState(false)
   const [genIdx, setGenIdx] = useState(0)
   const [pickedId, setPickedId] = useState('charmander')
   const [customAvatar, setAvatarId] = useState<string>()
   const avatarId = customAvatar ?? pickedId
+
+  const trimmedName = normalizeTrainerName(trainerName)
+  const nameError = validateTrainerName(trainerName)
+  const showNameError = Boolean(
+    nameError && (nameError === 'invalid_chars' || nameError === 'too_long' || nameTouched),
+  )
 
   const chosenGen = STARTER_BY_GEN.findIndex(g => g.ids.includes(pickedId)) + 1
   const group = STARTER_BY_GEN[genIdx]
@@ -133,20 +158,70 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
             </dl>
           </section>
 
-          <details>
-          <summary className="cursor-pointer py-3 text-sm font-bold">{t('starter.trainerAndAvatar', { name: findPokedexTemplate(avatarId)?.name ?? '' })}</summary>
-            <div className="flex items-center gap-2 bg-[var(--soft)] border border-[var(--rule)] rounded-2xl px-3 py-2">
-              <User className="w-4 h-4 text-[var(--accent)]" />
-              <span className="text-xs font-bold text-[var(--muted)]">{t('starter.trainerLabel')}</span>
-              <input
-                type="text"
-                value={trainerName}
-                maxLength={18}
-                onChange={(e) => setTrainerName(e.target.value)}
-                className="min-w-0 flex-1 bg-transparent text-sm font-extrabold text-[var(--ink)]"
-                aria-label={t('starter.trainerPlaceholder')} placeholder={t('starter.trainerPlaceholder')}
-              />
+          <section
+            ref={nameCardRef}
+            aria-labelledby="starter-trainer-name-label"
+            className={`rounded-2xl border-2 p-3 space-y-2 transition-colors ${
+              showNameError
+                ? 'bg-[var(--danger-soft)] border-[var(--danger)]'
+                : nameError === null
+                  ? 'bg-[var(--soft)] border-[var(--success-line)]'
+                  : 'bg-[var(--soft)] border-[var(--rule)]'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <User className="w-4 h-4 text-[var(--accent)]" />
+                <label id="starter-trainer-name-label" htmlFor="starter-trainer-name" className="text-sm font-black text-[var(--ink)]">
+                  {t('starter.trainerNameTitle')}
+                </label>
+                <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--accent)]">
+                  {t('starter.requiredTag')}
+                </span>
+              </div>
+              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold tabular-nums text-[var(--muted)]">
+                {nameError === null && <CheckCircle2 size={14} className="text-[var(--success)]" />}
+                {trimmedName.length}/{TRAINER_NAME_MAX}
+              </span>
             </div>
+            <input
+              ref={nameInputRef}
+              id="starter-trainer-name"
+              data-trainer-name-input
+              type="text"
+              required
+              minLength={TRAINER_NAME_MIN}
+              maxLength={TRAINER_NAME_MAX}
+              autoComplete="nickname"
+              aria-invalid={showNameError}
+              aria-describedby="starter-trainer-name-help"
+              value={trainerName}
+              onChange={(e) => setTrainerName(e.target.value)}
+              onBlur={() => setNameTouched(true)}
+              className={`w-full rounded-xl border bg-[var(--paper)] px-3 py-2 text-sm font-extrabold text-[var(--ink)] outline-none ${
+                showNameError ? 'border-[var(--danger)] focus:border-[var(--danger)]' : 'border-[var(--rule)] focus:border-[var(--accent)]'
+              }`}
+              placeholder={t('starter.trainerNamePlaceholder')}
+            />
+            {showNameError && nameError ? (
+              <p
+                id="starter-trainer-name-help"
+                role="alert"
+                data-trainer-name-error={nameError}
+                className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--danger)]"
+              >
+                <AlertCircle size={14} className="shrink-0" />
+                <span>{t(NAME_ERROR_KEYS[nameError])}</span>
+              </p>
+            ) : (
+              <p id="starter-trainer-name-help" className="text-[11px] font-semibold text-[var(--muted)]">
+                {t('starter.trainerNameHint')}
+              </p>
+            )}
+          </section>
+
+          <details>
+          <summary className="cursor-pointer py-3 text-sm font-bold">{t('starter.avatarSummary', { name: findPokedexTemplate(avatarId)?.name ?? '' })}</summary>
           <div className="rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-4 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-black text-[var(--ink)]">{t('starter.avatarTitle')}</h2>
@@ -181,17 +256,26 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
             <PokemonSprite speciesId={pickedId} name={selectedTemplate.name} side="icon" className="w-9 h-9" />
             {t('starter.inspect')}
           </button>
-          <div className="starter-choice" aria-live="polite"><strong>{selectedTemplate.name}</strong><small>{t('starter.genLabel', { gen: chosenGen, name: trainerName.trim() || 'Eğitmen' })}</small></div>
+          <div className="starter-choice" aria-live="polite"><strong>{selectedTemplate.name}</strong><small>{t('starter.genLabel', { gen: chosenGen, name: nameError === null ? trimmedName : t('starter.enterNameShort') })}</small></div>
           <button aria-label={selectedTemplate.name + ' ile Maceraya Başla'}
             type="button"
-            onClick={() =>
+            data-start-ready={nameError === null ? 'true' : 'false'}
+            aria-disabled={nameError !== null}
+            onClick={() => {
+              const err = validateTrainerName(trainerName)
+              if (err) {
+                setNameTouched(true)
+                nameCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+                nameInputRef.current?.focus()
+                return
+              }
               onSelectStarter(
                 selectedTemplate.speciesId,
-                trainerName.trim() || 'Eğitmen',
+                trimmedName,
                 isAvatarUnlocked(avatarId, caughtCount) ? avatarId : selectedTemplate.speciesId,
               )
-            }
-            className="starter-start"
+            }}
+            className={`starter-start ${nameError !== null ? 'opacity-70' : ''}`}
           >
             <Compass size={17}/> {t('starter.start')}
           </button>

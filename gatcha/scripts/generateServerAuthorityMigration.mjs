@@ -436,7 +436,7 @@ begin
     where jsonb_typeof(m->'speciesId') = 'string';
   end if;
 
-  v_trainer_name := coalesce(nullif(left(trim(coalesce(p_save->>'trainerName', '')), 24), ''), 'Eğitmen');
+  v_trainer_name := coalesce(nullif(left(trim(coalesce(p_save->>'trainerName', '')), 16), ''), 'Eğitmen');
   v_region_id := coalesce(nullif(p_save->>'regionId', ''), 'verdant-meadow');
   v_avatar := case when jsonb_typeof(p_save->'avatarSpeciesId') = 'string' then left(p_save->>'avatarSpeciesId', 48) else null end;
 
@@ -558,6 +558,7 @@ set search_path = ''
 as $$
 declare
   v_err text;
+  v_trainer_name text;
   v_region text;
   v_badge text;
   v_badge_count integer;
@@ -576,6 +577,13 @@ begin
   end if;
   if coalesce(private.safe_nonneg_int(p_save->'schemaVersion', 0), 0) <> 3 then
     return 'invalid_schema';
+  end if;
+  if jsonb_typeof(p_save->'trainerName') <> 'string' then
+    return 'invalid_trainer_name';
+  end if;
+  v_trainer_name := trim(p_save->>'trainerName');
+  if v_trainer_name !~ '^[A-Za-z0-9ÇçĞğİıÖöŞşÜü]{3,16}$' then
+    return 'invalid_trainer_name';
   end if;
 
   v_region := p_save->>'regionId';

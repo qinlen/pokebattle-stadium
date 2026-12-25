@@ -147,7 +147,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <Sparkles size={14} className="text-[var(--accent)]" />
           <span>PokéBattle Stadium</span>
           <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--accent)]">
-            v0.47
+            v0.48
           </span>
         </div>
 

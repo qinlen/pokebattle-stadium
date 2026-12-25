@@ -294,6 +294,7 @@ import {
   type AppLanguage,
   type UserProfile,
 } from './services/authService'
+import { isValidTrainerName, normalizeTrainerName } from './utils/trainerName'
 import {
   deleteCloudSlot,
   extractSaveSummary,
@@ -1452,6 +1453,8 @@ export function App() {
 
   // RPG: Start New Adventure from Starter Lab
   const handleSelectStarter = (speciesId: string, name: string, avatar: string) => {
+    const cleanName = normalizeTrainerName(name)
+    if (!isValidTrainerName(cleanName)) return
     const starter = createPokemonAtLevel(speciesId, 5, {
       revealed: true,
       caughtBall: 'pokeball',
@@ -1460,7 +1463,7 @@ export function App() {
     })
     replacingSave.current = false
     setSaveId(starter.uid)
-    setTrainerName(name)
+    setTrainerName(cleanName)
     setAvatarSpeciesId(avatar)
     setCurrentRegionId(WORLD_REGIONS[0].id)
     setPlayerPos(WORLD_REGIONS[0].spawn)
@@ -1519,7 +1522,7 @@ export function App() {
       const starterPayload: PersistedRpg = {
         schemaVersion: SAVE_SCHEMA_VERSION,
         saveId: starter.uid,
-        trainerName: name,
+        trainerName: cleanName,
         avatarSpeciesId: avatar,
         regionId: WORLD_REGIONS[0].id,
         playerPos: WORLD_REGIONS[0].spawn,
@@ -4834,6 +4837,7 @@ export function App() {
           inventory={INITIAL_INVENTORY}
           open
           caughtCount={Object.values(pokedexDiscovery).filter((status) => status === 'caught').length}
+          defaultTrainerName={qaActive ? 'Egitmen' : ''}
           onSelectStarter={handleSelectStarter}
           onOpenGuide={() => setGuideOpen(true)}
         />
@@ -5310,8 +5314,8 @@ export function App() {
           profile={trainerProfile}
           partner={partnerBond(journal)}
           onUpdateTrainerName={(nextName) => {
-            const cleaned = nextName.trim().slice(0, 24)
-            if (cleaned) setTrainerName(cleaned)
+            const cleaned = normalizeTrainerName(nextName)
+            if (isValidTrainerName(cleaned)) setTrainerName(cleaned)
           }}
           onUpdateProfile={(patch) => setTrainerProfile(prev => ({ ...prev, ...patch }))}
           onOpenAvatarPicker={() => {
