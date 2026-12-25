@@ -1,0 +1,698 @@
+.battle-layout .move-head[data-finished=true]:has(.battle-outcome) {
+  width: 100%;
+  align-self: stretch;
+  overflow-x: hidden;
+}
+
+.battle-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  color: var(--ink);
+  animation: outcomeFadeIn 220ms var(--ease, ease-out) both;
+}
+
+@keyframes outcomeFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.outcome-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.outcome-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.outcome-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  background: color-mix(in srgb, var(--success, #10b981) 18%, var(--paper));
+  color: color-mix(in srgb, var(--success, #059669) 92%, var(--ink));
+  border: 1px solid color-mix(in srgb, var(--success, #10b981) 45%, transparent);
+  white-space: nowrap;
+}
+
+.battle-outcome[data-battle-outcome="catch"] .outcome-pill {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-line);
+}
+
+.battle-outcome[data-battle-outcome="defeat"] .outcome-pill {
+  background: color-mix(in srgb, var(--danger, #e11d48) 14%, var(--paper));
+  color: var(--danger, #e11d48);
+  border-color: color-mix(in srgb, var(--danger, #e11d48) 42%, transparent);
+}
+
+.outcome-title {
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.outcome-subtitle {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.outcome-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.outcome-catch-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: var(--soft);
+  border: 1px solid var(--rule);
+  font-size: 12px;
+}
+
+/* Ödül & Drop şeridi */
+.outcome-rewards {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.outcome-reward-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 7px;
+  border-radius: 10px;
+  background: var(--elev-1, var(--soft));
+  border: 1px solid var(--rule);
+  font-size: 12px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.outcome-reward-chip[data-highlight="true"] {
+  background: linear-gradient(
+    115deg,
+    color-mix(in srgb, var(--warn, #f59e0b) 20%, var(--paper)),
+    color-mix(in srgb, var(--gold, #facc15) 10%, var(--elev-1, var(--paper)))
+  );
+  border-color: color-mix(in srgb, var(--warn, #f59e0b) 65%, var(--rule));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn, #f59e0b) 24%, transparent),
+    0 2px 8px color-mix(in srgb, var(--warn, #f59e0b) 18%, transparent);
+}
+
+.outcome-reward-chip[data-negative="true"] {
+  background: color-mix(in srgb, var(--danger, #e11d48) 10%, var(--paper));
+  border-color: color-mix(in srgb, var(--danger, #e11d48) 40%, var(--rule));
+  color: var(--danger, #e11d48);
+}
+
+.outcome-reward-icon {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.outcome-reward-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.outcome-reward-text strong {
+  font-weight: 900;
+  color: inherit;
+}
+
+.outcome-reward-text small {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.outcome-reward-chip[data-highlight="true"] .outcome-reward-text small {
+  color: color-mix(in srgb, var(--warn, #b45309) 78%, var(--ink));
+}
+
+/* Takım gelişimi ızgarası */
+.outcome-party {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 6px;
+}
+
+.outcome-party-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 46px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  background: var(--elev-1, var(--soft));
+  border: 1px solid var(--rule);
+  transition: border-color 140ms ease;
+}
+
+.outcome-party-card[data-leveled="true"] {
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--success, #10b981) 13%, var(--elev-1, var(--paper))),
+    var(--elev-1, var(--paper)) 78%
+  );
+  border-color: color-mix(in srgb, var(--success, #10b981) 52%, var(--rule));
+}
+
+.outcome-party-sprite {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--soft) 80%, transparent);
+  flex-shrink: 0;
+}
+
+.outcome-party-sprite img {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+  object-fit: contain;
+}
+
+.outcome-party-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.outcome-party-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.outcome-party-name {
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outcome-shiny {
+  color: var(--warn, #f59e0b);
+  margin-right: 2px;
+}
+
+.outcome-party-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.outcome-party-level[data-level-up="true"] {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--success, #10b981) 20%, var(--paper));
+  color: color-mix(in srgb, var(--success, #047857) 95%, var(--ink));
+  font-weight: 900;
+}
+
+.outcome-party-xp {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.outcome-xp-value {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.outcome-xp-track {
+  position: relative;
+  flex: 1;
+  min-width: 42px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--rule) 90%, transparent);
+  overflow: hidden;
+}
+
+.outcome-xp-track b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--mint, #2dd4bf));
+}
+
+.outcome-party-tags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.outcome-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.outcome-tag-pp {
+  background: var(--soft);
+  color: var(--muted);
+  border: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums;
+}
+
+.outcome-tag-move {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-line);
+}
+
+.outcome-tag-evo {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border: 1px solid var(--warn-line);
+}
+
+/* Alt şerit */
+.outcome-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  border-top: 1px dashed var(--rule);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.outcome-spent-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-weight: 700;
+}
+
+.outcome-spent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--soft);
+  border: 1px solid var(--rule);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.outcome-spent-icon {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+}
+
+.outcome-spent-chip small {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.outcome-notes {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.outcome-note-chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--soft);
+  border: 1px solid var(--rule);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* Dar ekran düzeni */
+@media (max-width: 640px) {
+  .outcome-header {
+    gap: 6px;
+  }
+  .outcome-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+  .outcome-actions > button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .outcome-party {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .outcome-party-card {
+    padding: 5px 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .battle-outcome {
+    animation: none;
+  }
+  .outcome-party-card {
+    transition: none;
+  }
+}
+
+/* Arena içi ZAFER / YAKALANDI / YENİLGİ yığını */
+.battle-result-stack {
+  position: absolute;
+  top: 50%;
+  right: max(18px, var(--inset, 24px));
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(510px, 53%);
+  max-height: calc(100% - 20px);
+  z-index: 16;
+  pointer-events: none;
+}
+
+.battle-result-stack[data-side="left"] {
+  right: auto;
+  left: max(18px, var(--inset, 24px));
+}
+
+.battle-result-emblem {
+  width: clamp(190px, 24cqw, 268px);
+  height: auto;
+  flex-shrink: 0;
+}
+
+.battle-result-card {
+  width: 100%;
+  max-height: calc(100% - 108px);
+  overflow-y: auto;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(10, 20, 36, 0.80);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 203, 80, 0.42);
+  box-shadow: 0 12px 34px rgba(2, 8, 23, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  pointer-events: auto;
+}
+
+.battle-result-stack[data-kind="catch"] .battle-result-card {
+  border-color: rgba(89, 255, 219, 0.48);
+}
+
+.battle-result-stack[data-kind="defeat"] .battle-result-card {
+  border-color: rgba(250, 100, 117, 0.48);
+}
+
+/* Koyu buzlu cam üzerinde yüksek kontrastlı stage varyantı */
+.battle-outcome[data-variant="stage"] {
+  color: #f8fafc;
+  gap: 9px;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-header {
+  justify-content: center;
+  text-align: center;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-title-group {
+  justify-content: center;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-subtitle {
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-catch-strip {
+  background: rgba(15, 23, 42, 0.65);
+  border-color: rgba(148, 163, 184, 0.30);
+  color: #f1f5f9;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-rewards {
+  justify-content: center;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-reward-chip {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #f8fafc;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-reward-chip[data-highlight="true"] {
+  background: linear-gradient(120deg, rgba(251, 191, 36, 0.28), rgba(245, 158, 11, 0.14));
+  border-color: rgba(252, 211, 77, 0.72);
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.28), 0 4px 14px rgba(245, 158, 11, 0.24);
+  color: #fef3c7;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-reward-chip[data-negative="true"] {
+  background: rgba(244, 63, 94, 0.18);
+  border-color: rgba(251, 113, 133, 0.55);
+  color: #fecdd3;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-reward-text small {
+  color: #cbd5e1;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-reward-chip[data-highlight="true"] .outcome-reward-text small {
+  color: #fde68a;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-party {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-party[data-count="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.battle-outcome[data-variant="stage"] .outcome-party-card {
+  background: rgba(15, 28, 48, 0.72);
+  border-color: rgba(148, 163, 184, 0.24);
+  color: #f8fafc;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-party-card[data-leveled="true"] {
+  background: linear-gradient(120deg, rgba(16, 185, 129, 0.26), rgba(15, 28, 48, 0.78) 80%);
+  border-color: rgba(52, 211, 153, 0.62);
+}
+
+.battle-outcome[data-variant="stage"] .outcome-party-sprite {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.battle-outcome[data-variant="stage"] .outcome-party-name {
+  color: #f8fafc;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-party-level {
+  color: #cbd5e1;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-party-level[data-level-up="true"] {
+  background: rgba(16, 185, 129, 0.28);
+  color: #6ee7b7;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-xp-value {
+  color: #67e8f9;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-xp-track {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.battle-outcome[data-variant="stage"] .outcome-xp-track b {
+  background: linear-gradient(90deg, #38bdf8, #34d399);
+}
+
+.battle-outcome[data-variant="stage"] .outcome-tag-pp {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #e2e8f0;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-tag-move {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-tag-evo {
+  background: rgba(251, 191, 36, 0.22);
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fde68a;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-footer {
+  border-top-color: rgba(148, 163, 184, 0.26);
+  color: #cbd5e1;
+  justify-content: center;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-spent-chip,
+.battle-outcome[data-variant="stage"] .outcome-note-chip {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #f1f5f9;
+}
+
+.battle-outcome[data-variant="stage"] .outcome-spent-chip small {
+  color: #cbd5e1;
+}
+
+/* Masaüstü sade alt aksiyon çubuğu */
+.outcome-desktop-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.outcome-desktop-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.outcome-desktop-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--success, #10b981);
+}
+
+.outcome-desktop-dot[data-outcome="catch"] {
+  background: var(--accent);
+}
+
+.outcome-desktop-dot[data-outcome="defeat"] {
+  background: var(--danger, #e11d48);
+}
+
+.outcome-desktop-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.outcome-desktop-sub {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outcome-mobile-only {
+  width: 100%;
+}
+
+@media (min-width: 741px) {
+  .outcome-mobile-only {
+    display: none;
+  }
+}
+
+@media (max-width: 740px) {
+  .outcome-desktop-bar {
+    display: none;
+  }
+  .battle-result-stack {
+    position: static;
+    transform: none;
+    width: auto;
+    max-height: none;
+  }
+  .battle-result-emblem {
+    position: absolute;
+    top: 49%;
+    left: 70%;
+    width: 53%;
+    max-width: 312px;
+    transform: translate(-50%, -50%);
+  }
+  .battle-result-stack[data-side="left"] .battle-result-emblem {
+    left: 30%;
+  }
+  .battle-result-card {
+    display: none;
+  }
+}

@@ -46,6 +46,7 @@ result.entry.ok = result.entry.nameInput && result.entry.avatarCount > 0
 await page.screenshot({ path: resolve(out, 'entry.png') })
 
 // Ad gir, avatar seç, macerayı başlat.
+await page.locator('.starter-content details summary').first().click()
 await page.locator('input[placeholder="Eğitmen Adı"]').fill('QA Eğitmen')
 await page.locator('[data-avatar="pikachu"]').click()
 await page.getByRole('button', { name: /ile Maceraya Başla/ }).click()
@@ -77,19 +78,19 @@ await page.waitForTimeout(900)
 // ---------- C) Mağaza: Master Ball satılmıyor, fiyatlar dengeli ----------
 await page.keyboard.press('b')
 await page.waitForTimeout(600)
-const shopTab = page.getByRole('button', { name: /PokéMart Mağaza/ })
+const shopTab = page.getByRole('button', { name: 'Market', exact: true })
 if (await shopTab.count()) { await shopTab.click(); await page.waitForTimeout(500) }
 result.shop = await page.evaluate(() => {
-  const dialog = document.querySelector('[role="dialog"][aria-label="Trainer Bag and PokéMart"]')
+  const dialog = document.querySelector('[role="dialog"][aria-label="Çanta ve PokéMart"]')
   const dialogText = dialog?.innerText ?? ''
-  const buyButtons = [...(dialog?.querySelectorAll('button') ?? [])].filter((el) => /^\d+\s*G$/.test(el.textContent?.trim() ?? ''))
+  const buyButtons = [...(dialog?.querySelectorAll('button') ?? [])].filter((el) => /^Al · \d+ altın/.test(el.textContent?.trim() ?? ''))
   const priceOf = (name) => {
     const btn = buyButtons.find((el) => (el.parentElement?.textContent ?? '').includes(name))
     const match = btn?.textContent?.match(/(\d+)/)
     return match ? Number(match[1]) : null
   }
   return {
-    shopTabOpen: /PokéMart Mağaza/.test(dialogText) && /Poké Ball/.test(dialogText),
+    shopTabOpen: /Market/.test(dialogText) && /Poké Ball/.test(dialogText),
     masterBallListed: /Master Ball/.test(dialogText),
     pokeball: priceOf('Poké Ball'),
     greatball: priceOf('Great Ball'),
@@ -120,7 +121,9 @@ await boxPage.addInitScript(([key, value]) => {
 await boxPage.goto(base, { waitUntil: 'networkidle' })
 await boxPage.waitForSelector('.map-window', { timeout: 15000 })
 await boxPage.waitForTimeout(1200)
-await boxPage.getByRole('button', { name: /Pokédex/ }).first().click()
+await boxPage.getByRole('button', { name: 'Menü', exact: true }).click()
+await boxPage.getByRole('button', { name: 'PC Kutusu', exact: true }).click()
+await boxPage.locator('[data-pc-uid="qa-release-1"]').click()
 await boxPage.waitForSelector('[data-pc-box]', { timeout: 15000 })
 await boxPage.waitForTimeout(500)
 const before = await boxPage.evaluate(() => ({
@@ -128,7 +131,11 @@ const before = await boxPage.evaluate(() => ({
   releaseButtons: document.querySelectorAll('[data-release-uid]').length,
 }))
 await boxPage.locator('[data-release-uid="qa-release-1"]').click()
-await boxPage.waitForTimeout(600)
+const confirm = boxPage.locator('[data-confirm-action]')
+await confirm.waitFor()
+if (await boxPage.locator('[data-release-uid]').count() !== 1) throw new Error('Onay öncesi PC kaydı değişti')
+await confirm.locator('[data-confirm]').click()
+await boxPage.waitForFunction(key => JSON.parse(localStorage.getItem(key)).pcBox.length === 0, SAVE_KEY)
 const after = await boxPage.evaluate((key) => {
   const parsed = JSON.parse(localStorage.getItem(key) ?? '{}')
   return {
@@ -139,7 +146,7 @@ const after = await boxPage.evaluate((key) => {
 }, SAVE_KEY)
 await boxPage.screenshot({ path: resolve(out, 'pcbox.png') })
 result.pcBox = { injected: { pcBox: injectedSave?.pcBox?.length ?? 0 }, before, after }
-result.pcBox.ok = before.releaseButtons === 1 && after.releaseButtons === 0 && after.box === 0
+result.pcBox.ok = before.releaseButtons === 1 && after.releaseButtons === 0 && after.box === 0 && after.savedPcBox === 0
 
 // ---------- E) Avatar seçici, ilerleme çubuğu ve sprite boyut eşitliği ----------
 const avatarRoster = [

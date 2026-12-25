@@ -1,8 +1,11 @@
+import { MoveIcon } from './MoveIcon'
+import { abilityLabel, attackStyle, attackTypes } from './IndividualSummary'
 import { useState } from 'react'
 import { Check, Columns3, Plus, X } from 'lucide-react'
 import { statsAtLevel } from '../data/fullPokedexDb'
 import type { PokemonInstance } from '../types/battle'
 import { ivQuality, PERFECT_IVS, statRows } from '../utils/pokemonStats'
+import { RarityBadge } from './RarityBadge'
 import { PokemonSprite } from './PokemonSprite'
 
 interface ComparisonProps {
@@ -76,7 +79,7 @@ export function PokemonComparison({ party, pcBox, selected, onSelect }: Comparis
                 }}
                 className={`w-full flex items-center gap-2 text-left p-2 border rounded-xl disabled:opacity-50 ${active
                   ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]' : 'bg-[var(--paper)] hover:border-[var(--accent)] border-[var(--rule)]'}`}>
-                <PokemonSprite speciesId={mon.speciesId} name={mon.name} shiny={mon.shiny} side="icon" className="w-9 h-9 shrink-0" />
+                <PokemonSprite speciesId={mon.speciesId} name={mon.name} shiny={mon.shiny} dexNumber={mon.dexNumber} still side="front" className="w-10 h-10 shrink-0" />
                 <span className="flex-1 min-w-0">
                   <strong className="block truncate text-xs">{mon.name}</strong>
                   <span className="block text-[11px] text-[var(--muted)]">{slot} · Lv.{mon.level}</span>
@@ -123,9 +126,9 @@ export function PokemonComparison({ party, pcBox, selected, onSelect }: Comparis
                       <div className="relative bg-[var(--soft)] rounded-xl pb-2 pt-5 sm:pt-2">
                         <button className="absolute top-0 right-0 p-1 sm:p-2 text-[var(--muted)] hover:text-[var(--danger)]"
                           aria-label={`${mon.name} ${slot} seçimini kaldır`} onClick={() => remove(mon.uid)}><X size={15} /></button>
-                        <PokemonSprite speciesId={mon.speciesId} name={mon.name} shiny={mon.shiny} side="front" className="w-10 h-10 sm:w-16 sm:h-16 mx-auto" />
-                        <span className="block break-words text-[11px] sm:text-sm">{mon.name}</span>
-                        <span className="block text-[10px] sm:text-xs text-[var(--muted)]">{slot} · Lv.{mon.level}</span>
+                        <PokemonSprite speciesId={mon.speciesId} name={mon.name} shiny={mon.shiny} dexNumber={mon.dexNumber} still side="front" className="w-10 h-10 sm:w-16 sm:h-16 mx-auto" />
+                        <span className="block break-words text-[11px] sm:text-sm">{mon.shiny && '★ Shiny '}{mon.name}</span>
+                        <span className="block text-[10px] sm:text-xs text-[var(--muted)]">{slot}<span className="hidden sm:inline"> · </span><span className="block sm:inline">Lv.{mon.level}</span></span>
                       </div>
                     </th>
                   ))}
@@ -137,6 +140,7 @@ export function PokemonComparison({ party, pcBox, selected, onSelect }: Comparis
                   {picks.map(({ mon, quality }) => (
                     <td key={mon.uid} className="py-2">
                       <strong className="block text-sm sm:text-lg">%{quality.percent}</strong>
+                      <RarityBadge mon={mon} />
                       <div className="text-[10px] sm:text-xs font-bold break-words">{quality.label}</div>
                       <span className="text-[10px] sm:text-xs">{quality.total}/186</span>
                     </td>
@@ -167,6 +171,28 @@ export function PokemonComparison({ party, pcBox, selected, onSelect }: Comparis
                     </tr>
                   )
                 })}
+                <tr className="border-t border-[var(--rule)]">
+                  <th className="text-left p-1 text-xs">Saldırı</th>
+                  {picks.map(({ mon }) => <td key={mon.uid} className="font-bold">{attackStyle(mon)}</td>)}
+                </tr>
+                <tr>
+                  <th className="text-left p-1 text-xs">Yetenek</th>
+                  {picks.map(({ mon }) => <td key={mon.uid} className="break-words">{abilityLabel(mon)}</td>)}
+                </tr>
+                {picks.length > 1 && <tr>
+                  <th className="text-left p-1 text-xs">Yalnız onda olan saldırı türleri</th>
+                  {picks.map(({ mon }) => <td key={mon.uid}>
+                    {attackTypes(mon).filter(type => !picks.some(p => p.mon.uid !== mon.uid && attackTypes(p.mon).includes(type))).join(', ') || '—'}
+                  </td>)}
+                </tr>}
+                <tr>
+                  <th className="text-left p-1 text-xs">Hamleler</th>
+                  {picks.map(({ mon }) => <td key={mon.uid} className="align-top break-words text-[11px]">
+                    {mon.moves.map(move => <div key={move.id} className="mb-1"><MoveIcon move={move} size={20} />{move.id === mon.mirrorMoveId && 'Ayna · '}{move.name}
+                      {picks.some(p => p.mon.uid !== mon.uid && p.mon.moves.some(m => m.id === move.id)) && <b> · Ortak</b>}
+                    </div>)}
+                  </td>)}
+                </tr>
               </tbody>
             </table>
             <p className="mt-3 text-[11px] sm:text-xs text-[var(--muted)]">

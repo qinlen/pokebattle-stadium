@@ -1,6 +1,9 @@
+import { MoveIcon } from './MoveIcon'
+import { EvolutionArt } from './AdventureArt'
+import { ItemIcon } from './ItemIcon'
 import React, { useState } from 'react'
 import { ArrowUpCircle, Columns3, Shield, Sparkles, Star, Swords, X } from 'lucide-react'
-import { findPokedexTemplate, getAbilityDefinition, getMoveById, statsAtLevel } from '../data/fullPokedexDb'
+import { abilityPrice, evolvedAbility, supportedAbility, findPokedexTemplate, getAbilityDefinition, getMoveById, statsAtLevel } from '../data/fullPokedexDb'
 import { ITEMS } from '../data/pokemonData'
 import { usePokedexLore } from '../data/pokedexLore'
 import { TYPE_STYLES, typeNames } from '../data/typeChart'
@@ -8,8 +11,9 @@ import { PokemonInstance } from '../types/battle'
 import { ivQuality, PERFECT_IVS, statRows } from '../utils/pokemonStats'
 import { ShinyBadge } from './PokemonSprite'
 import { PokemonPortrait } from './PokemonPortrait'
-import { describeMove, rankBonusText, powerLabel } from '../utils/moveRules'
+import { describeMove, rankBonusText, powerLabel, rankedMove } from '../utils/moveRules'
 import { CRYSTAL_EARLY_LEVELS } from '../utils/progression'
+import { RarityBadge, IndividualOdds } from './RarityBadge'
 import { chanceLabel, tierLabel } from '../data/encounters'
 import { ItemBadgeIcon, TypeIcon } from './TypeIcons'
 
@@ -45,16 +49,32 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
   onTriggerEvolution,
 }) => {
   const [swapSlot, setSwapSlot] = useState<number | null>(null)
+  const [ability, setAbility] = useState('')
+  const [item, setItem] = useState('')
+  const [upgrade, setUpgrade] = useState('')
   const lore = usePokedexLore()
 
   if (!mon) return null
 
-  const abilities = lore?.abilities[mon.speciesId] ?? mon.allAbilities ?? []
-
-  const canChangeAbility = skillShards >= abilityChangeCost
+  const template = findPokedexTemplate(mon.speciesId)
+  const abilities = [...new Set([mon.ability.name, template?.ability.name ?? mon.ability.name,
+    ...(lore?.abilities[mon.speciesId] ?? mon.allAbilities ?? [])])]
+  const working = abilities.filter(supportedAbility)
+  const price = abilityPrice(mon, ability, abilityChangeCost)
   const canChangeItem = gold >= itemChangeCost
 
+  const proposed = Object.values(ITEMS).find(it => it.id === item && item !== mon.item.id)
+  const payment = (balance: number, cost: number, unit: string, cancel: () => void, pay: () => void) => (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold">
+      <span className="w-full">{balance >= cost ? `${balance} → ${balance - cost} ${unit}` : `${cost - balance} ${unit} eksik`}</span>
+      <button className="min-h-11 px-2" onClick={cancel}>Vazgeç</button>
+      <button type="button" disabled={balance < cost} className="min-h-11 px-3 rounded-xl bg-violet-700 text-white disabled:opacity-50"
+        onClick={() => { cancel(); pay() }}>{cost === 0 ? 'Ücretsiz geri dön' : `Uygula · ${cost} ${unit}`}</button>
+    </div>
+  )
+
   const evoTargetId = mon.evos?.[0]
+  const branched = (mon.evos?.length ?? 0) > 1
   const evoTargetTpl = evoTargetId ? findPokedexTemplate(evoTargetId) : undefined
   const canEvolveByLevel = Boolean(evoTargetTpl && mon.evoLevel && mon.level >= mon.evoLevel)
   const crystalLevel = Math.max(1, (mon.evoLevel ?? 16) - CRYSTAL_EARLY_LEVELS)
@@ -93,7 +113,7 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Detailed Inspector for ${mon.name}`}
+      aria-label={`${mon.name} birey kartı`} data-inspected-uid={mon.uid}
       className="fixed inset-0 z-50 bg-[var(--scrim)] backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
     >
@@ -109,6 +129,7 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
             <div className="flex items-center gap-2 flex-wrap text-xs font-bold">
               <span className="font-mono text-[var(--muted)]">#{String(mon.dexNumber).padStart(4, '0')}</span>
               <span className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">Lv. {mon.level}</span>
+              <RarityBadge mon={mon} />
               {mon.shiny && <ShinyBadge />}
             </div>
             <h3 className="text-lg sm:text-2xl leading-tight font-extrabold text-[var(--ink)] [overflow-wrap:anywhere]">{mon.name}</h3>
@@ -120,7 +141,10 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                 </span>
               ))}
             </div>
-            {mon.caughtBiome && <p className="text-xs font-semibold text-[var(--muted)]">Yakalanma yeri · {mon.caughtBiome}</p>}
+            {mon.caughtBiome && <p className="text-xs font-semibold text-[var(--muted)]">
+              {mon.caughtBall && <ItemIcon item={mon.caughtBall} className="inline-block size-5 mr-1" />}
+              Yakalanma yeri · {mon.caughtBiome}
+            </p>}
           </div>
 
           <button
@@ -135,6 +159,10 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
             <div>
               <div className="font-extrabold text-sm sm:text-base text-teal-200">IV %{quality.percent} · {quality.label}</div>
               <div className="mt-1 text-xs text-slate-200">Bireysel kalite · {quality.total}/186 puan</div>
+              <IndividualOdds mon={mon} />
+              <div className="mt-1 text-xs text-sky-200">
+                Kalkan {mon.shield}/{mon.maxShield} · {mon.shieldBreaks ? `Kırılma sayısı ${mon.shieldBreaks}` : 'Hiç kırılmadı'}
+              </div>
               {mon.shiny && <div className="text-xs font-bold text-amber-200">✦ Shiny · {quality.perfect} stat 31/31</div>}
             </div>
             <button onClick={onCompare} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-teal-300 text-teal-950 font-extrabold text-xs sm:text-sm px-3 py-2.5 hover:bg-teal-200">
@@ -145,37 +173,41 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
 
         <div className="battle-scroll p-3 sm:p-5 lg:p-6 space-y-4 sm:space-y-5">
           {/* XP & Evolution Banner */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-5">
-            <div className="rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-4 flex flex-col justify-center gap-2.5">
-              <div className="flex items-center justify-between text-sm font-bold text-[var(--ink)]">
-                <span>Deneyim (XP)</span>
-                <span className="font-mono">
-                  {mon.level >= 100 ? 'MAKS.' : `${mon.xp || 0} / ${mon.nextLevelXp}`}
-                </span>
+          <div className={`grid grid-cols-1 gap-4 sm:gap-5 ${branched ? '' : 'md:grid-cols-2'}`}>
+            <div className={`rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-3 sm:p-4 grid content-center gap-3 text-sm font-bold text-[var(--ink)] ${branched ? 'sm:grid-cols-2 sm:gap-x-5' : ''}`}>
+              <div className="space-y-1.5">
+                <div className="flex justify-between">
+                  Deneyim (XP)
+                  <span className="font-mono">
+                    {mon.level >= 100 ? 'MAKS.' : `${mon.xp || 0} / ${mon.nextLevelXp}`}
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-[var(--rule)] overflow-hidden">
+                  <div className="h-full bg-sky-500 transition-all" style={{ width: `${xpPct}%` }} />
+                </div>
               </div>
-              <div className="h-2 rounded-full bg-[var(--rule)] overflow-hidden">
-                <div className="h-full bg-sky-500 transition-all" style={{ width: `${xpPct}%` }} />
+              <div className="space-y-1.5">
+                <div className="flex justify-between">Can (HP)<span className="font-mono">{mon.currentHp} / {mon.maxHp}</span></div>
+                <div className="h-2 rounded-full bg-[var(--rule)] overflow-hidden">
+                  <div className="h-full bg-emerald-500" style={{ width: `${100 * mon.currentHp / mon.maxHp}%` }} />
+                </div>
               </div>
-              <div className="flex items-center justify-between flex-wrap gap-1 text-xs text-[var(--muted)]">
-                <span>HP <strong className="text-[var(--ink)]">{mon.currentHp}/{mon.maxHp}</strong></span>
-                {mon.encounterTier && mon.encounterChance !== undefined && (
-                  <div>{mon.shiny && 'Türün sıklığı · '}{tierLabel[mon.encounterTier]} · Görülme {chanceLabel(mon.encounterChance)}</div>
-                )}
-              </div>
+              {mon.encounterTier && mon.encounterChance !== undefined && (
+                <div className="col-span-full text-xs font-normal text-[var(--muted)]">Karşılaşma · {tierLabel[mon.encounterTier]} · Görülme {chanceLabel(mon.encounterChance)}</div>
+              )}
             </div>
 
-            <div className="rounded-2xl bg-[var(--warn-soft)] border border-[var(--warn-line)] p-4 flex items-center justify-between flex-wrap gap-3">
+            <div className="rounded-2xl bg-[var(--warn-soft)] border border-[var(--warn-line)] p-3 sm:p-4 grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
               {evoTargetTpl ? (
                 <>
-                  <div className="flex-1 min-w-[175px] space-y-0.5">
-                    <div className="text-xs font-extrabold uppercase text-[var(--warn)]">
-                      Sonraki Evrim
-                    </div>
-                    <div className="font-extrabold text-base text-[var(--ink)]">
-                      {evoTargetTpl.name} (Lv. {mon.evoLevel || 16})
-                    </div>
-                    <div className="text-xs text-[var(--muted)]">
-                      Kristalle Lv. {crystalLevel} · {evoCrystals} kristal
+                  <div className="col-span-full text-xs font-extrabold uppercase text-[var(--warn)]">
+                    Sonraki Evrim · Lv. {mon.evoLevel || 16}
+                  </div>
+                  <EvolutionArt ids={mon.evos} shiny={mon.shiny} />
+                  <div className="space-y-1 text-xs">
+                    <div className="text-[var(--muted)]">
+                      {mon.evos?.length === 1 && <p>Yetenek · {mon.ability.name} → {evolvedAbility(mon, evoTargetTpl).name}</p>}
+                      <ItemIcon item="evoCrystal" /> Kristalle Lv. {crystalLevel} · {evoCrystals} kristal
                     </div>
                     {!canEvolveByLevel && !canEvolveWithCrystal && (
                       <p className="mt-1 text-xs font-bold text-[var(--warn)]">Erken evrim için {missing} eksik.</p>
@@ -185,7 +217,7 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                     type="button"
                     disabled={!canEvolveByLevel && !canEvolveWithCrystal}
                     onClick={() => onTriggerEvolution(mon.uid)}
-                    className={`px-3 py-2.5 rounded-xl font-extrabold text-xs inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
+                    className={`px-3 py-2.5 rounded-xl font-extrabold text-xs inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
                       canEvolveByLevel || canEvolveWithCrystal
                         ? 'bg-gradient-to-r from-amber-400 to-orange-400 text-amber-950 shadow-sm hover:brightness-105'
                         : 'bg-[var(--soft)] text-[var(--muted)] cursor-not-allowed'
@@ -207,7 +239,7 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
             <div className="rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-3 sm:p-4 text-xs sm:text-sm tabular-nums">
               <div className="flex justify-between items-center mb-3 text-base font-extrabold text-[var(--ink)]">
-                Statlar <span className="text-[var(--accent)]">BST {mon.bst ?? '—'}</span>
+                Statlar <span className="text-[var(--accent)]" title="Türün temel stat toplamı (Base Stat Total)">BST {mon.bst ?? '—'}</span>
               </div>
               <div className="grid grid-cols-[auto_auto_auto_1fr] gap-x-2 sm:gap-x-4 gap-y-2.5 text-right items-center">
                 <div className="contents text-xs font-bold text-[var(--muted)]">
@@ -231,8 +263,8 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                 BST, türün baz statları toplamıdır. IV bu Pokémon'a özeldir ve evrimde korunur. ★ 31 en yüksek değerdir.
               </p>
               {nextLevelDeltas.length > 0 && (
-                <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-extrabold text-[var(--accent)]">
+                <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                  <span className="col-span-full text-xs font-extrabold text-[var(--accent)]">
                     Lv.{mon.level} → {mon.level + 1}
                   </span>
                   {nextLevelDeltas.map((delta) => (
@@ -254,37 +286,42 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                 </label>
                 <select
                   id="inspector-ability"
-                  value={mon.ability.name}
-                  disabled={!canChangeAbility}
-                  onChange={(e) => onChangeAbility(mon.uid, e.target.value)}
+                  value={ability || mon.ability.name}
+                  onChange={e => setAbility(e.target.value)}
                   className="my-2.5 w-full px-3 py-2 rounded-xl border border-[var(--rule)] text-sm font-bold text-[var(--ink)] bg-[var(--paper)] disabled:opacity-50"
                 >
-                  {(abilities.length > 0
-                    ? abilities
-                    : [mon.ability.name]
-                  ).map((ab) => (
+                  {abilities.map((ab) => (
                     <option key={ab} value={ab}>
-                      {ab}
+                      {ab}{!supportedAbility(ab) && " · Savaş dışı pasif"}
                     </option>
                   ))}
                 </select>
                 <p className="text-[13px] leading-relaxed text-[var(--muted)]">
-                  {getAbilityDefinition(mon.ability.name).description}
+                  <b>{mon.ability.name} · </b>{getAbilityDefinition(mon.ability.name).description}
                 </p>
-                <p className={`mt-1.5 text-[11px] font-bold ${canChangeAbility ? 'text-[var(--muted)]' : 'text-[var(--danger)]'}`}>
-                  Değişim maliyeti: {abilityChangeCost} Beceri Parçası · Mevcut: {skillShards}
-                </p>
+                {!supportedAbility(mon.ability.name) && (
+                  <p className="text-xs font-bold">
+                    {working.length ? 'Çalışan seçenekler · ' + working.map(name =>
+                      name + (abilityPrice(mon, name, abilityChangeCost) === 0 ? ' (ücretsiz)' : '')).join(', ')
+                      : lore ? 'Bu türde henüz çalışan bir yetenek yok.' : 'Seçenekler yükleniyor…'}
+                  </p>
+                )}
+                {ability && ability !== mon.ability.name && <>
+                  <p className="text-[13px] mt-2"><b>{ability} · </b>{getAbilityDefinition(ability).description}</p>
+                  {price !== null ? payment(skillShards, price, 'Beceri Parçası', () => setAbility(''), () => onChangeAbility(mon.uid, ability))
+                    : <p className="mt-2 text-xs font-bold text-[var(--warn)]">Bu seçenek savaşta kullanılamaz. Parça harcanmaz.</p>}
+                </>}
+                <p className="mt-1.5 text-[11px] font-bold text-[var(--muted)]"><ItemIcon item="skillShard" /> Mevcut · {skillShards} Beceri Parçası</p>
               </div>
 
               <div className="min-w-0 rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-4">
                 <label htmlFor="inspector-item" className="text-sm font-extrabold text-[var(--ink)] flex items-center gap-2">
-                  <ItemBadgeIcon kind={mon.item.iconKind} className="w-4 h-4" /> Tutulan eşya
+                  <ItemBadgeIcon kind={mon.item.iconKind} className="size-7" /> Tutulan eşya
                 </label>
                 <select
                   id="inspector-item"
-                  value={mon.item.id}
-                  disabled={!canChangeItem}
-                  onChange={(e) => onChangeItem(mon.uid, e.target.value)}
+                  value={item || mon.item.id}
+                  onChange={e => setItem(e.target.value)}
                   className="my-2.5 w-full px-3 py-2 rounded-xl border border-[var(--rule)] text-sm font-bold text-[var(--ink)] bg-[var(--paper)] disabled:opacity-50"
                 >
                   {Object.values(ITEMS).map((it) => (
@@ -293,7 +330,16 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                     </option>
                   ))}
                 </select>
-                <p className="text-[13px] leading-relaxed text-[var(--muted)]">{mon.item.description}</p>
+                <div className={proposed ? 'grid sm:grid-cols-2 gap-2 text-[13px]' : 'text-[13px]'}>
+                  <p className="text-[var(--muted)]"><b>{mon.item.name} · </b>{mon.item.description}</p>
+                  {proposed && <p><ItemBadgeIcon kind={proposed.iconKind} className="inline-block size-6 mr-1" /><b>{proposed.name} · </b>{proposed.description}</p>}
+                </div>
+                {['berry', 'sash'].includes(mon.item.id) && <p className="text-xs font-bold mt-2">
+                  {mon.itemConsumed ? 'Kullanıldı' : 'Hazır'} · Kampta ücretsiz yenilenir.
+                </p>}
+                {proposed && <>
+                  {payment(gold, itemChangeCost, 'altın', () => setItem(''), () => onChangeItem(mon.uid, proposed.id))}
+                </>}
                 <p className={`mt-1.5 text-[11px] font-bold ${canChangeItem ? 'text-[var(--muted)]' : 'text-[var(--danger)]'}`}>
                   Değişim maliyeti: {itemChangeCost} G · Altın: {gold} G
                 </p>
@@ -308,7 +354,7 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                 <Swords className="w-4 h-4 text-[var(--special)]" /> Hamleler ve rütbeler
               </div>
               <span className="px-2.5 py-0.5 rounded-full bg-[var(--special-soft)] text-[var(--special)] text-[11px] font-extrabold">
-                Beceri Parçası: {skillShards}
+                <ItemIcon item="skillShard" /> Beceri Parçası: {skillShards}
               </span>
             </div>
 
@@ -317,13 +363,16 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
             </p>
             {upcoming.length > 0 && (
               <p className="mb-2 text-xs font-semibold text-[var(--accent)]">
-                Bu formda Lv. {upcoming[0][1]} · {upcoming.filter(([, level]) => level === upcoming[0][1]).map(([id]) => getMoveById(id)?.name).join(', ')}
+                Bu formda Lv. {upcoming[0][1]} · {upcoming.filter(([, level]) => level === upcoming[0][1]).map(([id]) => (
+                  <span key={id} className="inline-block mr-2"><MoveIcon move={id} size={22} />{getMoveById(id)?.name}</span>
+                ))}
               </p>
             )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
               {mon.moves.map((mv, idx) => {
                 const rank = mon.skillRanks?.[mv.id] || 1
-                const canRankUp = rank < 3 && skillShards > 0
+                const canRankUp = rank < 3
+                const next = rankedMove(getMoveById(mv.id) ?? mv, rank + 1, mv.maxPp - mv.pp)
                 return (
                   <div
                     key={mv.id}
@@ -332,6 +381,7 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
+                          <MoveIcon move={mv} size={36} />
                           <span
                             className="px-2 py-0.5 rounded-full text-[11px] font-extrabold"
                             style={{
@@ -339,7 +389,7 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                               color: TYPE_STYLES[mv.type].text,
                             }}
                           >
-                            {mv.type}
+                            {typeNames[mv.type]}
                           </span>
                           <span className="font-extrabold text-sm text-[var(--ink)]">{mv.name}</span>
                         </div>
@@ -373,19 +423,21 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                       <button
                         type="button"
                         disabled={!canRankUp}
-                        onClick={() => onUpgradeSkill(mon.uid, mv.id)}
+                        onClick={() => setUpgrade(mv.id)}
                         className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-extrabold transition-all ${
-                          rank >= 3
-                            ? 'bg-[var(--warn-soft)] text-[var(--warn)]'
-                            : canRankUp
-                            ? 'bg-violet-600 hover:bg-violet-700 text-white shadow-2xs'
-                            : 'bg-[var(--soft)] text-[var(--muted)] cursor-not-allowed'
+                          canRankUp ? 'bg-violet-600 hover:bg-violet-700 text-white shadow-2xs'
+                            : 'bg-[var(--warn-soft)] text-[var(--warn)]'
                         }`}
                       >
                         <ArrowUpCircle className="w-3 h-3" />
-                        {rank >= 3 ? 'En yüksek rütbe' : !canRankUp ? '1 Beceri Parçası eksik' : `R${rank + 1} yükseltmesi (1 Beceri Parçası)`}
+                        {rank >= 3 ? 'En yüksek rütbe' : `R${rank + 1} yükseltmesi (1 Beceri Parçası)`}
                       </button>
                     </div>
+                    {upgrade === mv.id && canRankUp && <div className="text-xs">
+                      Güç {powerLabel(mv, rank)} → {powerLabel(mv, rank + 1)} · PP {mv.pp}/{mv.maxPp} → {next.pp}/{next.maxPp}
+                      <p>{rankBonusText(mv, rank + 1)}</p>
+                      {payment(skillShards, 1, 'Beceri Parçası', () => setUpgrade(''), () => onUpgradeSkill(mon.uid, mv.id))}
+                    </div>}
                   </div>
                 )
               })}
@@ -394,7 +446,7 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
             {swapSlot !== null && poolMoves.length > 0 && (
               <div className="mt-2.5 p-3 rounded-2xl bg-[var(--soft)] border border-[var(--rule)]">
                 <div className="text-[11px] font-extrabold text-[var(--muted)] mb-2">
-                  {mon.moves[swapSlot].name} yerine bir hamle seç
+                  <MoveIcon move={mon.moves[swapSlot]} size={24} />{mon.moves[swapSlot].name} yerine bir hamle seç
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                   {poolMoves.map((pm) => {
@@ -415,7 +467,7 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                             : 'bg-[var(--paper)] hover:bg-teal-50 border-[var(--rule)] text-[var(--ink)]'
                         }`}
                       >
-                        {pm.name} · {pm.type} · R{rank}{alreadyHas && ' · Takılı'}
+                        <MoveIcon move={pm} size={30} />{pm.name} · {typeNames[pm.type]} · R{rank}{alreadyHas && ' · Takılı'}
                         {learnset[pm.id] === 0 ? ' · Evrim' : learnset[pm.id] <= mon.level && ` · Lv. ${learnset[pm.id]}`}
                         <span className="block mt-1 text-[11px] font-semibold">
                           Güç {powerLabel(pm, rank)} · İsabet %{pm.accuracy}
@@ -428,10 +480,18 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
                   })}
                 </div>
                 {upcoming.length > 0 && (
-                  <p className="mt-3 text-xs leading-relaxed text-[var(--muted)]">
-                    <strong>Bu formda ileride öğrenecekleri</strong>{' '}
-                    {upcoming.map(([id, level]) => `Lv. ${level} ${getMoveById(id)?.name}`).join(' · ')}
-                  </p>
+                  <div className="mt-3 text-xs leading-relaxed text-[var(--muted)]">
+                    <strong>Bu formda ileride öğrenecekleri</strong>
+                    <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {upcoming.map(([id, level]) => (
+                        <li key={id} className="flex items-center gap-1">
+                          <MoveIcon move={id} size={24} />
+                          <span className="shrink-0 tabular-nums">Lv. {level}</span>
+                          {getMoveById(id)?.name}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
               </div>
             )}

@@ -1,135 +1,68 @@
+import { ItemIcon } from './ItemIcon'
 import React from 'react'
-import { ItemDefinition, PokemonType } from '../types/battle'
-import { TYPE_STYLES } from '../data/typePalette'
+import { BallType, ItemDefinition, PokemonType } from '../types/battle'
 import { PokemonSprite } from './PokemonSprite'
+import normalIcon from '../assets/types/normal.png'
+import fightingIcon from '../assets/types/fighting.png'
+import flyingIcon from '../assets/types/flying.png'
+import poisonIcon from '../assets/types/poison.png'
+import groundIcon from '../assets/types/ground.png'
+import rockIcon from '../assets/types/rock.png'
+import bugIcon from '../assets/types/bug.png'
+import ghostIcon from '../assets/types/ghost.png'
+import steelIcon from '../assets/types/steel.png'
+import fireIcon from '../assets/types/fire.png'
+import waterIcon from '../assets/types/water.png'
+import grassIcon from '../assets/types/grass.png'
+import electricIcon from '../assets/types/electric.png'
+import psychicIcon from '../assets/types/psychic.png'
+import iceIcon from '../assets/types/ice.png'
+import dragonIcon from '../assets/types/dragon.png'
+import darkIcon from '../assets/types/dark.png'
+import fairyIcon from '../assets/types/fairy.png'
+
+const TYPE_ICONS: Record<PokemonType, string> = {
+  Normal: normalIcon,
+  Fighting: fightingIcon,
+  Flying: flyingIcon,
+  Poison: poisonIcon,
+  Ground: groundIcon,
+  Rock: rockIcon,
+  Bug: bugIcon,
+  Ghost: ghostIcon,
+  Steel: steelIcon,
+  Fire: fireIcon,
+  Water: waterIcon,
+  Grass: grassIcon,
+  Electric: electricIcon,
+  Psychic: psychicIcon,
+  Ice: iceIcon,
+  Dragon: dragonIcon,
+  Dark: darkIcon,
+  Fairy: fairyIcon,
+}
 
 export const TypeIcon: React.FC<{ type: PokemonType; className?: string; colored?: boolean }> = ({
   type,
   className = 'w-4 h-4',
   colored = false,
-}) => {
-  const glyph = typeGlyph(type, className)
-  return colored ? React.cloneElement(glyph, { style: { color: TYPE_STYLES[type].iconColor }, 'data-type-color': type }) : glyph
-}
-
-function typeGlyph(type: PokemonType, className: string) {
-  switch (type) {
-    case 'Ground':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M12 4L4 19h16L12 4zm0 4.5l4.2 8H7.8L12 8.5z" />
-          <path d="M3 19h18v2H3z" opacity="0.85" />
-        </svg>
-      )
-    case 'Dragon':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M19 4c-2.5 0-4.5 1.5-5.5 3.2C12 5.5 10 4 7 4 4.5 4 3 6.2 3 8.5c0 2.6 2 4.3 4.5 4.8L5 19l5.5-2.5L12 20l1.5-3.5L19 19l-2.5-5.7C19 12.8 21 11.1 21 8.5 21 6.2 19.5 4 19 4z" />
-        </svg>
-      )
-    case 'Flying':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M21 5c-5 0-9.5 2.5-12 6.5C7.2 10 5 9.5 3 10.5c2 1.2 3.5 3 4 5.5 2.5-1.2 5.5-1.5 8.5-.8-1.2 1.5-2.8 2.6-4.5 3.3 4.8-.2 9-3.7 10-8.5.3-1.7.3-3.4 0-5z" />
-        </svg>
-      )
-    case 'Electric':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M13 2L4 14h6l-1 8 11-12h-6l-1-8z" />
-        </svg>
-      )
-    case 'Water':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M12 2.5S6 9.6 6 14a6 6 0 0012 0c0-4.4-6-11.5-6-11.5zm-2 13a2.5 2.5 0 01-1.5-2.3c0-.5.4-.9.9-.9s.9.4.9.9c0 .4.2.7.5.9.4.3.5.8.2 1.2-.2.3-.7.4-1 .2z" />
-        </svg>
-      )
-    case 'Fire':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M13.5 2.5c.3 3.2-1.2 5.2-2.7 6.8-1-1.2-1.3-2.6-1-3.8C6.6 7.5 5 11 5 14a7 7 0 0014 0c0-4.7-2.8-8.6-5.5-11.5z" />
-        </svg>
-      )
-    case 'Psychic':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M12 4.5C6.5 4.5 2.5 9.2 2 12c.5 2.8 4.5 7.5 10 7.5s9.5-4.7 10-7.5c-.5-2.8-4.5-7.5-10-7.5zm0 11a3.5 3.5 0 110-7 3.5 3.5 0 010 7z" />
-        </svg>
-      )
-    case 'Ice':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M12 2l2.5 4.5L19 5l-1.5 4.5L22 12l-4.5 2.5L19 19l-4.5-1.5L12 22l-2.5-4.5L5 19l1.5-4.5L2 12l4.5-2.5L5 5l4.5 1.5L12 2z" />
-        </svg>
-      )
-    case 'Poison':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M12 3a7 7 0 00-7 7c0 2.5 1.3 4.7 3.3 5.9V19a2 2 0 002 2h3.4a2 2 0 002-2v-3.1A7 7 0 0012 3zm-2.5 8.5a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm5 0a1.5 1.5 0 110-3 1.5 1.5 0 010 3z" />
-        </svg>
-      )
-    case 'Rock':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M8 4l8-1 5 6-2 9-8 3-7-4-1-8 5-5z" />
-        </svg>
-      )
-    case 'Bug':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M15 7V5.5l1.5-1.5-1-1L13.5 5h-3L8.5 3l-1 1L9 5.5V7a5 5 0 00-3 4.5V16a6 6 0 0012 0v-4.5A5 5 0 0015 7z" />
-        </svg>
-      )
-    case 'Fighting':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M6 10V6a2 2 0 014 0v3h1V5a2 2 0 014 0v4h1V7a2 2 0 014 0v7a6 6 0 01-6 6h-3a5 5 0 01-5-5v-5z" />
-        </svg>
-      )
-    case 'Ghost':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M12 3a7 7 0 00-7 7v10l3-2 2 2 2-2 2 2 2-2 3 2V10a7 7 0 00-7-7zm-2.5 8a1.3 1.3 0 110-2.6 1.3 1.3 0 010 2.6zm5 0a1.3 1.3 0 110-2.6 1.3 1.3 0 010 2.6z" />
-        </svg>
-      )
-    case 'Dark':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M15.5 4.2A8.5 8.5 0 1019.8 17a7 7 0 01-4.3-12.8z" />
-        </svg>
-      )
-    case 'Steel':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zm0 5a4 4 0 100 8 4 4 0 000-8z" />
-        </svg>
-      )
-    case 'Fairy':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4L12 2z" />
-        </svg>
-      )
-    case 'Grass':
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <path d="M19 4C11 4 5 9 5 16c0 1.5.4 3 1 4 1-3 3.5-5.5 6.5-7C10 15.5 8.5 18 8 20c5.5-.5 11-5 11-16z" />
-        </svg>
-      )
-    default:
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-          <circle cx="12" cy="12" r="7" />
-        </svg>
-      )
-  }
-}
+}) => (
+  <img
+    src={TYPE_ICONS[type]}
+    alt=""
+    aria-hidden="true"
+    draggable={false}
+    data-type-icon={type}
+    data-type-color={colored ? type : undefined}
+    className={`type-icon inline-block shrink-0 object-contain align-middle ${className}`}
+  />
+)
 
 export const PokeballIcon: React.FC<{
+  ball?: BallType
   state?: 'healthy' | 'fainted' | 'unknown'
   className?: string
-}> = ({ state = 'healthy', className = 'w-4 h-4' }) => {
+}> = ({ ball = 'pokeball', state = 'healthy', className = 'w-4 h-4' }) => {
   if (state === 'unknown') {
     return (
       <span
@@ -139,78 +72,13 @@ export const PokeballIcon: React.FC<{
       </span>
     )
   }
-  if (state === 'fainted') {
-    return (
-      <svg viewBox="0 0 24 24" className={`${className} opacity-35 grayscale`}>
-        <circle cx="12" cy="12" r="10" fill="#E2E8F0" stroke="#94A3B8" strokeWidth="1.8" />
-        <path d="M2 12h20" stroke="#94A3B8" strokeWidth="1.8" />
-        <circle cx="12" cy="12" r="3.2" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="1.8" />
-      </svg>
-    )
-  }
-  return (
-    <svg viewBox="0 0 24 24" className={className}>
-      <circle cx="12" cy="12" r="10" fill="#FFFFFF" stroke="#334155" strokeWidth="1.6" />
-      <path d="M2.2 12a9.8 9.8 0 0119.6 0H2.2z" fill="#EF4444" stroke="#334155" strokeWidth="1.4" />
-      <path d="M2 12h20" stroke="#334155" strokeWidth="1.8" />
-      <circle cx="12" cy="12" r="3.2" fill="#FFFFFF" stroke="#334155" strokeWidth="1.8" />
-    </svg>
-  )
+  return <ItemIcon item={ball} className={state === 'fainted' ? className + ' opacity-35 grayscale' : className} />
 }
 
 export const ItemBadgeIcon: React.FC<{
   kind: ItemDefinition['iconKind']
   className?: string
-}> = ({ kind, className = 'w-4 h-4' }) => {
-  switch (kind) {
-    case 'boots':
-      return (
-        <svg viewBox="0 0 24 24" className={className}>
-          <path
-            d="M5 5h6v7l5 2v4H4v-3l1-10z"
-            fill="#475569"
-            stroke="#1E293B"
-            strokeWidth="1.4"
-            strokeLinejoin="round"
-          />
-          <path d="M4 17h12v2H4z" fill="#EF4444" />
-        </svg>
-      )
-    case 'eviolite':
-      return (
-        <svg viewBox="0 0 24 24" className={className}>
-          <circle cx="12" cy="12" r="8" fill="#C084FC" stroke="#7E22CE" strokeWidth="1.6" />
-          <ellipse cx="9.5" cy="9.5" rx="2.5" ry="1.8" fill="#F3E8FF" />
-        </svg>
-      )
-    case 'leftovers':
-      return (
-        <svg viewBox="0 0 24 24" className={className}>
-          <path d="M12 4c4 0 7 3.2 7 7.5 0 4-3 8.5-7 8.5s-7-4.5-7-8.5C5 7.2 8 4 12 4z" fill="#EF4444" />
-          <path d="M12 4v16c-4 0-7-4.5-7-8.5C5 7.2 8 4 12 4z" fill="#FCA5A5" />
-        </svg>
-      )
-    case 'orb':
-      return (
-        <svg viewBox="0 0 24 24" className={className}>
-          <circle cx="12" cy="12" r="8" fill="#F43F5E" stroke="#9F1239" strokeWidth="1.5" />
-          <circle cx="10" cy="9.5" r="2.2" fill="#FFE4E6" />
-        </svg>
-      )
-    case 'sash':
-      return (
-        <svg viewBox="0 0 24 24" className={className}>
-          <path d="M5 17L17 5l2 2L7 19l-2-2z" fill="#F59E0B" stroke="#B45309" strokeWidth="1.3" />
-        </svg>
-      )
-    default:
-      return (
-        <svg viewBox="0 0 24 24" className={className}>
-          <circle cx="12" cy="12" r="7.5" fill="#34D399" stroke="#065F46" strokeWidth="1.5" />
-        </svg>
-      )
-  }
-}
+}> = ({ kind, className = 'w-4 h-4' }) => <ItemIcon item={kind} className={className} />
 
 export const TrainerAvatar: React.FC<{
   role: 'player' | 'rick' | 'cynthia'

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { drawDanceAura, type DanceAuraFrame } from './dragon-dance-aura'
+import { prefersReducedMotion } from '../utils/accessibility'
 
 export const DRAGON_DANCE_BOOST_MS = 650
 const AFTERGLOW_MS = 690
@@ -117,7 +118,7 @@ export function DragonDance({ cast, playerArt }: { cast: DragonDanceCast; player
 
   useLayoutEffect(() => {
     const art = playerArt.current
-    if (!art || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!art || prefersReducedMotion()) return
     const dance = art.animate([
       { transform: 'none' },
       { transform: 'translate(-5px, 3px) rotate(-7deg) scale(0.99, 0.96)', offset: 0.19 },
@@ -130,7 +131,7 @@ export function DragonDance({ cast, playerArt }: { cast: DragonDanceCast; player
   }, [cast.startedAt, playerArt])
 
   useLayoutEffect(() => {
-    if (cast.boostAt === undefined || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (cast.boostAt === undefined || prefersReducedMotion()) return
     const sprite = playerArt.current?.querySelector('img')
     if (!sprite) return
     const base = sprite.style.filter
@@ -150,7 +151,7 @@ export function DragonDance({ cast, playerArt }: { cast: DragonDanceCast; player
     const art = playerArt.current
     if (!rear || !front || !backCtx || !frontCtx || !art) return
 
-    const intensity = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.65 : 1
+    const intensity = prefersReducedMotion() ? 0.65 : 1
     const ratio = Math.min(devicePixelRatio || 1, 1.5)
     const contexts = [backCtx, frontCtx]
     let frameId = 0

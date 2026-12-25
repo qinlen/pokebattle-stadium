@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  checkEvent, eventPhaseAt, eventProfile, eventRemainingMs, eventReversed, EVENT_CHANCE,
+  advanceEvent, checkEvent, eventPhaseAt, eventProfile, eventRemainingMs, eventReversed, EVENT_CHANCE,
   EVENT_COOLDOWN_MS, EVENT_FOLLOW_MS, EVENT_OMEN_MS, EVENT_STEP_THRESHOLD, startEvent,
 } from './naturalEvents'
 import { WORLD_REGIONS } from '../data/worldMaps'
@@ -34,6 +34,24 @@ describe('eventProfile', () => {
 })
 
 describe('checkEvent', () => {
+  it('eşik öncesi ve engel sırasında ilerlemeyi saklar, yalnız zar atılınca sıfırlar', () => {
+    let steps = 0
+    let rolls = 0
+    const walk = (routeFree = true, roll = 0.15) => {
+      const result = advanceEvent(input({ steps, routeFree, rand: () => { rolls++; return roll } }))
+      steps = result.steps
+      return result.check.ok
+    }
+    for (let i = 1; i <= 23; i++) { walk(); expect(steps).toBe(i) }
+    walk(false)
+    expect([steps, rolls]).toEqual([24, 0])
+    expect(walk()).toBe(false)
+    expect([steps, rolls]).toEqual([0, 1])
+    for (let i = 1; i <= 23; i++) walk()
+    expect(walk(true, 0.149)).toBe(true)
+    expect([steps, rolls]).toEqual([0, 2])
+  })
+
   it('uygun koşulda zar atar', () => {
     expect(checkEvent(input())).toEqual({ ok: true, roll: 0.05 })
   })

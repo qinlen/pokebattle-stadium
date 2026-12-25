@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ambientSpeciesFor, encountersFor, rollWildPokemonForRegion } from './encounters'
+import { ambientSpeciesFor, encountersFor, rollWildIndividual, rollWildPokemonForRegion } from './encounters'
 import { WORLD_REGIONS } from './worldMaps'
 
 const rates = {
@@ -63,4 +63,25 @@ describe.each(WORLD_REGIONS)('$id karşılaşmaları', region => {
       random.mockRestore()
     }
   })
+})
+
+it('rollWildIndividual shinyMultiplier çarpanını vahşi ve sunak karşılaşmalarında uygular', () => {
+  const region = WORLD_REGIONS[0]
+  const random = vi.spyOn(Math, 'random')
+  try {
+    // 1/4096 = ~0.000244, ×2 tılsımla 1/2048 = ~0.000488 -> 0.0004 değeri çarpan=1'de normal, çarpan=2'de shiny olur.
+    random.mockReturnValue(0.0004)
+    expect(rollWildIndividual(region, 5, undefined, false, false, 1).shiny).toBe(false)
+    expect(rollWildIndividual(region, 5, undefined, false, false, 2).shiny).toBe(true)
+    // ×6 (Shiny Tılsımı ×2 + Kamp ×3) ile 1/682.6 = ~0.00146 -> 0.0012 shiny olur.
+    random.mockReturnValue(0.0012)
+    expect(rollWildIndividual(region, 5, undefined, false, false, 2).shiny).toBe(false)
+    expect(rollWildIndividual(region, 5, undefined, false, false, 6).shiny).toBe(true)
+    // Sunak (1/1024) × 2 = 1/512 (~0.00195) -> 0.0015 normalde false, ×2'de true.
+    random.mockReturnValue(0.0015)
+    expect(rollWildIndividual(region, 5, undefined, true, false, 1).shiny).toBe(false)
+    expect(rollWildIndividual(region, 5, undefined, true, false, 2).shiny).toBe(true)
+  } finally {
+    random.mockRestore()
+  }
 })

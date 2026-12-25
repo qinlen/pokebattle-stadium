@@ -5,6 +5,7 @@ import { StanceAndSynergyBar } from './StanceAndSynergyBar'
 import { StadiumViewport } from './StadiumViewport'
 import { ChronoTimelineBar } from './ChronoTimelineBar'
 import { MoveDeck, type MegaStatPreview } from './MoveDeck'
+import type { BattleOutcomeReport } from '../utils/battleOutcome'
 import { TeamRosterPanel } from './TeamRosterPanel'
 import { BattleLogPanel, BattleTicker } from './BattleLogPanel'
 import type { Daylight } from './Daylight'
@@ -33,6 +34,7 @@ import type {
   WeatherBiome,
 } from '../types/battle'
 import type { PokedexDiscoveryStatus, RpgEncounterContext, WorldRegion } from '../types/rpg'
+import type { ArenaTerrainState } from '../utils/arenaTerrain'
 import type { FieldState } from '../utils/battleField'
 import type { MirrorState } from '../utils/mirrorMove'
 import { GIANT_PARTS, preparationResolves, type GiantState } from '../utils/giantTargets'
@@ -105,6 +107,7 @@ export interface BattleScreenProps {
   capturedMon?: PokemonInstance
   capturedPcIndex: number
   catchSummary: string
+  battleOutcome?: BattleOutcomeReport | null
   battleMoves: MoveInstance[]
   mirrorEligibleIds: Set<string>
   mirrorOn: boolean
@@ -113,6 +116,14 @@ export interface BattleScreenProps {
   switchMode: boolean
   timelineSlots: TimelineSlot[]
   megaPreview: MegaStatPreview | null
+  bondComboReady?: boolean
+  bondComboArmed?: boolean
+  bondPartnerName?: string
+  campBuffLabel?: string
+  quickBall?: { ball: 'pokeball' | 'greatball' | 'ultraball'; count: number; chance: number } | null
+  onQuickThrowBall?: () => void
+  onToggleBondCombo?: () => void
+  arenaTerrain?: ArenaTerrainState | null
   megaPreviewOpen: boolean
   choosingTeam: boolean
   logOpen: boolean
@@ -210,6 +221,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   capturedMon,
   capturedPcIndex,
   catchSummary,
+  battleOutcome = null,
   battleMoves,
   mirrorEligibleIds,
   mirrorOn,
@@ -219,6 +231,14 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   timelineSlots,
   megaPreview,
   megaPreviewOpen,
+  bondComboReady,
+  bondComboArmed,
+  bondPartnerName,
+  campBuffLabel,
+  quickBall = null,
+  onQuickThrowBall,
+  onToggleBondCombo,
+  arenaTerrain = null,
   choosingTeam,
   logOpen,
   logs,
@@ -252,6 +272,20 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   onSwitchPokemon,
 }) => {
   const canSwitch = playerTeam.some((mon, index) => index !== playerActiveIndex && !mon.fainted && mon.currentHp > 0)
+  const wildEncounter = isRpgBattle && rpgEncounter?.kind === 'wild'
+  const battleKindLabel = !isRpgBattle
+    ? undefined
+    : rpgEncounter?.watch
+    ? 'Fener Nöbeti'
+    : opponent.id.startsWith('tower-')
+    ? 'Apex Kulesi'
+    : opponent.id.startsWith('ghost-')
+    ? 'Hayalet Düello'
+    : rpgEncounter?.kind === 'boss'
+    ? 'Salon Lideri'
+    : rpgEncounter?.kind === 'wild'
+    ? (rpgEncounter.fromShrine ? 'Sunak Vahşi' : 'Vahşi')
+    : 'Eğitmen'
   const latest = logs[logs.length - 1]
   const casting = phase === 'ANIMATING' && latest?.kind === 'move' && latest.side === 'you'
     ? battleMoves.find(move => move.name === latest.moveName)?.id : undefined
@@ -267,6 +301,9 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
           opponent={opponent}
           difficulty={difficulty}
           rating={rating}
+          isRpgBattle={isRpgBattle}
+          battleKindLabel={battleKindLabel}
+          campBuffLabel={campBuffLabel}
           onOpenAvatarPicker={onOpenAvatarPicker}
         />
         <TopUtilityBar
@@ -382,10 +419,14 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               giantMoveName={foeActive.moves.find(m => m.id === giantState?.announcedMoveId)?.name}
               giantPreparationTurn={giantState?.preparationTurn ?? 0}
               result={phase === 'VICTORY' ? capturedBall ?? 'victory' : phase === 'DEFEAT' ? 'defeat' : null}
+              battleOutcome={battleOutcome}
+              catchMon={capturedBall && capturedMon && isRpgBattle && phase === 'VICTORY' ? capturedMon : undefined}
+              arenaTerrain={arenaTerrain}
               playerMon={playerActive}
               foeMon={foeActive}
               playerAnim={playerAnim}
               foeAnim={foeAnim}
+              wildEncounter={wildEncounter}
               arenaShake={arenaShake}
               activeVfx={activeVfx}
               overheat={overheat}
@@ -472,7 +513,9 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
             megaPreviewOpen={megaPreviewOpen}
             onPreviewStart={onPreviewStart}
             onPreviewEnd={onPreviewEnd}
-            canCatchWild={isRpgBattle && rpgEncounter?.kind === 'wild'}
+            canCatchWild={wildEncounter}
+            quickBall={quickBall}
+            onQuickThrowBall={onQuickThrowBall}
             isRpgBattle={isRpgBattle}
             onHoverMove={(index) => {
               if (index !== null && index >= 0 && index !== hoveredMoveIdx) soundEngine.playHover()
@@ -487,10 +530,15 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               soundEngine.playClick()
               onToggleSwitch()
             }}
+            bondComboReady={bondComboReady}
+            bondComboArmed={bondComboArmed}
+            bondPartnerName={bondPartnerName}
+            onToggleBondCombo={onToggleBondCombo}
             onOpenBattleBag={onOpenBattleBag}
             catchResult={capturedBall && capturedMon && isRpgBattle && phase === 'VICTORY' ? {
               mon: capturedMon, pcIndex: capturedPcIndex, summary: catchSummary,
             } : undefined}
+            battleOutcome={battleOutcome}
             onInspectCatch={onInspectCatch}
             onCompareCatch={capturedBall && capturedMon && isRpgBattle && phase === 'VICTORY' ? onCompareCatch : undefined}
             onRun={onReturnToMap}
@@ -519,6 +567,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
               switchMode={choosingTeam}
               disabled={phase === 'ANIMATING' || phase === 'VICTORY' || phase === 'DEFEAT'}
               themeMode={themeMode}
+              foeTypes={foeActive.types}
               entry={{ rocks: playerHasRocks, tactical: tacticalMode, forced: phase === 'FORCE_SWITCH', charge: overdriveCharge, burst: overdriveActive }}
               onSelectSwitch={onSwitchPokemon}
             /> : <BattleLogPanel

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createPokemonAtLevel, XP_CURVE, xpNeededForLevel } from '../data/fullPokedexDb'
-import { levelAfterBattle, restoreProgression, trainerGold, trainerRewards, wildGold, benchShareFor, BENCH_SHARE, BENCH_SHARE_BADGES, difficulty } from './progression'
+import { FULL_POKEDEX, findPokedexTemplate, createPokemonAtLevel, XP_CURVE, xpNeededForLevel } from '../data/fullPokedexDb'
+import { individualRepairCost, defeatPenalty, healAtCamp, restoreShield, shieldRepairCost, levelAfterBattle, restoreProgression, trainerGold, trainerRewards, wildGold, benchShareFor, BENCH_SHARE, BENCH_SHARE_HIGH, BENCH_SHARE_BADGES, difficulty } from './progression'
 import type { RpgEncounterContext } from '../types/rpg'
 
 const wildContext: RpgEncounterContext = {
@@ -14,12 +14,26 @@ function mon(speciesId = 'charmander', level = 10) {
   return createPokemonAtLevel(speciesId, level, { isPlayerOwned: true })
 }
 
+it('dallı evrimde ilk hedefi seçmez ve ertelenen seçimi her savaşta tekrarlamaz', () => {
+  const branches = FULL_POKEDEX.filter(t => t.evoLevel && (t.evos?.filter(id => findPokedexTemplate(id)).length ?? 0) > 1)
+  expect(branches.length).toBeGreaterThanOrEqual(29)
+  for (const t of branches) {
+    const member = mon(t.speciesId, t.evoLevel! - 1)
+    member.xp = member.nextLevelXp! - 1
+    const result = levelAfterBattle(member, [member], wildContext, true, false)
+    expect(result.needsChoice).toBe(true)
+    expect(result.evolution).toBeNull()
+    expect(result.pokemon.speciesId).toBe(member.speciesId)
+    expect(levelAfterBattle(result.pokemon, [member], wildContext, true, false).needsChoice).toBe(false)
+  }
+})
+
 describe('xpNeededForLevel', () => {
   it('eğri tablosunu sabitler', () => {
-    expect(xpNeededForLevel(5)).toBe(86)
-    expect(xpNeededForLevel(20)).toBe(300)
-    expect(xpNeededForLevel(50)).toBe(1065)
-    expect(xpNeededForLevel(90)).toBe(2785)
+    expect(xpNeededForLevel(5)).toBe(143)
+    expect(xpNeededForLevel(20)).toBe(691)
+    expect(xpNeededForLevel(50)).toBe(3880)
+    expect(xpNeededForLevel(90)).toBe(15328)
   })
 
   it('100. seviyede sıfır döner', () => {
@@ -36,7 +50,7 @@ describe('xpNeededForLevel', () => {
   it('XP_CURVE tablosu fonksiyonla birebir aynı', () => {
     expect(XP_CURVE).toHaveLength(101)
     for (let level = 0; level < 100; level++) {
-      expect(XP_CURVE[level]).toBe(Math.round(40 + 8 * level + 0.25 * level ** 2))
+      expect(XP_CURVE[level]).toBe(Math.round(55 + 14 * level + 0.65 * level ** 2 + 0.012 * level ** 3))
       expect(xpNeededForLevel(level)).toBe(XP_CURVE[level])
     }
     expect(XP_CURVE[100]).toBe(0)
@@ -45,8 +59,8 @@ describe('xpNeededForLevel', () => {
 
 describe('difficulty', () => {
   it('geride kalan oyuncuya alt sınırın altına düşmeyen XP verir', () => {
-    expect(difficulty(22, 30)).toBeCloseTo(0.35, 5)
-    expect(difficulty(20, 40)).toBeCloseTo(0.35, 5)
+    expect(difficulty(22, 30)).toBeCloseTo(0.78 ** 6, 5)
+    expect(difficulty(20, 40)).toBeCloseTo(0.08, 5)
   })
 
   it('eşit seviyede 1, güçlü rakipte 1 üstünde kalır', () => {
@@ -100,18 +114,17 @@ describe('levelAfterBattle', () => {
     expect(result.pokemon.xp).toBeLessThan(xpNeededForLevel(result.pokemon.level))
   })
 
-  it('savaş sonunda geçici durumları sıfırlar', () => {
+  it('savaş sonunda geçici durumları siler, kırık kalkanı korur', () => {
     const dirty = {
       ...mon(),
       stages: { atk: 2, def: -1, spa: 1, spd: 0, spe: 3 },
-      brokenTurns: 2,
+      shield: 0, brokenTurns: 2, shieldBreaks: 3,
       awakened: true,
     }
     const result = levelAfterBattle(dirty, [mon('pikachu', 10)], wildContext, true, false)
     expect(result.pokemon.stages).toEqual({ atk: 0, def: 0, spa: 0, spd: 0, spe: 0 })
-    expect(result.pokemon.brokenTurns).toBe(0)
+    expect(result.pokemon).toMatchObject({ shield: 0, brokenTurns: 2, shieldBreaks: 3 })
     expect(result.pokemon.awakened).toBe(false)
-    expect(result.pokemon.shield).toBe(result.pokemon.maxShield)
   })
 
   it('boss savaşı vahşi savaştan çok XP verir', () => {
@@ -123,16 +136,17 @@ describe('levelAfterBattle', () => {
 })
 
 describe('benchShareFor', () => {
-  it('üç rozetten önce yedek payı 0.75', () => {
-    expect(BENCH_SHARE).toBe(0.75)
+  it('üç rozetten önce yedek payı 0.45', () => {
+    expect(BENCH_SHARE).toBe(0.45)
     expect(BENCH_SHARE_BADGES).toBe(3)
-    expect(benchShareFor(0)).toBe(0.75)
-    expect(benchShareFor(2)).toBe(0.75)
+    expect(benchShareFor(0)).toBe(0.45)
+    expect(benchShareFor(2)).toBe(0.45)
   })
 
-  it('üç rozetten sonra tam pay verir', () => {
-    expect(benchShareFor(3)).toBe(1)
-    expect(benchShareFor(5)).toBe(1)
+  it('üç rozetten sonra 0.65 pay verir', () => {
+    expect(BENCH_SHARE_HIGH).toBe(0.65)
+    expect(benchShareFor(3)).toBe(0.65)
+    expect(benchShareFor(5)).toBe(0.65)
   })
 })
 
@@ -145,16 +159,17 @@ describe('levelAfterBattle yedek payı', () => {
     expect(Math.abs(bench.gained - active.gained / 2)).toBeLessThanOrEqual(1)
   })
 
-  it('0.75 pay yedek üyeye daha çok XP verir', () => {
+  it('0.65 pay yedek üyeye yarım paydan daha çok XP verir', () => {
     const half = levelAfterBattle(mon(), foes, wildContext, false, false, 0.5)
-    const share = levelAfterBattle(mon(), foes, wildContext, false, false, benchShareFor(0))
+    const share = levelAfterBattle(mon(), foes, wildContext, false, false, benchShareFor(3))
     expect(share.gained).toBeGreaterThan(half.gained)
   })
 
-  it('tam pay yedek üyeyi sahaya girenle eşitler', () => {
+  it('0.45 pay sahaya giren üyeden belirgin şekilde az XP verir', () => {
     const active = levelAfterBattle(mon(), foes, wildContext, true, false)
-    const bench = levelAfterBattle(mon(), foes, wildContext, false, false, benchShareFor(3))
-    expect(bench.gained).toBe(active.gained)
+    const bench = levelAfterBattle(mon(), foes, wildContext, false, false, benchShareFor(0))
+    expect(bench.gained).toBeLessThan(active.gained)
+    expect(Math.abs(bench.gained - active.gained * 0.45)).toBeLessThanOrEqual(1)
   })
 
   it('sahaya giren üyeyi pay değiştirmez', () => {
@@ -182,7 +197,7 @@ describe('altın ödülleri', () => {
     const rewardBadge = { id: 'meadow-badge', name: 'Meadow Badge', regionName: 'Verdant Meadow', color: '#64c' }
     const npc = { rewardGold: 650, rewardBadge, role: 'boss' as const }
     expect(trainerRewards(npc, false)).toEqual({ rewardGold: 650, rewardBadge, rewardShards: 1, rewardCrystals: 1, rewardMasterball: 1 })
-    expect(trainerRewards(npc, true)).toEqual({ rewardGold: 98, rewardBadge: undefined, rewardShards: 0, rewardCrystals: 0, rewardMasterball: 0 })
+    expect(trainerRewards(npc, true)).toEqual({ rewardGold: 65, rewardBadge: undefined, rewardShards: 0, rewardCrystals: 0, rewardMasterball: 0 })
   })
 
   it('Master Ball yalnız patronun ilk zaferinde verilir', () => {
@@ -192,9 +207,9 @@ describe('altın ödülleri', () => {
     expect(trainerRewards({ rewardGold: 180, role: 'trainer' }, false).rewardMasterball).toBe(0)
   })
 
-  it('rövanşta ödülün %15 ini verir', () => {
+  it('rövanşta ödülün %10 unu verir', () => {
     expect(trainerGold(100, false)).toBe(100)
-    expect(trainerGold(100, true)).toBe(15)
+    expect(trainerGold(100, true)).toBe(10)
   })
 
   it('vahşi altını seviyeyle artar', () => {
@@ -202,5 +217,23 @@ describe('altın ödülleri', () => {
     const high = wildGold(mon('pikachu', 40), 40)
     expect(low).toBeGreaterThan(0)
     expect(high).toBeGreaterThan(low)
+  })
+})
+
+describe('Kamp ve yenilgi', () => {
+  it('ücretsiz iyileştirme PP doldurur, kalkan onarımını ayrıca hesaplar', () => {
+    const member = { ...mon(), itemConsumed: true, currentHp: 0, fainted: true, shield: 0, brokenTurns: 1, shieldBreaks: 2 }
+    member.moves[0].pp = 0
+    const healed = healAtCamp(member)
+    expect(healed).toMatchObject({ currentHp: member.maxHp, fainted: false, shield: 0, brokenTurns: 1 })
+    expect(healed.itemConsumed).toBe(false)
+    expect(healed.moves[0].pp).toBe(healed.moves[0].maxPp)
+    expect(shieldRepairCost([{ ...healed, shield: 2 }])).toBe(120)
+    expect([3, 2, 1, 0].map(shield => individualRepairCost({ ...healed, shield }))).toEqual([0, 40, 80, 120])
+    expect(shieldRepairCost([healed, healed])).toBe(240)
+    const repaired = restoreShield(healed)
+    expect(repaired).toMatchObject({ shield: member.maxShield, brokenTurns: 0, shieldBreaks: 2 })
+    expect(shieldRepairCost([repaired])).toBe(0)
+    expect([0, 9, 405, 2000].map(g => defeatPenalty(g, 1))).toEqual([0, 9, 32, 160])
   })
 })

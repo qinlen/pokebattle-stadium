@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { OVERHEAT_FRAGMENT, OVERHEAT_VERTEX } from './overheat-flame'
+import { prefersReducedMotion } from '../utils/accessibility'
 
 const CHARGE_MS = 295
 const PUFF_STRIDE = 9
@@ -364,7 +365,7 @@ export function Overheat({ cast, sourceArt, targetArt }: Props) {
 
   useLayoutEffect(() => {
     const art = sourceArt.current
-    if (!art || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!art || prefersReducedMotion()) return
     const recoil = art.animate([
       { transform: 'none' },
       { transform: 'translate(-6px, 3px) scale(0.97)', offset: 0.48 },
@@ -377,7 +378,7 @@ export function Overheat({ cast, sourceArt, targetArt }: Props) {
   useLayoutEffect(() => {
     if (cast.contactAt === undefined) return
     const sprite = targetArt.current?.querySelector('img')
-    if (!sprite || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!sprite || prefersReducedMotion()) return
     const base = sprite.style.filter
     const light = sprite.animate([
       { filter: base },
@@ -396,7 +397,7 @@ export function Overheat({ cast, sourceArt, targetArt }: Props) {
     const target = targetArt.current
     if (!canvas || !overlay || !ctx || !source || !target) return
 
-    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reducedMotion = prefersReducedMotion()
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5)
     const clear = () => {
       renderer.current?.clear()

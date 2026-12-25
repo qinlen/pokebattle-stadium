@@ -1,9 +1,12 @@
+import { ballPower } from '../data/shop'
 import { FULL_POKEDEX, statsAtLevel, struggle, weightKg } from '../data/fullPokedexDb'
 import { getTypeEffectiveness } from '../data/typeChart'
 import { reactionFor } from './battleField'
-import { applyStageMove, boostForMoveset, canApplyStatus, changeStages, getStageMultiplier, moveAccuracy, moveWeather, rankedPower, statusNames, supportHealing } from './moveRules'
+import type { ArenaTerrainKind } from './arenaTerrain'
+import { STAGE_LIMIT, STAGE_LIMIT_REASON, statusBlocked, moveUnavailable, applyStageMove, boostForMoveset, canApplyStatus, changeStages, getStageMultiplier, moveAccuracy, moveWeather, statusNames, supportHealing } from './moveRules'
 export { getStageMultiplier } from './moveRules'
 import {
+  BotDifficulty,
   MoveInstance,
   MovePreview,
   PokemonInstance,
@@ -84,11 +87,17 @@ export function getElementalReaction(
   }
 }
 
+export function fieldWeather(a: PokemonInstance, b: PokemonInstance, weather: WeatherBiome): WeatherBiome {
+  return [a, b].some(m => m.ability.id.toLowerCase() === 'airlock') ? 'clear' : weather
+}
+
 export function getEffectiveStat(
   mon: PokemonInstance,
   key: StatKey,
   stance?: StanceType,
   hasChronoGear = false,
+  tacticalMode = true,
+  weather: WeatherBiome = 'clear',
 ): number {
   let base = mon.stats[key]
   const ab = mon.ability.id
@@ -116,15 +125,17 @@ export function getEffectiveStat(
     base = Math.floor(base * 1.5)
   }
   if (key === 'spe') {
+    if ((ab === 'chlorophyll' && weather === 'sun') || (ab === 'swiftswim' && weather === 'rain')) base = Math.floor(base * 1.5)
     if (mon.status === 'PAR') base = Math.floor(base * 0.5)
     if (stance === 'overclock') base = Math.floor(base * 1.25)
-    if (mon.brokenTurns > 0) base = Math.floor(base * 0.65)
+    if (tacticalMode && mon.brokenTurns > 0) base = Math.floor(base * 0.65)
     if (hasChronoGear) base = Math.floor(base * 1.15)
   }
   return Math.max(1, Math.floor(base * getStageMultiplier(mon.stages[key])))
 }
 
 export interface TacticalModifiers {
+  targetHasRocks?: boolean
   tacticalMode: boolean
   attackerStance?: StanceType
   defenderStance?: StanceType
@@ -134,6 +145,7 @@ export interface TacticalModifiers {
   relicIds?: string[]
   defenderHasMatrix?: boolean
   shieldBonus?: number
+  arenaTerrain?: ArenaTerrainKind | null
 }
 
 export interface DamageResult {
@@ -147,13 +159,13 @@ export interface DamageResult {
   reaction: ElementalReactionResult | null
 }
 
-function basePower(move: MoveInstance, user: PokemonInstance, target: PokemonInstance) {
+function basePower(move: MoveInstance, user: PokemonInstance, target: PokemonInstance, tacticalMode: boolean, weather: WeatherBiome) {
   switch (move.id) {
     case 'electroball': {
-      const ratio = getEffectiveStat(user, 'spe') / getEffectiveStat(target, 'spe')
+      const ratio = getEffectiveStat(user, 'spe', undefined, false, tacticalMode, weather) / getEffectiveStat(target, 'spe', undefined, false, tacticalMode, weather)
       return ratio >= 4 ? 150 : ratio >= 3 ? 120 : ratio >= 2 ? 80 : ratio >= 1 ? 60 : 40
     }
-    case 'gyroball': return Math.min(150, 1 + Math.floor(25 * getEffectiveStat(target, 'spe') / getEffectiveStat(user, 'spe')))
+    case 'gyroball': return Math.min(150, 1 + Math.floor(25 * getEffectiveStat(target, 'spe', undefined, false, tacticalMode, weather) / getEffectiveStat(user, 'spe', undefined, false, tacticalMode, weather)))
     case 'lowkick': case 'grassknot': {
       const kg = weightKg(target)
       return kg >= 200 ? 120 : kg >= 100 ? 100 : kg >= 50 ? 80 : kg >= 25 ? 60 : kg >= 10 ? 40 : 20
@@ -237,10 +249,11 @@ function computeRawDamageBounds(
   const skillRank = attacker.skillRanks?.[move.id] || 1
   const fixed = fixedDamage(move.id, attacker, defender)
   if (fixed !== undefined) {
-    const damage = Math.round(fixed * (1 + 0.1 * (skillRank - 1)))
+    const damage = move.id === 'endeavor' ? fixed : Math.round(fixed * (1 + 0.1 * (skillRank - 1)))
     return { min: damage, max: damage, effectiveness: damage ? 1 : 0, shieldDamage: 0, reaction: null }
   }
-  const rawPower = basePower(move, attacker, defender)
+  const weather = fieldWeather(attacker, defender, mods.weather)
+  const rawPower = basePower(move, attacker, defender, mods.tacticalMode, weather)
   let power = Math.round(rawPower * (1 + (skillRank - 1) * 0.1))
   if (atkAb === 'technician' && rawPower <= 60) power *= 1.5
   if (atkAb === 'toughclaws' && move.category === 'Physical') power *= 1.3
@@ -280,7 +293,7 @@ function computeRawDamageBounds(
   }
 
   // Weather Biome modifiers (if Air Lock not active)
-  const weather = [atkAb, defAb].some(id => id.toLowerCase() === 'airlock') ? 'clear' : mods.weather
+
   if (weather === 'sun') {
     if (move.type === 'Fire') baseDmg *= 1.25
     if (move.type === 'Water') baseDmg *= 0.75
@@ -293,6 +306,13 @@ function computeRawDamageBounds(
     }
   } else if (weather === 'sand') {
     if (move.type === 'Rock' || move.type === 'Ground') baseDmg *= 1.15
+  }
+
+  // Dinamik Arena Zemini hasar bonusları
+  if (mods.arenaTerrain === 'steam' && (move.type === 'Water' || move.type === 'Fire')) {
+    baseDmg *= 1.1
+  } else if (mods.arenaTerrain === 'charged' && (move.type === 'Electric' || move.type === 'Steel')) {
+    baseDmg *= 1.12
   }
 
   baseDmg *= effectiveness
@@ -337,6 +357,9 @@ function computeRawDamageBounds(
     if (relics.includes('draconicCore') && (effectiveness >= 2 || move.type === 'Dragon')) {
       shieldDamage += 1
     }
+    if (mods.arenaTerrain === 'frozen' && move.type === 'Electric' && effectiveness > 0) {
+      shieldDamage += 1
+    }
   }
 
   const max = Math.max(1, Math.floor(baseDmg))
@@ -367,39 +390,43 @@ export function previewMoveOutcome(
   move: MoveInstance,
   mods: TacticalModifiers,
 ): MovePreview {
+  const accuracy = moveAccuracy(attacker, defender, move)
   if (move.category === 'Status') {
+    const blocked = statusBlocked(attacker, defender, move, mods.targetHasRocks)
     return {
+      accuracy,
       minDamage: 0,
       maxDamage: 0,
       minPercent: 0,
       maxPercent: 0,
-      effectiveness: 1,
+      effectiveness: blocked ? 0 : 1,
       shieldDamage: 0,
       shieldBreak: 0,
       breaksShield: false,
       isLethal: false,
       triggeredReaction: null,
-      immuneReason: null,
+      immuneReason: blocked,
     }
   }
 
   const bounds = computeRawDamageBounds(attacker, defender, move, mods)
-  const shieldActive = mods.tacticalMode && defender.shield > 0 && bounds.effectiveness > 0
-  const shieldResult = shieldActive
-    ? applyShieldDamage(defender.shield, bounds.shieldDamage, mods.shieldBonus ?? 0)
-    : { shield: defender.shield, broke: false, overflow: 0 }
-  const shieldBreak = shieldActive ? defender.shield - shieldResult.shield : 0
-  const breaksShield = shieldResult.broke
   const survives = defender.currentHp === defender.maxHp &&
     ((defender.ability.id === 'sturdy' && attacker.ability.id !== 'moldbreaker') ||
       (defender.item.id === 'sash' && !defender.itemConsumed))
   const limit = defender.currentHp - (survives || move.id === 'falseswipe' || move.id === 'holdback' ? 1 : 0)
   const minDamage = Math.min(limit, bounds.min)
   const maxDamage = Math.min(limit, bounds.max)
-  const isLethal = minDamage === defender.currentHp && defender.currentHp > 0 && moveAccuracy(attacker, defender, move) >= 100
+  const shieldActive = mods.tacticalMode && !defender.brokenTurns && defender.shield > 0 && bounds.effectiveness > 0 && minDamage < defender.currentHp
+  const shieldResult = shieldActive
+    ? resolveShieldHit(defender, bounds.shieldDamage, mods.shieldBonus ?? 0)
+    : { shield: defender.shield, broke: false, opensSecondShield: false }
+  const shieldBreak = shieldActive ? defender.shield - shieldResult.shield : 0
+  const breaksShield = shieldResult.broke
+  const isLethal = minDamage === defender.currentHp && defender.currentHp > 0 && accuracy >= 100
   const hpPercent = (damage: number) => damage === 0 ? 0 : Math.max(1, Math.round(100 * damage / defender.maxHp))
 
   return {
+    accuracy,
     minDamage,
     maxDamage,
     minPercent: hpPercent(minDamage),
@@ -408,6 +435,7 @@ export function previewMoveOutcome(
     shieldDamage: bounds.shieldDamage,
     shieldBreak,
     breaksShield,
+    opensSecondShield: shieldResult.opensSecondShield,
     isLethal,
     triggeredReaction: bounds.reaction ? bounds.reaction.name : null,
     immuneReason: bounds.effectiveness === 0 ? moveImmunityReason(attacker, defender, move) : null,
@@ -440,10 +468,7 @@ export function calculateDamage(
   }
 
   if (move.category === 'Status') {
-    const blocked = (move.id === 'thunderwave' && defender.types.includes('Ground')) ||
-      (['spore', 'sleeppowder', 'stunspore', 'poisonpowder', 'leechseed'].includes(move.id) && defender.types.includes('Grass')) ||
-      (move.id === 'leechseed' && defender.seeded) ||
-      (move.statusEffect && !move.foeStatChange && !canApplyStatus(defender, move.statusEffect.condition))
+    const blocked = statusBlocked(attacker, defender, move, mods.targetHasRocks)
     return { damage: 0, effectiveness: blocked ? 0 : 1, missed: false, isCrit: false, triggeredSturdy: false,
       triggeredSash: false, shieldDamage: 0, reaction: null }
   }
@@ -575,7 +600,11 @@ export function resolveMoveEffects(
   return { self, foe, selfLabels, foeLabels, setsRocks, clearsRocks, weather, healed: Math.max(0, self.currentHp - user.currentHp) }
 }
 
-export function turnOrder(
+export function custapReady(mon: PokemonInstance) {
+  return mon.item.id === 'berry' && !mon.itemConsumed && mon.currentHp > 0 && mon.currentHp * 4 < mon.maxHp
+}
+
+export function compareOrder(
   player: PokemonInstance,
   foe: PokemonInstance,
   playerMove: MoveInstance | null,
@@ -583,14 +612,25 @@ export function turnOrder(
   playerStance: StanceType,
   tacticalMode: boolean,
   hasChronoGear: boolean,
-  randomTiebreak = false,
-): 'player' | 'foe' {
+  weather: WeatherBiome = 'clear',
+): 'player' | 'foe' | 'tie' {
   const playerPri = playerMove?.priority || 0
   const foePri = foeMove?.priority || 0
   if (playerPri !== foePri) return playerPri > foePri ? 'player' : 'foe'
-  const pSpe = getEffectiveStat(player, 'spe', tacticalMode ? playerStance : undefined, hasChronoGear)
-  const fSpe = getEffectiveStat(foe, 'spe', undefined, false)
+  if (custapReady(player) !== custapReady(foe)) return custapReady(player) ? 'player' : 'foe'
+  weather = fieldWeather(player, foe, weather)
+  const pSpe = getEffectiveStat(player, 'spe', tacticalMode ? playerStance : undefined, hasChronoGear, tacticalMode, weather)
+  const fSpe = getEffectiveStat(foe, 'spe', undefined, false, tacticalMode, weather)
   if (pSpe !== fSpe) return pSpe > fSpe ? 'player' : 'foe'
+  return 'tie'
+}
+
+export function turnOrder(
+  player: PokemonInstance, foe: PokemonInstance, playerMove: MoveInstance | null, foeMove: MoveInstance | null,
+  playerStance: StanceType, tacticalMode: boolean, hasChronoGear: boolean, randomTiebreak = false, weather: WeatherBiome = 'clear',
+): 'player' | 'foe' {
+  const order = compareOrder(player, foe, playerMove, foeMove, playerStance, tacticalMode, hasChronoGear, weather)
+  if (order !== 'tie') return order
   return randomTiebreak && Math.random() < 0.5 ? 'foe' : 'player'
 }
 
@@ -601,8 +641,9 @@ export function playerActsFirst(
   hoveredMove: MoveInstance | null,
   tacticalMode: boolean,
   hasChronoGear: boolean,
+  weather: WeatherBiome = 'clear',
 ): boolean {
-  return turnOrder(player, foe, hoveredMove, null, playerStance, tacticalMode, hasChronoGear) === 'player'
+  return turnOrder(player, foe, hoveredMove, null, playerStance, tacticalMode, hasChronoGear, false, weather) === 'player'
 }
 
 export function computeTimelineSlots(
@@ -612,8 +653,10 @@ export function computeTimelineSlots(
   hoveredMove: MoveInstance | null,
   tacticalMode: boolean,
   hasChronoGear: boolean,
+  foeMove: MoveInstance | null = null,
+  weather: WeatherBiome = 'clear',
 ): TimelineSlot[] {
-  const playerGoesFirst = playerActsFirst(player, foe, playerStance, hoveredMove, tacticalMode, hasChronoGear)
+  const playerGoesFirst = turnOrder(player, foe, hoveredMove, foeMove, playerStance, tacticalMode, hasChronoGear, false, weather) === 'player'
 
   const pSlot = (idx: number, label = ''): TimelineSlot => ({
     id: `p-${idx}`,
@@ -676,12 +719,14 @@ export function tickMegaTurns(pTeam: PokemonInstance[], fTeam: PokemonInstance[]
   return { pTeam: tick(pTeam, 'player'), fTeam: tick(fTeam, 'foe'), expired }
 }
 
-export function resolveAwakeningForm(mon: PokemonInstance): {
+export type MegaChoice = 'x' | 'y'
+
+export function resolveAwakeningForm(mon: PokemonInstance, choice?: MegaChoice): {
   transformed: boolean
   megaName?: string
   megaTemplate?: PokemonTemplate
 } {
-  const candidateIds = [
+  const candidateIds = choice ? [`${mon.speciesId}mega${choice}`] : [
     `${mon.speciesId}mega`,
     `${mon.speciesId}megax`,
     `${mon.speciesId}megay`,
@@ -696,9 +741,9 @@ export function resolveAwakeningForm(mon: PokemonInstance): {
   return { transformed: false }
 }
 
-export function awakenMonster(mon: PokemonInstance): PokemonInstance | null {
+export function awakenMonster(mon: PokemonInstance, choice?: MegaChoice): PokemonInstance | null {
   if (mon.awakened || mon.fainted) return null
-  const res = resolveAwakeningForm(mon)
+  const res = resolveAwakeningForm(mon, choice)
   if (!res.transformed || !res.megaTemplate) return null
   const tpl = res.megaTemplate
   const megaBase = tpl.baseStats
@@ -713,8 +758,8 @@ export function awakenMonster(mon: PokemonInstance): PokemonInstance | null {
     bst: tpl.bst,
     stats: statsAtLevel(megaBase, mon.level, mon.ivs).stats,
     ability: tpl.ability,
-    shield: mon.maxShield,
-    brokenTurns: 0,
+    shield: mon.masterPhase ? mon.shield : mon.maxShield,
+    brokenTurns: mon.masterPhase ? mon.brokenTurns : 0,
     awakened: true,
     megaTurnsLeft: MEGA_TURNS,
     preMega: {
@@ -735,6 +780,22 @@ export function shouldFoeAwaken(mon: PokemonInstance, hpRatio: number) {
   if (mon.awakened || mon.fainted) return false
   if (hpRatio > 0.5) return false
   return resolveAwakeningForm(mon).transformed
+}
+
+export function awakenFoe(mon: PokemonInstance, random?: () => number) {
+  const hasChoice = resolveAwakeningForm(mon, 'x').transformed && resolveAwakeningForm(mon, 'y').transformed
+  if (!hasChoice) return awakenMonster(mon)
+  // Testlerden veya dışarıdan açık RNG verildiğinde belirlenen seçime saygı duy.
+  if (random) return awakenMonster(mon, random() < 0.5 ? 'x' : 'y')
+  let physicalWeight = 0
+  let specialWeight = 0
+  for (const m of mon.moves) {
+    if (m.category === 'Physical') physicalWeight += m.power || 40
+    else if (m.category === 'Special') specialWeight += m.power || 40
+  }
+  if (physicalWeight > specialWeight) return awakenMonster(mon, 'x')
+  if (specialWeight > physicalWeight) return awakenMonster(mon, 'y')
+  return awakenMonster(mon, Math.random() < 0.5 ? 'x' : 'y')
 }
 
 export function getVfxForMove(move: MoveInstance): VfxType {
@@ -786,14 +847,158 @@ export function statusVfxKind(move: {
   return 'buff'
 }
 
+export function scoreBotMatchup(
+  candidate: PokemonInstance,
+  playerMon: PokemonInstance,
+  foeHasRocks: boolean,
+  mods: TacticalModifiers,
+): number {
+  let score = 0
+  // Kaya tuzağından girişte bayılacaksa ağır ceza
+  const rocksLoss = foeHasRocks && candidate.item.id !== 'boots'
+    ? Math.max(1, Math.floor(candidate.maxHp / 8))
+    : 0
+  if (rocksLoss >= candidate.currentHp) return -200
+  if (rocksLoss > 0) score -= Math.round((rocksLoss / Math.max(1, candidate.maxHp)) * 40)
+
+  // Savunma direnci: rakibin kendi türlerine karşı en yüksek etkinlik
+  let worstIncoming = 0
+  for (const t of playerMon.types) {
+    const eff = getTypeEffectiveness(t, candidate.types)
+    if (eff > worstIncoming) worstIncoming = eff
+  }
+  if (worstIncoming === 0) score += 45
+  else if (worstIncoming <= 0.5) score += 25
+  else if (worstIncoming >= 4) score -= 60
+  else if (worstIncoming >= 2) score -= 30
+
+  // Hücum potansiyeli
+  let bestRatio = 0
+  let canKo = false
+  let canBreak = false
+  for (const mv of candidate.moves) {
+    if (moveUnavailable(mv, false) || mv.category === 'Status') continue
+    const preview = previewMoveOutcome(candidate, playerMon, mv, mods)
+    const ratio = preview.maxDamage / Math.max(1, playerMon.currentHp)
+    if (ratio > bestRatio) bestRatio = ratio
+    if (preview.isLethal) canKo = true
+    if (preview.breaksShield) canBreak = true
+  }
+  score += Math.min(80, bestRatio * 65)
+  if (canKo) score += 40
+  if (canBreak) score += 20
+
+  // Hız avantajı
+  if (getEffectiveStat(candidate, 'spe', undefined, false, mods.tacticalMode, mods.weather) >
+    getEffectiveStat(playerMon, 'spe', mods.defenderStance, false, mods.tacticalMode, mods.weather)) {
+    score += 15
+  }
+  return score
+}
+
+export function pickBotReplacement(
+  fTeam: PokemonInstance[],
+  playerMon: PokemonInstance,
+  difficulty: BotDifficulty,
+  foeHasRocks: boolean,
+  mods: TacticalModifiers = { tacticalMode: true, weather: 'clear', lastFieldType: null },
+): number {
+  const aliveIndices = fTeam.map((m, i) => (!m.fainted && m.currentHp > 0 ? i : -1)).filter((i) => i >= 0)
+  if (!aliveIndices.length) return -1
+  if (difficulty === 'Easy' || aliveIndices.length === 1) return aliveIndices[0]
+
+  let bestIdx = aliveIndices[0]
+  let bestScore = -Infinity
+  for (const idx of aliveIndices) {
+    const sc = scoreBotMatchup(fTeam[idx], playerMon, foeHasRocks, mods)
+    if (sc > bestScore) {
+      bestScore = sc
+      bestIdx = idx
+    }
+  }
+  return bestIdx
+}
+
+export function shouldBotSwitch(
+  fTeam: PokemonInstance[],
+  foeActiveIndex: number,
+  playerMon: PokemonInstance,
+  difficulty: BotDifficulty,
+  foeHasRocks: boolean,
+  mods: TacticalModifiers,
+  lastSwitchedTurn: number,
+  currentTurn: number,
+): number | null {
+  if (difficulty === 'Easy') return null
+  if (currentTurn - lastSwitchedTurn < 2) return null
+  const active = fTeam[foeActiveIndex]
+  if (!active || active.fainted) return null
+  const aliveOthers = fTeam.map((m, i) => (i !== foeActiveIndex && !m.fainted && m.currentHp > 0 ? i : -1)).filter((i) => i >= 0)
+  if (!aliveOthers.length) return null
+
+  // Mevcut aktifin en iyi saldırı etkisi
+  let bestDmgRatio = 0
+  for (const mv of active.moves) {
+    if (moveUnavailable(mv, active.hasActed) || mv.category === 'Status') continue
+    const preview = previewMoveOutcome(active, playerMon, mv, mods)
+    const ratio = preview.maxDamage / Math.max(1, playerMon.currentHp)
+    if (ratio > bestDmgRatio) bestDmgRatio = ratio
+  }
+  const worstIncoming = playerMon.types.reduce((max, t) => Math.max(max, getTypeEffectiveness(t, active.types)), 0)
+  const playerFaster =
+    getEffectiveStat(playerMon, 'spe', mods.defenderStance, false, mods.tacticalMode, mods.weather) >
+    getEffectiveStat(active, 'spe', undefined, false, mods.tacticalMode, mods.weather)
+
+  const trappedBadMatchup = bestDmgRatio === 0 || (worstIncoming >= 2 && bestDmgRatio <= 0.25 && playerFaster)
+  if (!trappedBadMatchup) return null
+
+  const activeScore = scoreBotMatchup(active, playerMon, false, mods)
+  let bestIdx = -1
+  let bestScore = -Infinity
+  for (const idx of aliveOthers) {
+    const candidate = fTeam[idx]
+    const rocksLoss = foeHasRocks && candidate.item.id !== 'boots'
+      ? Math.max(1, Math.floor(candidate.maxHp / 8))
+      : 0
+    if (rocksLoss >= candidate.currentHp) continue
+    const sc = scoreBotMatchup(candidate, playerMon, foeHasRocks, mods)
+    if (sc > bestScore) {
+      bestScore = sc
+      bestIdx = idx
+    }
+  }
+  const threshold = difficulty === 'Master' ? 45 : 65
+  if (bestIdx >= 0 && bestScore - activeScore >= threshold) return bestIdx
+  return null
+}
+
+function weatherHelpsBot(targetWeather: WeatherBiome, botMon: PokemonInstance): boolean {
+  if (targetWeather === 'sun') return botMon.moves.some(m => m.category !== 'Status' && m.type === 'Fire')
+  if (targetWeather === 'rain') return botMon.moves.some(m => m.category !== 'Status' && m.type === 'Water')
+  if (targetWeather === 'sand') return botMon.moves.some(m => m.category !== 'Status' && (m.type === 'Rock' || m.type === 'Ground'))
+  return false
+}
+
 export function pickBotMove(
   botMon: PokemonInstance,
   playerMon: PokemonInstance,
   difficulty: 'Easy' | 'Pro' | 'Master',
   playerHasRocks: boolean,
+  mods: TacticalModifiers = { tacticalMode: true, weather: 'clear', lastFieldType: null },
+  abilityKnown = false,
+  botHasRocks = false,
 ): MoveInstance {
-  const usable = botMon.moves.filter(m => m.pp > 0 && !(botMon.hasActed && (m.id === 'fakeout' || m.id === 'firstimpression')))
-  if (usable.length === 0) return struggle
+  const visible = abilityKnown ? playerMon : { ...playerMon, ability: { ...playerMon.ability, id: '' } }
+  const useful: MoveInstance[] = []
+  const fallback: MoveInstance[] = []
+  for (const move of botMon.moves) {
+    if (moveUnavailable(move, botMon.hasActed)) continue
+    const reason = statusBlocked(botMon, visible, move, playerHasRocks)
+    if (!reason) useful.push(move)
+    else if (reason !== STAGE_LIMIT_REASON) fallback.push(move)
+  }
+  const usable = useful.length ? useful : fallback
+  if (!usable.length) return struggle
 
   if (difficulty === 'Easy') {
     const nonSuicide = usable.filter((m) => !m.isSelfKO || botMon.currentHp < botMon.maxHp * 0.35)
@@ -801,26 +1006,59 @@ export function pickBotMove(
     return pool[Math.floor(Math.random() * pool.length)]
   }
 
-  const scored = usable.map((move) => {
+  const botSpe = getEffectiveStat(botMon, 'spe', undefined, false, mods.tacticalMode, mods.weather)
+  const playerSpe = getEffectiveStat(playerMon, 'spe', mods.defenderStance, false, mods.tacticalMode, mods.weather)
+
+  const hasLethalAttack = usable.some(
+    (m) => m.category !== 'Status' && previewMoveOutcome(botMon, visible, m, mods).isLethal,
+  )
+
+  const candidates = usable.map((move) => {
     let score = 0
     if (move.category === 'Status') {
       const boost = boostForMoveset(move, botMon.moves)
-      if (move.setsHazard && !playerHasRocks) score = 85
-      else if (move.healPercent && botMon.currentHp < botMon.maxHp * 0.55) score = 120
-      else if (move.statusEffect && canApplyStatus(playerMon, move.statusEffect.condition)) score = 90
+      const desiredWeather = moveWeather[move.id]
+      if (move.clearsHazards && botHasRocks) score = 95
+      else if (move.curesStatus && botMon.status !== 'none') score = 95
+      else if (move.healPercent && botMon.currentHp < botMon.maxHp * 0.55) {
+        score = botMon.currentHp < botMon.maxHp * 0.35 ? 135 : 120
+      } else if (desiredWeather && desiredWeather !== mods.weather && weatherHelpsBot(desiredWeather, botMon)) {
+        score = 80
+      } else if (move.setsHazard && !playerHasRocks && playerMon.currentHp > playerMon.maxHp * 0.3) {
+        score = 85
+      } else if (move.statusEffect && canApplyStatus(visible, move.statusEffect.condition)) score = 90
       else if (boost && botMon.currentHp > botMon.maxHp * 0.6 &&
         (Object.keys(boost) as StageKey[]).some(k => boost[k]! > 0 && (botMon.stages[k] ?? 0) < 1)) score = 85
       else if (move.foeStatChange && (Object.keys(move.foeStatChange) as StageKey[]).some(k => (playerMon.stages[k] ?? 0) >= 0)) score = 80
       else if (move.id === 'leechseed' && !playerMon.seeded && !playerMon.types.includes('Grass')) score = 75
+      if (hasLethalAttack) score *= 0.2
       score *= moveAccuracy(botMon, playerMon, move) / 100
     } else {
-      const eff = getTypeEffectiveness(move.type, playerMon.types)
-      const stab = botMon.types.includes(move.type) ? 1.5 : 1
-      score = rankedPower(move, botMon.skillRanks?.[move.id]) * eff * stab * (moveAccuracy(botMon, playerMon, move) / 100)
-      if (move.isSelfKO && botMon.currentHp > botMon.maxHp * 0.3) score *= 0.25
+      const preview = previewMoveOutcome(botMon, visible, move, mods)
+      const expected = (preview.minDamage + preview.maxDamage) / 2
+      const recoil = botMon.ability.id === 'rockhead' ? 0 : expected * (move.recoilPercent ?? 0) / 100
+      if (expected > 0) {
+        score = 180 * expected / Math.max(1, visible.currentHp)
+        score += preview.breaksShield ? 55 : preview.shieldBreak * 8
+        if (preview.triggeredReaction) score += 35
+        if (preview.isLethal) {
+          score += 110
+          if (botSpe < playerSpe && botMon.currentHp <= botMon.maxHp * 0.45 && (move.priority ?? 0) > 0) {
+            score += 75
+          }
+        }
+        if (move.drainPercent && botMon.currentHp < botMon.maxHp * 0.65) score += 25
+        if (move.flinchChance && botSpe > playerSpe) score += 25 * move.flinchChance
+        if (move.isSelfKO && !preview.isLethal) score *= 0.15
+        else if (recoil >= botMon.currentHp || move.isSelfKO) score *= 0.25
+        else score *= 1 - 0.5 * recoil / Math.max(1, botMon.currentHp)
+        score *= moveAccuracy(botMon, visible, move) / 100
+      }
     }
     return { move, score }
   })
+  const scored = candidates.filter(entry => entry.score > 0)
+  if (!scored.length) return usable.find(m => m.category === 'Status') ?? usable[0]
   scored.sort((a, b) => b.score - a.score)
 
   if (difficulty === 'Pro') {
@@ -855,13 +1093,31 @@ export function pickBotMove(
 
 export function formatStatLabel(stat: StatKey): string {
   const map: Record<StatKey, string> = {
-    atk: 'Attack',
-    def: 'Defense',
-    spa: 'Sp. Atk',
-    spd: 'Sp. Def',
-    spe: 'Speed',
+    atk: 'Saldırı',
+    def: 'Savunma',
+    spa: 'Özel Saldırı',
+    spd: 'Özel Savunma',
+    spe: 'Hız',
   }
   return map[stat]
+}
+
+export function switchPreview(mon: PokemonInstance, rocks: boolean, tactical: boolean, forced: boolean, charge: number) {
+  const loss = rocks && mon.item.id !== 'boots' ? Math.min(mon.currentHp, Math.max(1, Math.floor(mon.maxHp / 8))) : 0
+  const assist = tactical && !forced && charge > 0
+  return { loss, assist, hp: mon.currentHp - loss, speedGain: assist && mon.stages.spe < STAGE_LIMIT }
+}
+
+export function guardTransfer(mon: PokemonInstance) {
+  const shield = Math.min(mon.maxShield, mon.shield + 1)
+  return { ...mon, shield, brokenTurns: shield === mon.maxShield ? 0 : mon.brokenTurns }
+}
+
+export function guardRecipient(team: PokemonInstance[], active: number) {
+  const lead = team[active]
+  if (lead.fainted || lead.brokenTurns > 0) return -1
+  if (lead.shield < lead.maxShield) return active
+  return team.findIndex((m, i) => i !== active && !m.fainted && m.shield < m.maxShield)
 }
 
 export interface ShieldBreakResult {
@@ -882,12 +1138,21 @@ export function applyShieldDamage(shield: number, shieldDamage: number, bonus = 
   return { shield: next, broke: next === 0, overflow: Math.max(0, total - shield) }
 }
 
+// İlk katmanın fazla kırma puanı ikinci katmana geçmez.
+export function resolveShieldHit(defender: PokemonInstance, damage: number, bonus = 0) {
+  const result = applyShieldDamage(defender.shield, damage, bonus)
+  if (defender.masterPhase === 1 && result.shield < defender.shield) {
+    return { shield: 1, broke: false, opensSecondShield: true }
+  }
+  return { shield: result.shield, broke: result.broke, opensSecondShield: false }
+}
+
 export function calculateCatchChance(
-  wildMon: PokemonInstance,
+  wildMon: Pick<PokemonInstance, 'encounterTier' | 'rarity' | 'currentHp' | 'maxHp' | 'status' | 'brokenTurns'>,
   ball: 'pokeball' | 'greatball' | 'ultraball' | 'masterball',
 ): number {
   if (ball === 'masterball') return 100
-  const ballMult = ball === 'ultraball' ? 2.3 : ball === 'greatball' ? 1.6 : 1.0
+  const ballMult = ballPower[ball]
   const rarityBase = wildMon.encounterTier
     ? { Common: 0.6, Uncommon: 0.5, Rare: 0.37, Epic: 0.25, Legendary: 0.12 }[wildMon.encounterTier]
     : wildMon.rarity === 'Legendary' ? 0.14 : wildMon.rarity === 'Rare' ? 0.34 : 0.56

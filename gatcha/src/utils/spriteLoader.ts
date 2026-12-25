@@ -9,12 +9,9 @@ interface CacheEntry {
   at: number
 }
 
-const STORAGE_KEY = 'pokebattle.sprite.v1'
-const STORAGE_LIMIT = 400
 const STAGE_TIMEOUT = 3000
 const STAGE_STAGGER = 600
-const FAIL_TTL = 15000
-const PENDING_CAP = 9000
+const FAIL_TTL = 2000
 
 const cache = new Map<string, CacheEntry>()
 const inflight = new Map<string, Promise<string | null>>()
@@ -22,39 +19,6 @@ const listeners = new Map<string, Set<(src: string | null) => void>>()
 
 const isDead = (entry?: CacheEntry) =>
   Boolean(entry && entry.status === 'fail' && Date.now() - entry.at < FAIL_TTL)
-
-export const needsCors = (url: string) => url.startsWith('https://raw.githubusercontent.com/')
-
-function readStore(): Record<string, string> {
-  if (typeof localStorage === 'undefined') return {}
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw) as Record<string, string>
-    return parsed && typeof parsed === 'object' ? parsed : {}
-  } catch {
-    return {}
-  }
-}
-
-function writeStore(next: Record<string, string>) {
-  if (typeof localStorage === 'undefined') return
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  } catch {
-    /* depolama kapalıysa yalnızca bu oturumda geçerli */
-  }
-}
-
-function remember(key: string, url: string) {
-  const store = readStore()
-  store[key] = url
-  const keys = Object.keys(store)
-  if (keys.length > STORAGE_LIMIT) {
-    for (const stale of keys.slice(0, keys.length - STORAGE_LIMIT)) delete store[stale]
-  }
-  writeStore(store)
-}
 
 function notify(key: string, src: string | null) {
   const set = listeners.get(key)
@@ -69,7 +33,6 @@ function loadOne(url: string, timeout: number): Promise<boolean> {
       return
     }
     const img = new Image()
-    if (needsCors(url)) img.crossOrigin = 'anonymous'
     let settled = false
     const finish = (ok: boolean) => {
       if (settled) return
@@ -90,14 +53,11 @@ export function resolveChain(key: string, urls: string[]): Promise<string | null
   const existing = inflight.get(key)
   if (existing) return existing
   const task = (async () => {
-    const stored = readStore()[key]
-    const chain = stored ? [stored, ...urls.filter((u) => u !== stored)] : urls
-    const candidates = chain.filter((url) => !isDead(cache.get(url)))
-    for (const url of candidates) {
-      if (cache.get(url)?.status === 'ok') {
-        cache.set(key, { status: 'ok', url, at: Date.now() })
-        return url
-      }
+    const candidates = urls.filter((url) => !isDead(cache.get(url)))
+    const primary = candidates[0]
+    if (primary && cache.get(primary)?.status === 'ok') {
+      cache.set(key, { status: 'ok', url: primary, at: Date.now() })
+      return primary
     }
     if (candidates.length === 0) {
       cache.set(key, { status: 'fail', url: '', at: Date.now() })
@@ -139,7 +99,6 @@ export function resolveChain(key: string, urls: string[]): Promise<string | null
     })
     if (winner) {
       cache.set(key, { status: 'ok', url: winner, at: Date.now() })
-      remember(key, winner)
       return winner
     }
     cache.set(key, { status: 'fail', url: '', at: Date.now() })
@@ -174,51 +133,56 @@ export function markSpriteBroken(key: string, src: string | null) {
   notify(key, null)
 }
 
+function spriteState(key: string): { key: string; src: string | null; status: SpriteStatus } {
+  const known = cache.get(key)
+  if (known?.status === 'ok') return { key, src: known.url, status: 'ready' }
+  return { key, src: null, status: isDead(known) ? 'failed' : 'pending' }
+}
+
 export function useSpriteSource(key: string, urls: string[]): { src: string | null; status: SpriteStatus } {
-  const [state, setState] = useState<{ src: string | null; status: SpriteStatus }>(() => {
-    const known = cache.get(key)
-    if (known?.status === 'ok') return { src: known.url, status: 'ready' }
-    if (isDead(known)) return { src: null, status: 'failed' }
-    return { src: null, status: 'pending' }
-  })
+  const [state, setState] = useState(() => spriteState(key))
 
   useEffect(() => {
-    const known = cache.get(key)
-    if (known?.status === 'ok') {
-      setState({ src: known.url, status: 'ready' })
+    if (!urls.length) {
+      setState({ key, src: null, status: 'failed' })
       return
     }
-    if (isDead(known)) {
-      setState({ src: null, status: 'failed' })
-      return
+    let retries = 0
+    let timer: number | undefined
+    const retry = () => {
+      window.clearTimeout(timer)
+      for (const url of urls) {
+        if (cache.get(url)?.status === 'fail') cache.delete(url)
+      }
+      void resolveChain(key, urls)
     }
-    let active = true
-    setState({ src: null, status: 'pending' })
-    const cap = window.setTimeout(() => {
-      if (active) setState((prev) => (prev.status === 'pending' ? { src: null, status: 'failed' } : prev))
-    }, PENDING_CAP)
     const listener = (src: string | null) => {
-      if (!active) return
-      window.clearTimeout(cap)
-      setState({ src, status: src ? 'ready' : 'failed' })
+      window.clearTimeout(timer)
+      window.removeEventListener('online', retry)
+      setState({ key, src, status: src ? 'ready' : 'failed' })
+      if (!src) {
+        window.addEventListener('online', retry)
+        if (retries < 3) timer = window.setTimeout(retry, FAIL_TTL * 2 ** retries++)
+      }
     }
     const set = listeners.get(key) ?? new Set()
     set.add(listener)
     listeners.set(key, set)
-    void resolveChain(key, urls).then((src) => {
-      if (!active) return
-      window.clearTimeout(cap)
-      setState({ src, status: src ? 'ready' : 'failed' })
-    })
+    const known = cache.get(key)
+    if (known?.status === 'ok') listener(known.url)
+    else {
+      setState({ key, src: null, status: 'pending' })
+      void resolveChain(key, urls)
+    }
     return () => {
-      active = false
-      window.clearTimeout(cap)
+      window.clearTimeout(timer)
+      window.removeEventListener('online', retry)
       set.delete(listener)
       if (set.size === 0) listeners.delete(key)
     }
   }, [key, urls])
 
-  return state
+  return state.key === key ? state : spriteState(key)
 }
 
 export function spriteCacheSize() {

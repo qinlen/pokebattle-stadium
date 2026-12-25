@@ -1,19 +1,39 @@
+import { useI18n } from '../../i18n'
+import { MoveText } from '../MoveIcon'
 import { RegionBadge } from '../AdventureArt'
 import { ItemIcon } from '../ItemIcon'
 import type { StoryLog } from '../../data/fieldStories'
-import { dropTrial } from '../../utils/battleReceipt'
 import React from 'react'
 import { statusNames } from '../../utils/moveRules'
-import { Crown, MoonStar, Sun, Compass, Users, X, ArrowUp, ArrowDown, Warehouse } from 'lucide-react'
-import { TYPE_STYLES } from '../../data/typeChart'
+import {
+  Crown, MoonStar, Sun, Users, X, ArrowUp, ArrowDown, Warehouse,
+  Swords, Sparkles, Gift, Lock, CheckCircle2,
+} from 'lucide-react'
+import { TYPE_STYLES, typeNames } from '../../data/typeChart'
 import { chanceLabel, encountersFor, SHINY_ODDS, SHRINE_SHINY_ODDS, tierLabel } from '../../data/encounters'
-import { trainerRewards, individualRepairCost } from '../../utils/progression'
+import { trainerRewards, individualRepairCost, softLevelCapForBadges } from '../../utils/progression'
+import { bossChallengeGate } from '../../data/worldMaps'
+import { MASTERY_RULES, masteryTitle, type MasteryRecord } from '../../utils/mastery'
 import { PHASE_LABEL, type EncounterPeriod } from '../../utils/dayNight'
 import { RarityBadge } from '../RarityBadge'
 import { ivQuality, SHINY_MIN_IV, SHINY_PERFECT_COUNT } from '../../utils/pokemonStats'
 import { PokemonInstance } from '../../types/battle'
 import { MapNpc, WorldRegion } from '../../types/rpg'
+import {
+  GOLD_DROP_AMOUNT,
+  GOLD_DROP_LABEL,
+  dropLevelGapMultiplier,
+  dropRegionUnlockHint,
+  formatDropPercent,
+  getBattleDropTable,
+  isGoldDrop,
+  type BattleDropContext,
+  type WildDrop,
+} from '../../utils/battleReceipt'
+import { itemDisplayName } from '../../utils/summonShards'
+import { TEAM_PRESET_LIMIT, type TeamPreset } from '../../utils/teamPresets'
 import { PokemonSprite } from '../PokemonSprite'
+import './RegionPanel.css'
 
 const conditionOf = (mon: PokemonInstance) => !mon.currentHp || mon.fainted ? 'Baygın'
   : mon.status && mon.status !== 'none' ? statusNames[mon.status] : ''
@@ -22,15 +42,17 @@ export function PartySlot({ mon, active, onInspect }: {
   mon: PokemonInstance; active: boolean; onInspect: (mon: PokemonInstance) => void
 }) {
   const condition = conditionOf(mon)
+  const canEvolve = Boolean(mon.evos?.[0] && mon.evoLevel && mon.level >= mon.evoLevel)
   const hp = mon.currentHp / Math.max(1, mon.maxHp)
-  const info = [mon.name, active && 'Aktif', condition, 'Lv.' + mon.level, mon.currentHp + '/' + mon.maxHp + ' HP'].filter(Boolean).join(' · ')
+  const info = [mon.name, active && 'Aktif', condition, canEvolve && 'Evrime hazır', 'Lv.' + mon.level, mon.currentHp + '/' + mon.maxHp + ' HP'].filter(Boolean).join(' · ')
   return <button type="button" className="field-member" data-active={active} data-fainted={!hp}
+    data-evo-ready={canEvolve ? 'true' : undefined}
     aria-label={info + ' · İncele'} title={info} onClick={() => onInspect(mon)}>
     <PokemonSprite speciesId={mon.speciesId} shiny={mon.shiny} name={mon.name} dexNumber={mon.dexNumber}
       side="front" fainted={!hp} className="field-portrait" />
     <span><strong>{mon.shiny && '★ '}{mon.name}</strong><small>{mon.level}</small></span>
     <i><b style={{ width: 100 * hp + '%', background: hp > .5 ? 'var(--mint)' : hp > .2 ? 'var(--gold)' : 'var(--coral)' }} /></i>
-    {condition && <em>{condition}</em>}
+    {condition ? <em>{condition}</em> : canEvolve ? <em className="field-evo-badge">★ Evrim</em> : null}
   </button>
 }
 
@@ -39,16 +61,25 @@ interface PartyPanelContentProps {
   onStorage: () => void
   gold: number
   onRepair?: (uid: string) => void
+  repairDiscount?: number
   party: PokemonInstance[]
+  teamPresets?: TeamPreset[]
+  presetLimit?: number
+  onSavePreset?: (name: string) => void
+  onApplyPreset?: (presetId: string) => void
+  onDeletePreset?: (presetId: string) => void
   onInspectPokemon: (mon: PokemonInstance) => void
   onSetLeadPokemon: (partyIdx: number, destination?: number) => void
 }
 
 export const PartyPanelContent: React.FC<PartyPanelContentProps> = ({
-  party, gold, onRepair, active, onStorage,
+  party, gold, onRepair, repairDiscount = 0, active, onStorage,
+  teamPresets = [], presetLimit = TEAM_PRESET_LIMIT, onSavePreset, onApplyPreset, onDeletePreset,
   onInspectPokemon,
   onSetLeadPokemon,
-}) => (
+}) => {
+  const [presetName, setPresetName] = React.useState('')
+  return (
   <div className="party-order space-y-2.5">
     <div className="flex items-center justify-between">
       <h2 className="flex items-center gap-2 text-[15px] font-extrabold text-[var(--ink)]">
@@ -62,7 +93,8 @@ export const PartyPanelContent: React.FC<PartyPanelContentProps> = ({
         const xpPct = mon.level >= 100 ? 100 : mon.nextLevelXp
           ? Math.min(99, Math.floor(((mon.xp || 0) / mon.nextLevelXp) * 100))
           : 0
-        const price = individualRepairCost(mon)
+        const basePrice = individualRepairCost(mon)
+        const price = basePrice > 0 && repairDiscount > 0 ? Math.max(1, Math.round(basePrice * (1 - repairDiscount))) : basePrice
         const canEvolve = Boolean(mon.evos?.[0] && mon.evoLevel && mon.level >= mon.evoLevel)
         return (
           <div
@@ -158,8 +190,77 @@ export const PartyPanelContent: React.FC<PartyPanelContentProps> = ({
       })}
     </div>
     <button type="button" className="party-storage" onClick={onStorage}><Warehouse size={17} /> PC Kutusu</button>
+    {onSavePreset && onApplyPreset && onDeletePreset && (
+      <section className="rounded-xl border border-[var(--rule)] bg-[var(--soft)] p-2.5 space-y-2" data-team-presets>
+        <div className="flex items-center justify-between text-xs font-extrabold text-[var(--ink)]">
+          <span>Takım Reçeteleri</span>
+          <span className="text-[var(--muted)]">{teamPresets.length}/{presetLimit}</span>
+        </div>
+        {teamPresets.length > 0 && (
+          <div className="space-y-1.5">
+            {teamPresets.map((preset) => (
+              <div key={preset.id} data-preset-row={preset.id} className="flex items-center gap-1.5 rounded-lg bg-[var(--paper)] border border-[var(--rule)] px-2 py-1">
+                <div className="min-w-0 flex-1">
+                  <strong className="block truncate text-xs text-[var(--ink)]">{preset.name}</strong>
+                  <span className="text-[10px] text-[var(--muted)]">{preset.uids.length} Pokémon</span>
+                </div>
+                <button
+                  type="button"
+                  data-preset-apply={preset.id}
+                  onClick={() => onApplyPreset(preset.id)}
+                  className="rounded-md bg-[var(--accent-soft)] px-2 py-1 text-[11px] font-extrabold text-[var(--accent)] hover:underline"
+                >
+                  Uygula
+                </button>
+                <button
+                  type="button"
+                  data-preset-delete={preset.id}
+                  aria-label={`${preset.name} reçetesini sil`}
+                  onClick={() => onDeletePreset(preset.id)}
+                  className="rounded-md px-1.5 py-1 text-[11px] font-bold text-[var(--danger)] hover:bg-[var(--danger-soft)]"
+                >
+                  Sil
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {teamPresets.length < presetLimit && (
+          <form
+            className="flex gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const trimmed = presetName.trim()
+              if (!trimmed) return
+              onSavePreset(trimmed)
+              setPresetName('')
+            }}
+          >
+            <input
+              type="text"
+              maxLength={28}
+              value={presetName}
+              onChange={(e) => setPresetName(e.target.value)}
+              placeholder="Reçete adı (ör. Salon)"
+              aria-label="Takım reçetesi adı"
+              data-preset-input
+              className="min-w-0 flex-1 rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-2 py-1 text-xs font-semibold text-[var(--ink)]"
+            />
+            <button
+              type="submit"
+              disabled={!presetName.trim()}
+              data-preset-save
+              className="shrink-0 rounded-lg bg-[var(--accent)] px-2.5 py-1 text-xs font-extrabold text-[var(--paper)] disabled:opacity-45"
+            >
+              Kaydet
+            </button>
+          </form>
+        )}
+      </section>
+    )}
   </div>
-)
+  )
+}
 
 interface TrainersPanelContentProps {
   stories: StoryLog
@@ -168,176 +269,557 @@ interface TrainersPanelContentProps {
   region: WorldRegion
   period: EncounterPeriod
   defeatedNpcIds: string[]
+  badges?: string[]
   exploredPercent: number
+  mastery?: MasteryRecord
   onChallengeNpc: (npc: MapNpc) => void
 }
+
+type RegionPanelTab = 'trainers' | 'wild' | 'drops'
+
+const DROP_MODES: readonly { ctx: BattleDropContext; short: string; label: string }[] = [
+  { ctx: 'wild', short: 'Vahşi', label: 'Vahşi zafer / yakalama' },
+  { ctx: 'shrine', short: 'Sunak', label: 'Sunak vahşi' },
+  { ctx: 'npc', short: 'Eğitmen', label: 'Eğitmen savaşı' },
+  { ctx: 'boss', short: 'Salon Lideri', label: 'Salon lideri' },
+]
+
+const REGION_2_UNLOCKS: readonly WildDrop[] = ['greatball', 'superPotion', 'revive', 'xpCandyM', 'goldM']
+const REGION_3_UNLOCKS: readonly WildDrop[] = ['ultraball', 'hyperPotion', 'xpCandyL', 'summonOrb', 'goldL']
+
+const npcLevelRange = (npc: MapNpc) => {
+  const levels = npc.teamSpec.map(m => m.level)
+  return { min: Math.min(...levels), max: Math.max(...levels) }
+}
+
+const dropItemTitle = (item: WildDrop) =>
+  isGoldDrop(item) ? GOLD_DROP_LABEL[item] : itemDisplayName(item)
 
 export const TrainersPanelContent: React.FC<TrainersPanelContentProps> = ({
   region, party, rematchHints, stories,
   period,
   defeatedNpcIds,
+  badges = [],
   exploredPercent,
+  mastery,
   onChallengeNpc,
-}) => (
-  <div className="space-y-4">
-    <div>
-      <h3 className="flex items-center gap-2 text-[15px] font-extrabold text-[var(--ink)] mb-3">
-        <Compass size={17} className="text-[var(--accent)]" /> Bölge
-        <span className="ml-auto text-xs text-[var(--muted)]">{exploredPercent}% keşif</span>
-      </h3>
-      <div className="text-xs font-extrabold uppercase text-[var(--muted)] mb-2">Eğitmenler</div>
-      <div className="space-y-2">
-        {region.npcs.map((npc) => {
-          const defeated = defeatedNpcIds.includes(npc.id)
-          const rewards = trainerRewards(npc, defeated)
-          const isBoss = npc.role === 'boss'
-          return (
-            <div
-              key={npc.id}
-              className={`px-2.5 py-2 ${
-                isBoss
-                  ? 'rounded-xl bg-[var(--warn-soft)]'
-                  : 'border-t border-[var(--rule)] first:border-0'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    {isBoss && <Crown className="w-3.5 h-3.5 text-[var(--warn)] flex-shrink-0" />}
-                    <span className="font-extrabold text-sm text-[var(--ink)] leading-tight line-clamp-2 break-words">{npc.name}</span>
-                  </div>
-                  <div className="text-xs mt-0.5 font-semibold text-[var(--muted)]">
-                    {npc.title} · {npc.teamSpec.length} Pokémon
-                  </div>
-                </div>
-                <div className="flex flex-col items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onChallengeNpc(npc)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex-shrink-0 transition-all ${
-                      defeated
-                        ? 'bg-[var(--success-soft)] text-[var(--success)] hover:underline'
-                        : isBoss
-                        ? 'bg-[var(--accent)] text-[var(--paper)] hover:underline'
-                        : 'bg-[var(--accent-soft)] text-[var(--accent)] hover:underline'
-                    }`}
-                  >
-                    Yanına git
-                  </button>
-                  <span className="text-xs font-extrabold text-[var(--warn)]"><ItemIcon item="gold" /> {rewards.rewardGold} G</span>
-                </div>
-              </div>
-              {stories[npc.id] && <p className="mt-1 text-xs font-bold text-[var(--accent)]">
-                {stories[npc.id] === 'done' ? 'Hikâye tamamlandı' : stories[npc.id] === 'found' ? 'İpucunu anlat' : 'İpucunu araştır'}
-              </p>}
-              {isBoss && (
-                <div data-boss-prep className="mt-2 space-y-1 text-xs font-semibold text-[var(--muted)]">
-                  <p>Lv.{Math.min(...npc.teamSpec.map(m => m.level))}–{Math.max(...npc.teamSpec.map(m => m.level))}
-                    {' · '}Takımın {party.filter(m => !m.fainted && m.currentHp > 0).length}/{party.length} hazır</p>
-                  {party.filter(m => !m.fainted).map(m => {
-                    const warnings = [m.brokenTurns > 0 && 'Kalkan kırık',
-                      m.moves.every(move => !move.pp) ? 'PP bitti' : m.moves.some(move => move.pp <= 1) && 'PP az'].filter(Boolean)
-                    return warnings.length ? <p key={m.uid} className="text-[var(--warn)]">{m.name} · {warnings.join(' · ')}</p> : null
-                  })}
-                  {!defeated && rematchHints[npc.id] && <p>Son yenilgi · {rematchHints[npc.id]}</p>}
-                </div>
-              )}
-              {rewards.rewardBadge && (
-                <div className="mt-2 space-y-1 text-xs font-bold text-[var(--warn)]">
-                  <span className="flex items-center gap-1"><RegionBadge id={rewards.rewardBadge.id} name={rewards.rewardBadge.name} /> İlk zafer · {rewards.rewardBadge.name}</span>
-                  <span className="block"><ItemIcon item="skillShard" /> {rewards.rewardShards} Beceri Parçası · <ItemIcon item="evoCrystal" /> {rewards.rewardCrystals} Evrim Kristali</span>
-                  {rewards.rewardMasterball > 0 && <span className="block"><ItemIcon item="masterball" /> {rewards.rewardMasterball} Master Ball</span>}
-                </div>
+}) => {
+  const { t } = useI18n()
+  const [activeTab, setActiveTab] = React.useState<RegionPanelTab>('trainers')
+  const lead = party.find(m => !m.fainted && m.currentHp > 0) ?? party[0]
+  const maxWildLv = region.levelRange[1]
+  const leadMult = lead ? dropLevelGapMultiplier(lead.level, maxWildLv) : 1
+  const defeatedCount = region.npcs.filter(n => defeatedNpcIds.includes(n.id)).length
+  const currentWildCount = encountersFor(region, period).length
+  const exploredComplete = exploredPercent >= 100
+
+  return (
+    <div className="region-panel">
+      <header className="region-hero">
+        <div className="region-hero-top">
+          <div className="region-hero-badge">
+            <RegionBadge id={region.badgeId} name={region.badgeName} />
+          </div>
+          <div className="region-hero-info">
+            <h3 className="region-hero-title">{region.name}</h3>
+            <div className="region-hero-meta">
+              <span className="region-chip region-chip-accent">Bölge {region.order}/6</span>
+              <span className="region-chip">Vahşi Lv.{region.levelRange[0]}–{region.levelRange[1]}</span>
+              <span className="region-chip" data-region-level-cap={softLevelCapForBadges(badges.length)}>
+                Eşik Lv.{softLevelCapForBadges(badges.length)}
+              </span>
+            </div>
+          </div>
+        </div>
+        <div className="region-exploration">
+          <div className="region-exploration-row">
+            <span>{t('map.regionExplore')} · <b data-explored-percent={exploredPercent}>{exploredPercent}%</b></span>
+            <span className={`region-exploration-reward ${exploredComplete ? 'is-complete' : ''}`}>
+              <ItemIcon item="evoCrystal" />
+              {exploredComplete ? 'Tamamlandı (+1 Kristal)' : 'Tamamlayınca +1 Kristal'}
+            </span>
+          </div>
+          <div className="region-exploration-bar">
+            <i style={{ width: `${Math.min(100, Math.max(0, exploredPercent))}%` }} />
+          </div>
+        </div>
+      </header>
+
+      <div className="region-tabs" role="tablist" aria-label="Bölge paneli sekmeleri">
+        <button
+          type="button"
+          role="tab"
+          data-region-tab="trainers"
+          aria-selected={activeTab === 'trainers'}
+          onClick={() => setActiveTab('trainers')}
+          className="region-tab"
+        >
+          <span className="region-tab-top"><Swords size={13} /> {t('map.tabTrainers')}</span>
+          <span className="region-tab-pill">{defeatedCount}/{region.npcs.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-region-tab="wild"
+          aria-selected={activeTab === 'wild'}
+          onClick={() => setActiveTab('wild')}
+          className="region-tab"
+        >
+          <span className="region-tab-top"><Sparkles size={13} /> {t('map.tabWild')}</span>
+          <span className="region-tab-pill">{currentWildCount}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-region-tab="drops"
+          aria-selected={activeTab === 'drops'}
+          onClick={() => setActiveTab('drops')}
+          className="region-tab"
+        >
+          <span className="region-tab-top"><Gift size={13} /> {t('map.tabDrops')}</span>
+          <span className={`region-tab-pill ${leadMult < 1 ? 'is-warn' : ''}`}>
+            {leadMult < 1 ? `%${Math.round(leadMult * 100)}` : `Bölge ${region.order}`}
+          </span>
+        </button>
+      </div>
+
+      {activeTab === 'trainers' && (
+        <RegionTrainersTab
+          region={region}
+          party={party}
+          rematchHints={rematchHints}
+          stories={stories}
+          defeatedNpcIds={defeatedNpcIds}
+          badges={badges}
+          mastery={mastery}
+          onChallengeNpc={onChallengeNpc}
+        />
+      )}
+
+      {activeTab === 'wild' && (
+        <RegionWildTab region={region} period={period} />
+      )}
+
+      {activeTab === 'drops' && (
+        <RegionLootTab
+          region={region}
+          lead={lead}
+          leadMult={leadMult}
+        />
+      )}
+    </div>
+  )
+}
+
+const RegionTrainersTab: React.FC<{
+  region: WorldRegion
+  party: PokemonInstance[]
+  rematchHints: Record<string, string>
+  stories: StoryLog
+  defeatedNpcIds: string[]
+  badges: string[]
+  mastery?: MasteryRecord
+  onChallengeNpc: (npc: MapNpc) => void
+}> = ({ region, party, rematchHints, stories, defeatedNpcIds, badges, mastery, onChallengeNpc }) => {
+  const boss = region.npcs.find(npc => npc.role === 'boss')
+  const bossGate = bossChallengeGate(region, defeatedNpcIds, badges)
+  const normals = region.npcs.filter(npc => npc.role !== 'boss')
+  const normalsDefeated = normals.filter(npc => defeatedNpcIds.includes(npc.id)).length
+  const alive = party.filter(m => !m.fainted && m.currentHp > 0)
+  const maxAliveLv = alive.length ? Math.max(...alive.map(m => m.level)) : 0
+
+  return (
+    <div className="region-section-body" role="tabpanel" aria-label="Eğitmenler">
+      {boss && (() => {
+        const defeated = defeatedNpcIds.includes(boss.id)
+        const rewards = trainerRewards(boss, defeated)
+        const { min: minBossLv, max: maxBossLv } = npcLevelRange(boss)
+        const underPrepared = !defeated && (maxAliveLv < minBossLv - 1 || alive.length < 2)
+        const warnings = party
+          .filter(m => !m.fainted)
+          .map(m => {
+            const items = [
+              m.brokenTurns > 0 && 'Kalkan kırık',
+              m.moves.every(move => !move.pp) ? 'PP bitti' : m.moves.some(move => move.pp <= 1) && 'PP az',
+            ].filter(Boolean)
+            return items.length ? `${m.name} · ${items.join(' · ')}` : null
+          })
+          .filter((v): v is string => Boolean(v))
+
+        return (
+          <section className={`region-boss-card ${defeated ? 'is-defeated' : ''}`}>
+            <div className="region-boss-kicker">
+              <Crown size={13} />
+              <span>Salon Lideri</span>
+              <span>· Lv.{minBossLv}–{maxBossLv}</span>
+              <span>· {boss.teamSpec.length} Pokémon</span>
+              {defeated && (
+                <span className="region-defeated-tag">
+                  <CheckCircle2 size={11} /> Yenildi
+                </span>
               )}
             </div>
-          )
-        })}
-      </div>
-    </div>
 
-    <div className="border-t border-[var(--rule)] pt-3 space-y-2.5">
-      <div className="text-xs font-extrabold uppercase text-[var(--muted)]">Vahşi Türler</div>
-      <p className="text-sm leading-relaxed text-[var(--muted)]">{region.subtitle}</p>
-      <div className="flex flex-wrap gap-1">
-        {region.preferredTypes.map((t) => (
-          <span
-            key={t}
-            className="px-2 py-0.5 rounded-full text-xs font-extrabold"
-            style={{ background: TYPE_STYLES[t].cardBg, color: TYPE_STYLES[t].text }}
-          >
-            {t}
-          </span>
-        ))}
-      </div>
-      <EncounterList region={region} period={period} />
-      <div className="border-t border-[var(--rule)] pt-2.5">
-        <div className="flex items-center justify-between text-xs font-extrabold text-[var(--muted)]">
-          <span>Bölge keşfi</span>
-          <span data-explored-percent={exploredPercent}>{exploredPercent}%</span>
-        </div>
-        <div className="mt-1 h-1.5 rounded-full bg-[var(--rule)] overflow-hidden">
-          <div className="h-full bg-[var(--accent)]" style={{ width: `${exploredPercent}%` }} />
-        </div>
-        <p className="mt-1 text-xs font-semibold text-[var(--muted)]">
-          {exploredPercent >= 100
-            ? 'Keşif tamamlandı · +1 Evrim Kristali kazanıldı'
-            : 'Tüm yürünebilir karoları gez · tamamlayınca +1 Evrim Kristali'}
-        </p>
-      </div>
-    </div>
-  </div>
-)
+            <div className="region-npc-main">
+              <div className="region-npc-info">
+                <div className="region-npc-name">{boss.name}</div>
+                <div className="region-npc-sub">{boss.title}</div>
+              </div>
+              <div className="region-npc-actions">
+                <button
+                  type="button"
+                  onClick={() => onChallengeNpc(bossGate.unlocked || !bossGate.remainingNpcs[0] ? boss : bossGate.remainingNpcs[0])}
+                  className={`region-go-btn ${defeated ? 'is-defeated' : bossGate.unlocked ? 'is-boss' : ''}`}
+                >
+                  {bossGate.unlocked ? 'Yanına git' : 'Eğitmene git'}
+                </button>
+                <span className="region-gold-tag">
+                  <ItemIcon item="gold" /> {rewards.rewardGold} G
+                </span>
+              </div>
+            </div>
 
-const EncounterList = React.memo(({ region, period }: { region: WorldRegion; period: EncounterPeriod }) => {
-  const [open, setOpen] = React.useState(false)
+            {!bossGate.unlocked && (
+              <p data-boss-gate-locked className="region-prep-pill is-warn">
+                <Lock size={12} /> {bossGate.reason}
+              </p>
+            )}
+
+            {stories[boss.id] && (
+              <p className="region-story-hint">
+                {stories[boss.id] === 'done' ? 'Hikâye tamamlandı' : stories[boss.id] === 'found' ? 'İpucunu anlat' : 'İpucunu araştır'}
+              </p>
+            )}
+
+            <div data-boss-prep className="region-boss-prep">
+              {underPrepared ? (
+                <p data-boss-advice className="region-prep-pill is-warn">
+                  Önerilen: Lv.{minBossLv}+ ve en az 2 Pokémon · Takım {alive.length}/{party.length} hazır
+                </p>
+              ) : !defeated ? (
+                <p className="region-prep-pill is-ready">
+                  <CheckCircle2 size={13} /> Takımın hazır ({alive.length}/{party.length})
+                </p>
+              ) : null}
+              {warnings.map(line => (
+                <p key={line} className="region-prep-pill is-warn">{line}</p>
+              ))}
+              {!defeated && rematchHints[boss.id] && (
+                <p className="region-npc-sub">Son yenilgi · <MoveText text={rematchHints[boss.id]} /></p>
+              )}
+            </div>
+
+            {rewards.rewardBadge && (
+              <div className="region-boss-rewards">
+                <span className="region-reward-chip is-badge">
+                  <RegionBadge id={rewards.rewardBadge.id} name={rewards.rewardBadge.name} />
+                  {rewards.rewardBadge.name}
+                </span>
+                <span className="region-reward-chip">
+                  <ItemIcon item="skillShard" /> {rewards.rewardShards} Parça
+                </span>
+                <span className="region-reward-chip">
+                  <ItemIcon item="evoCrystal" /> {rewards.rewardCrystals} Kristal
+                </span>
+                {rewards.rewardMasterball > 0 && (
+                  <span className="region-reward-chip">
+                    <ItemIcon item="masterball" /> {rewards.rewardMasterball} Master Ball
+                  </span>
+                )}
+              </div>
+            )}
+
+            {defeated && (() => {
+              const earned = mastery?.[region.id] ?? []
+              const title = masteryTitle(region.name, earned.length)
+              return (
+                <div data-mastery-panel className="region-mastery-box">
+                  <div className="font-extrabold text-[var(--ink)] mb-1">
+                    Ustalık sınavları{title ? ` · ${title}` : ''}
+                  </div>
+                  {MASTERY_RULES.map(rule => {
+                    const done = earned.includes(rule.id)
+                    return (
+                      <p key={rule.id} data-mastery-rule={rule.id} data-mastery-done={done}
+                        className={done ? 'text-[var(--success)] font-bold' : ''}>
+                        {done ? '★' : '☆'} <b>{rule.label}</b> — {rule.description}
+                      </p>
+                    )
+                  })}
+                  <p className="mt-1 opacity-80">Lidere tekrar meydan okuyarak sınavı tamamla.</p>
+                </div>
+              )
+            })()}
+          </section>
+        )
+      })()}
+
+      {normals.length > 0 && (
+        <div>
+          <div className="region-section-head">
+            <span>Bölge Eğitmenleri</span>
+            <span>{normalsDefeated}/{normals.length} yenildi</span>
+          </div>
+          <div className="region-trainer-list mt-1.5">
+            {normals.map(npc => {
+              const defeated = defeatedNpcIds.includes(npc.id)
+              const rewards = trainerRewards(npc, defeated)
+              const { min, max } = npcLevelRange(npc)
+              return (
+                <div key={npc.id} className={`region-trainer-card ${defeated ? 'is-defeated' : ''}`}>
+                  <div className="region-npc-main">
+                    <div className="region-npc-info">
+                      <div className="region-npc-name-row">
+                        <span className="region-npc-name">{npc.name}</span>
+                        {defeated && (
+                          <span className="region-defeated-tag">
+                            <CheckCircle2 size={10} /> Yenildi
+                          </span>
+                        )}
+                      </div>
+                      <div className="region-npc-sub">
+                        {npc.title} · Lv.{min === max ? min : `${min}–${max}`} · {npc.teamSpec.length} Pokémon
+                      </div>
+                    </div>
+                    <div className="region-npc-actions">
+                      <button
+                        type="button"
+                        onClick={() => onChallengeNpc(npc)}
+                        className={`region-go-btn ${defeated ? 'is-defeated' : ''}`}
+                      >
+                        Yanına git
+                      </button>
+                      <span className="region-gold-tag">
+                        <ItemIcon item="gold" /> {rewards.rewardGold} G
+                      </span>
+                    </div>
+                  </div>
+                  {stories[npc.id] && (
+                    <p className="region-story-hint">
+                      {stories[npc.id] === 'done' ? 'Hikâye tamamlandı' : stories[npc.id] === 'found' ? 'İpucunu anlat' : 'İpucunu araştır'}
+                    </p>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const RegionWildTab = React.memo(({ region, period }: { region: WorldRegion; period: EncounterPeriod }) => {
   const [preview, setPreview] = React.useState<EncounterPeriod | null>(null)
   const shown = preview ?? period
   const table = encountersFor(region, shown)
   return (
-    <details onToggle={event => {
-      setOpen(event.currentTarget.open)
-      if (!event.currentTarget.open) setPreview(null)
-    }} className="text-xs text-[var(--ink)]">
-      <summary className="cursor-pointer font-bold">Görülme oranları · Şu an {PHASE_LABEL[period].toLocaleLowerCase('tr-TR')} · {encountersFor(region, period).length} tür</summary>
-      {dropTrial && <p>Vahşi zafer veya yakalama · Poké Ball %1 · Potion %0,5 · Ek eşya yok %98,5</p>}
-      {open && <>
-        <div className="flex gap-1 mt-2" role="group" aria-label="Karşılaşma listesi">
-          {(['day', 'night'] as const).map(time => {
-            const Icon = time === 'day' ? Sun : MoonStar
+    <div className="region-section-body" role="tabpanel" aria-label="Vahşi Türler">
+      <div className="region-wild-intro">
+        <p className="region-wild-desc">{region.subtitle}</p>
+        <div className="region-type-row">
+          {region.preferredTypes.map((t) => (
+            <span
+              key={t}
+              className="region-type-pill"
+              style={{ background: TYPE_STYLES[t].cardBg, color: TYPE_STYLES[t].text }}
+            >
+              {typeNames[t]}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="region-period-switch" role="group" aria-label="Karşılaşma listesi">
+        {(['day', 'night'] as const).map(time => {
+          const Icon = time === 'day' ? Sun : MoonStar
+          return (
+            <button
+              key={time}
+              type="button"
+              aria-pressed={time === shown}
+              onClick={() => setPreview(time === period ? null : time)}
+              className={`region-period-btn ${time === 'day' ? 'is-day' : 'is-night'}`}
+            >
+              <Icon size={14} /> {PHASE_LABEL[time]} · {encountersFor(region, time).length}
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="region-shiny-banner">
+        <ItemIcon item="shiny" />
+        <span>
+          <b>Shiny</b> 1/{SHINY_ODDS} (sunakta 1/{SHRINE_SHINY_ODDS}) · En az {SHINY_PERFECT_COUNT} stat 31 IV, diğerleri {SHINY_MIN_IV}+
+          {shown !== period ? ` · Önizleme (${PHASE_LABEL[shown]})` : ''}
+        </span>
+      </div>
+
+      <div key={shown} className="region-encounter-scroll battle-scroll">
+        <table className="region-encounter-table">
+          <thead>
+            <tr>
+              <th>Pokémon</th>
+              <th>Vakit</th>
+              <th>Normal</th>
+              <th>Sunak</th>
+            </tr>
+          </thead>
+          <tbody>
+            {table.map(({ mon, tier, availability, normal, shrine }, i) => (
+              <React.Fragment key={mon.speciesId}>
+                {table[i - 1]?.tier !== tier && (
+                  <tr className="region-encounter-tier">
+                    <th colSpan={4}>{tierLabel[tier]}</th>
+                  </tr>
+                )}
+                <tr>
+                  <td>
+                    <div className="region-encounter-mon">
+                      <PokemonSprite
+                        speciesId={mon.speciesId}
+                        name={mon.name}
+                        dexNumber={mon.dexNumber}
+                        side="front"
+                        className="region-encounter-sprite"
+                      />
+                      <span>{mon.name}</span>
+                    </div>
+                  </td>
+                  <td style={{ textAlign: 'left' }}>
+                    <span className={`region-time-badge ${availability === 'day' ? 'is-day' : availability === 'night' ? 'is-night' : ''}`}>
+                      {availability === 'both' ? 'Ortak' : PHASE_LABEL[availability]}
+                    </span>
+                  </td>
+                  <td>{chanceLabel(normal)}</td>
+                  <td>{chanceLabel(shrine)}</td>
+                </tr>
+              </React.Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+})
+
+const RegionLootTab = React.memo(({ region, lead, leadMult }: {
+  region: WorldRegion
+  lead?: PokemonInstance
+  leadMult: number
+}) => {
+  const [dropMode, setDropMode] = React.useState<BattleDropContext>('wild')
+  const maxWildLv = region.levelRange[1]
+  const activeMeta = DROP_MODES.find(m => m.ctx === dropMode) ?? DROP_MODES[0]
+  const rows = getBattleDropTable(dropMode, { regionOrder: region.order })
+  const total = rows.reduce((sum, entry) => sum + entry.chance, 0)
+  const maxChance = rows.reduce((max, entry) => Math.max(max, entry.chance), 0.01)
+
+  return (
+    <div data-drop-rates className="region-section-body" role="tabpanel" aria-label="Ganimet">
+      <div className="region-loot-status">
+        <div className="region-loot-tier-row">
+          <span className="region-tier-badge">Bölge {region.order}/6</span>
+          <span data-drop-tier-note>{dropRegionUnlockHint(region.order)} Rövanşlarda oran %35’e düşer; Seviye Şekeri ve Özel Küre düşmez.</span>
+        </div>
+
+        {lead && leadMult < 1 ? (
+          <div data-drop-level-penalty className="region-level-banner is-penalty">
+            <span className="region-level-mult">%{Math.round(leadMult * 100)}</span>
+            <span>
+              {lead.name} (Lv.{lead.level}) bu bölge (Lv.{region.levelRange[0]}–{maxWildLv}) için yüksek seviye · ganimet şansı %{Math.round(leadMult * 100)}
+            </span>
+          </div>
+        ) : (
+          <div className="region-level-banner is-ok">
+            <span className="region-level-mult">%100</span>
+            <span>Bölge seviyesine uygun · 4+ seviye farkta genel oran kademeli düşer (min. %10).</span>
+          </div>
+        )}
+      </div>
+
+      <div className="region-loot-modes" role="group" aria-label="Savaş türüne göre ganimet">
+        {DROP_MODES.map(({ ctx, short }) => {
+          const modeRows = getBattleDropTable(ctx, { regionOrder: region.order })
+          const modeTotal = modeRows.reduce((sum, entry) => sum + entry.chance, 0)
+          return (
+            <button
+              key={ctx}
+              type="button"
+              data-drop-mode={ctx}
+              aria-pressed={dropMode === ctx}
+              onClick={() => setDropMode(ctx)}
+              className="region-loot-mode"
+            >
+              <span>{short}</span>
+              <span className="region-loot-mode-total">{formatDropPercent(modeTotal)}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      <section data-drop-rate={dropMode} className="region-loot-card">
+        <div className="region-loot-card-head">
+          <span className="region-loot-card-title">{activeMeta.label}</span>
+          <span className="region-loot-card-sum">
+            Toplam {formatDropPercent(total)}
+            {leadMult < 1 && <small>Liderle ~{formatDropPercent(total * leadMult)}</small>}
+          </span>
+        </div>
+        <div className="region-loot-list">
+          {rows.map(({ item, chance }) => {
+            const barWidth = Math.max(6, Math.round((chance / maxChance) * 100))
             return (
-              <button key={time} type="button" aria-pressed={time === shown}
-                onClick={() => setPreview(time === period ? null : time)}
-                className={`flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg font-bold ${time !== shown
-                  ? 'bg-[var(--soft)] text-[var(--muted)]' : time === 'day' ? 'bg-[var(--warn-soft)] text-[var(--warn)] ring-1 ring-inset ring-[var(--warn)]' : 'bg-[var(--indigo-soft)] text-[var(--indigo)] ring-1 ring-inset ring-[var(--indigo)]'}`}>
-                <Icon size={14} /> {PHASE_LABEL[time]} · {encountersFor(region, time).length}
-              </button>
+              <div key={item} className="region-loot-row">
+                <div className="region-loot-icon">
+                  <ItemIcon item={isGoldDrop(item) ? 'gold' : item} />
+                </div>
+                <span className="region-loot-name">
+                  {dropItemTitle(item)}
+                  {isGoldDrop(item) && <small>+{GOLD_DROP_AMOUNT[item]} G</small>}
+                </span>
+                <span className="region-loot-chance">{formatDropPercent(chance)}</span>
+                <div className="region-loot-bar">
+                  <i style={{ width: `${barWidth}%` }} />
+                </div>
+              </div>
             )
           })}
         </div>
-        <p className="mt-2 font-bold text-[var(--accent)]" role="status">
-          {shown === period ? 'Şu an · ' + PHASE_LABEL[period] : 'Önizleme · ' + PHASE_LABEL[shown] + ' / Şu an · ' + PHASE_LABEL[period]}
-        </p>
-        <p className="mt-1">Ortak türler her iki vakitte de çıkar. {shown !== period && 'Önizleme oyun saatini değiştirmez.'}</p>
-        <p className="my-2">✦ Shiny şansı 1/{SHINY_ODDS} (sunakta 1/{SHRINE_SHINY_ODDS}). En az {SHINY_PERFECT_COUNT} stat 31 IV, diğerleri en az {SHINY_MIN_IV} IV.</p>
-        <div key={shown} className="max-h-52 overflow-y-auto battle-scroll">
-          <table className="w-full text-right tabular-nums">
-            <thead className="sticky top-0 bg-[var(--soft)]"><tr><th className="text-left">Pokémon</th><th className="text-left">Vakit</th><th>Normal</th><th>Sunak</th></tr></thead>
-            <tbody>{table.map(({ mon, tier, availability, normal, shrine }, i) => (
-              <React.Fragment key={mon.speciesId}>
-                {table[i - 1]?.tier !== tier && <tr><th colSpan={4} className="text-left pt-2 text-[var(--accent)]">{tierLabel[tier]}</th></tr>}
-                <tr>
-                  <td className="text-left">{mon.name}</td>
-                  <td className={`text-left ${availability === 'both' ? 'text-[var(--muted)]' : availability === 'day' ? 'font-bold text-[var(--warn)]' : 'font-bold text-[var(--indigo)]'}`}>
-                    {availability === 'both' ? 'Ortak' : PHASE_LABEL[availability]}
-                  </td>
-                  <td>{chanceLabel(normal)}</td><td>{chanceLabel(shrine)}</td>
-                </tr>
-              </React.Fragment>
-            ))}</tbody>
-          </table>
+      </section>
+
+      {region.order < 3 && (
+        <div className="region-locked-box">
+          <div className="region-locked-title">
+            <Lock size={12} /> Sonraki bölgelerde açılır
+          </div>
+          {region.order === 1 && (
+            <div className="region-locked-group">
+              <span className="region-locked-label">Bölge 2</span>
+              <div className="region-locked-chips">
+                {REGION_2_UNLOCKS.map(item => (
+                  <span key={item} className="region-locked-chip">
+                    <ItemIcon item={isGoldDrop(item) ? 'gold' : item} />
+                    {dropItemTitle(item)}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="region-locked-group">
+            <span className="region-locked-label">Bölge 3</span>
+            <div className="region-locked-chips">
+              {REGION_3_UNLOCKS.map(item => (
+                <span key={item} className="region-locked-chip">
+                  <ItemIcon item={isGoldDrop(item) ? 'gold' : item} />
+                  {dropItemTitle(item)}
+                </span>
+              ))}
+            </div>
+          </div>
         </div>
-      </>}
-    </details>
+      )}
+    </div>
   )
 })
 
@@ -368,7 +850,7 @@ export const SlideOverDrawer: React.FC<{
           type="button"
           onClick={onClose}
           data-back aria-label="Kapat"
-          className="absolute right-3 top-3 w-8 h-8 rounded-xl bg-[var(--soft)] hover:bg-[var(--rule)] flex items-center justify-center text-[var(--ink)]"
+          className="absolute right-4 top-4 z-10 w-8 h-8 rounded-xl bg-[var(--soft)] hover:bg-[var(--rule)] flex items-center justify-center text-[var(--ink)]"
         >
           <X size={16} />
         </button>

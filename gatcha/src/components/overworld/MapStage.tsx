@@ -1,16 +1,21 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { soundEngine } from '../../utils/soundEngine'
+import { prefersReducedMotion, watchReducedMotion } from '../../utils/accessibility'
 import { PartnerIcon } from './PartnerSite'
 import type { PartnerMission } from '../../data/partnerRoutes'
 import type { localClues } from '../../data/fieldStories'
+import type { FieldLoot } from '../../data/fieldLoot'
+import type { BackPortal, BerryBush, FishingSpot } from '../../data/fieldExtras'
 import { ItemIcon } from '../ItemIcon'
 import { HeartPulse, Lock, ShoppingBag, PawPrint, Search } from 'lucide-react'
+import fieldInteractionsSheet from '../../assets/maps/field-interactions.webp'
 import { PokemonInstance } from '../../types/battle'
 import { MapNpc, MapTileType, WorldRegion } from '../../types/rpg'
 import { tileCode } from '../../data/worldMaps'
 import { FIELD_NOTES } from '../../data/fieldNotes'
 import { ambientSpeciesFor } from '../../data/encounters'
 import { PokemonSprite } from '../PokemonSprite'
+import { Companion, gaitOf } from './Companion'
 import { MapAmbience } from './MapAmbience'
 import type { EncounterPeriod, MapTint } from '../../utils/dayNight'
 import type { TrailRoute } from '../../utils/trail'
@@ -49,6 +54,10 @@ interface MapStageProps {
   pathPreview: GridPoint[]
   onWalkTo: (x: number, y: number, aim?: GridPoint) => void
   clues: ReturnType<typeof localClues>
+  lootItems?: FieldLoot[]
+  backPortal?: BackPortal
+  fishingSpot?: FishingSpot
+  berryBushes?: BerryBush[]
   partnerSite?: PartnerMission
   siteOpen?: boolean
   onReadMark: (mark: WorldMark) => void
@@ -152,7 +161,7 @@ const Landscape = React.memo(({ region, unlocked, player, entrance }: { region: 
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const follow = (pos: number, count: number, unit: 'cqw' | 'cqh') =>
-  `clamp(100${unit} - 100%, 50${unit} - ${((pos + 0.5) / count) * 100}%, 0px)`
+  `clamp(min(0px, 100${unit} - 100%), 50${unit} - ${((pos + 0.5) / count) * 100}%, 0px)`
 
 function footY(region: WorldRegion, { x, y }: GridPoint) {
   const tx = Math.round(x), ty = Math.round(y)
@@ -182,6 +191,10 @@ export const MapStage: React.FC<MapStageProps> = ({
   waypoint,
   onWalkTo,
   clues,
+  lootItems = [],
+  backPortal,
+  fishingSpot,
+  berryBushes = [],
   partnerSite,
   siteOpen,
   onReadMark,
@@ -196,10 +209,14 @@ export const MapStage: React.FC<MapStageProps> = ({
   const stageRef = useRef<HTMLDivElement>(null)
   const heroRef = useRef<HTMLDivElement>(null)
   const partnerRef = useRef<HTMLDivElement>(null)
+  const trailCursor = useRef(-.85)
+  const footCycle = useRef({ at: 0, phase: 0 })
+  const [reduced, setReduced] = useState(() => prefersReducedMotion())
+  useEffect(() => watchReducedMotion(setReduced), [])
   const dustRef = useRef<HTMLDivElement>(null)
   const tracks = useRef<(GridPoint & { at: number })[]>([])
   const [hoverTile, setHoverTile] = useState<GridPoint | null>(null)
-  const [stepCount, setStepCount] = useState(0)
+  const stepCountRef = useRef(0)
   const [prints, setPrints] = useState<(GridPoint & { id: number; angle: number })[]>([])
   const [regionBanner, setRegionBanner] = useState<string | null>(null)
   const [regionFlash, setRegionFlash] = useState(false)
@@ -227,8 +244,18 @@ export const MapStage: React.FC<MapStageProps> = ({
     return () => window.removeEventListener('keydown', onKey)
   }, [isDebugEnabled])
 
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage) return
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) entry.target.toggleAttribute('data-offscreen', !entry.isIntersecting)
+    }, { root: stage.parentElement, rootMargin: '120px' })
+    stage.querySelectorAll('.terrain-props > [data-prop], .map-blades').forEach(node => observer.observe(node))
+    return () => observer.disconnect()
+  }, [region, overview])
+
   useLayoutEffect(() => {
-    if (!contact || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!contact || prefersReducedMotion()) return
     const stage = stageRef.current
     const dx = contact.x - prevPosRef.current.x
     const dy = contact.y - prevPosRef.current.y
@@ -257,14 +284,14 @@ export const MapStage: React.FC<MapStageProps> = ({
         soundEngine.playFootstep(tile, stepMs)
         if (tile === 'path' || (region.id === 'azure-coast' && tile === 'ground')) {
           const angle = Math.atan2(playerPos.x - prev.x, prev.y - playerPos.y) * 180 / Math.PI
-          const mark = { ...stride.current.position, angle, id: stepCount }
+          const mark = { ...stride.current.position, angle, id: stepCountRef.current }
           setPrints(old => [...old.slice(-5), mark])
         }
       }
-      setStepCount((c) => c + 1)
+      stepCountRef.current += 1
       prevPosRef.current = playerPos
     }
-  }, [playerPos, region, stepMs, isMoving, stepCount, stride])
+  }, [playerPos, region, stepMs, isMoving, stride])
 
   // Region transition flash + sliding title card (skip initial mount)
   useEffect(() => {
@@ -309,8 +336,9 @@ export const MapStage: React.FC<MapStageProps> = ({
     }
     const chosen: AmbientActor[] = []
     const used = new Set<string>([`${region.spawn.x},${region.spawn.y}`])
-    for (let i = 0; i < Math.min(3, ambientSpecies.length); i++) {
-      const startIdx = hashTile(i + 3, region.order, 99) % encounterTiles.length
+    const targetCount = Math.min(7, Math.max(3, Math.floor(encounterTiles.length / 10)))
+    for (let i = 0; i < targetCount; i++) {
+      const startIdx = (Math.floor((i * encounterTiles.length) / targetCount) + (hashTile(i + 3, region.order, 99) % 7)) % encounterTiles.length
       let picked: GridPoint | null = null
       for (let step = 0; step < encounterTiles.length; step++) {
         const cand = encounterTiles[(startIdx + step) % encounterTiles.length]
@@ -443,6 +471,16 @@ export const MapStage: React.FC<MapStageProps> = ({
   const hoverNpc: MapNpc | undefined = hoverTile
     ? region.npcs.find((n) => n.x === hoverTile.x && n.y === hoverTile.y)
     : undefined
+  const hoverLoot = hoverTile
+    ? lootItems.find((item) => item.x === hoverTile.x && item.y === hoverTile.y)
+    : undefined
+  const hoverBerry = hoverTile
+    ? berryBushes.find((b) => b.x === hoverTile.x && b.y === hoverTile.y)
+    : undefined
+  const hoverBack = hoverTile && backPortal && backPortal.x === hoverTile.x && backPortal.y === hoverTile.y
+    ? backPortal : undefined
+  const hoverFish = hoverTile && fishingSpot && fishingSpot.x === hoverTile.x && fishingSpot.y === hoverTile.y
+    ? fishingSpot : undefined
   const hoverTileType = hoverTile ? region.tiles[hoverTile.y]?.[hoverTile.x] : undefined
   const note = FIELD_NOTES[region.id]
   const hoverIce = !!hoverTile && !!iceTiles?.has(`${hoverTile.x},${hoverTile.y}`)
@@ -452,6 +490,10 @@ export const MapStage: React.FC<MapStageProps> = ({
     if (!hoverTile || !hoverTileType) return null
     if (note?.x === hoverTile.x && note.y === hoverTile.y) return 'Yol tabelası · Oku'
     if (hoverIce) return 'Buz köprüsü'
+    if (hoverBack) return `← ${hoverBack.targetRegionName} · Dön`
+    if (hoverFish) return `${hoverFish.label} · Olta at`
+    if (hoverBerry) return `${hoverBerry.name} · Topla`
+    if (hoverLoot) return `${hoverLoot.label} · Al`
     if (hoverNpc) return `${hoverNpc.name} · ${hoverNpc.title}`
     if (hoverTileType === 'heal') return 'Kamp Şifası'
     if (hoverTileType === 'shop') return 'PokéMart Mağazası'
@@ -460,7 +502,7 @@ export const MapStage: React.FC<MapStageProps> = ({
       return gate.goal
     }
     return null
-  }, [gate.goal, hoverNpc, hoverTile, hoverTileType, note, hoverIce])
+  }, [gate.goal, hoverBack, hoverBerry, hoverFish, hoverLoot, hoverNpc, hoverTile, hoverTileType, note, hoverIce])
 
   const playerTile = region.tiles[playerPos.y]?.[playerPos.x]
   const entrance = [playerTile, region.tiles[playerPos.y-1]?.[playerPos.x], region.tiles[playerPos.y]?.[playerPos.x+1],
@@ -492,17 +534,22 @@ export const MapStage: React.FC<MapStageProps> = ({
     return { x: playerPos.x - 0.42, y: playerPos.y + 0.19 }
   }
   const start = initialCompanionPos()
+  const startRef = useRef(start)
+  startRef.current = start
   const followerDisplayPos = stride.current.partner ?? start
   const actorPosition = (point: GridPoint) => `translate(${point.x * 100}%, ${footY(region, point) * 100}%)`
 
-  // Sample the path by distance, so the companion follows bends and stops with the player.
+  // The companion traces the same bends, falling back at speed and catching up on stops.
   useLayoutEffect(() => {
     const stage = stageRef.current!
     const hero = heroRef.current!
     const figure = hero.querySelector<HTMLElement>('.map-figure')!
     const partner = partnerRef.current
     const motion = stride.current
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const gait = leadMon && gaitOf(leadMon)
+    let settling = 0
+    let last = performance.now()
+    let previous = motion.position
     const draw = () => {
       const { position, travelled } = motion
       const { x, y } = position
@@ -516,15 +563,36 @@ export const MapStage: React.FC<MapStageProps> = ({
       if (!overview) {
         stage.style.transform = `translate3d(${follow(x, region.width, 'cqw')}, ${follow(y, region.height, 'cqh')}, 0)`
       }
-      const frame = motion.moving && !reduced ? 1 + Math.floor(travelled * 12) % 24 : 0
+      const now = performance.now()
+      const dt = Math.min(.06, (now - last) / 1000)
+      last = now
+      const active = motion.moving && !reduced
+      const cycle = footCycle.current
+      const terrain = region.tiles[Math.round(y)]?.[Math.round(x)]
+      const strideLength = isRunning ? 2.35 : terrain === 'grass' ? 1.55 : terrain === 'bridge' ? 1.7 : 1.9
+      if (travelled < cycle.at) cycle.phase = 0
+      else cycle.phase = (cycle.phase + (travelled - cycle.at) / strideLength) % 1
+      cycle.at = travelled
+      const frame = active ? 1 + Math.floor(cycle.phase * 24) : 0
       figure.style.backgroundPositionX = `${frame * 100 / 24}%`
+      const lateral = x - previous.x
+      const vertical = y - previous.y
+      previous = position
+      if (!active || lateral || vertical) {
+        const lean = active ? lateral / Math.max(.001, Math.hypot(lateral, vertical)) * (isRunning ? 7 : 3) : 0
+        hero.style.setProperty('--lean', lean + 'deg')
+      }
       const history = tracks.current
-      const behind = travelled - .85
       if (!motion.partner || !history.length) {
         history.length = 0
-        history.push({ x: start.x, y: start.y, at: behind })
+        trailCursor.current = travelled - .85
+        history.push({ x: startRef.current.x, y: startRef.current.y, at: trailCursor.current })
       }
       if (travelled > history[history.length - 1].at) history.push({ x, y, at: travelled })
+      const gap = reduced || !travelled ? .85 : motion.moving ? isRunning ? 1.06 : .82 : .61
+      const target = travelled - gap
+      const behind = Math.max(trailCursor.current, reduced ? target : Math.min(target, trailCursor.current + dt * (isRunning ? 11 : 7)))
+      trailCursor.current = behind
       while (history.length > 2 && history[1].at <= behind) history.shift()
       const [a, b] = history
       const t = (behind - a.at) / (b.at - a.at)
@@ -533,14 +601,29 @@ export const MapStage: React.FC<MapStageProps> = ({
       if (partner) {
         partner.style.transform = translate(followPoint.x, footY(region, followPoint))
         partner.style.zIndex = String(30 + Math.round(followPoint.y) * 2)
-        const hop = reduced || !motion.moving ? 0 : Math.abs(Math.sin(travelled * Math.PI)) * (isRunning ? 13 : 7)
-        partner.style.setProperty('--hop', `${-hop}%`)
+        const walking = motion.moving || target - behind > .01
+        const dx = walking ? b.x - a.x : x - followPoint.x
+        const dy = walking ? b.y - a.y : y - followPoint.y
+        const back = dy < -Math.abs(dx) * .85
+        partner.dataset.view = back ? 'back' : 'front'
+        if (Math.abs(dx) > .001) partner.style.setProperty('--face', (dx > 0) !== back ? '-1' : '1')
+        const phase = behind * Math.PI * (gait === 'bound' ? 1.6 : 2.3)
+        const beat = walking && !reduced ? Math.sin(phase) : 0
+        const jump = gait === 'bound' ? Math.max(0, beat) * (isRunning ? 25 : 17)
+          : gait === 'trot' ? Math.abs(beat) * (isRunning ? 9 : 5) : 0
+        partner.style.setProperty('--hop', -jump + '%')
+        const bank = gait === 'fly' ? Math.max(-8, Math.min(8, -dx * 45)) : beat * (gait === 'glide' ? 7 : 3)
+        partner.style.setProperty('--bank', (walking ? bank : 0) + 'deg')
+        partner.style.setProperty('--drift', (gait === 'glide' ? beat * 8 : 0) + '%')
+        if (!motion.moving && target - behind > .001 && !settling) {
+          settling = requestAnimationFrame(() => { settling = 0; draw() })
+        }
       }
     }
     motion.draw = draw
     draw()
-    return () => { motion.draw = undefined }
-  }, [stride, region, overview, start.x, start.y, leadMon, isMoving, isRunning])
+    return () => { motion.draw = undefined; cancelAnimationFrame(settling) }
+  }, [stride, region, overview, leadMon, isMoving, isRunning, reduced])
 
   const world = (
     <div
@@ -553,6 +636,8 @@ export const MapStage: React.FC<MapStageProps> = ({
         {
           transform: overview ? 'translate(-50%, -50%)' : undefined,
           '--step-ms': `${stepMs}ms`,
+          '--cols': region.width,
+          '--rows': region.height,
         } as React.CSSProperties
       }
       className="map-world"
@@ -599,7 +684,7 @@ export const MapStage: React.FC<MapStageProps> = ({
           <div
             key={`path-${idx}-${pt.x}-${pt.y}`}
             style={{ transform: actorPosition(pt) }}
-            className="absolute left-0 top-0 w-[calc(100%/12)] h-[calc(100%/15)] flex items-center justify-center"
+            className="absolute left-0 top-0 w-[calc(100%/var(--cols))] h-[calc(100%/var(--rows))] flex items-center justify-center"
           >
             <span
               className={`relative top-[30%] rounded-full bg-white/85 shadow-[0_0_6px_rgba(255,255,255,0.9)] ${
@@ -612,7 +697,7 @@ export const MapStage: React.FC<MapStageProps> = ({
         {hoverTile && (hoverWalkable || hoverNpc) && (
           <div
             style={{ transform: actorPosition(hoverTile) }}
-            className="absolute left-0 top-0 w-[calc(100%/12)] h-[calc(100%/15)] flex items-center justify-center"
+            className="absolute left-0 top-0 w-[calc(100%/var(--cols))] h-[calc(100%/var(--rows))] flex items-center justify-center"
           >
             <div className="w-[46%] h-[19%] translate-y-[125%] rounded-[50%] border-2 border-white/80 bg-white/15 shadow-[0_2px_5px_#17312277]" />
             {hoverLabel && (
@@ -640,13 +725,13 @@ export const MapStage: React.FC<MapStageProps> = ({
             opacity: (actor.x === playerPos.x && actor.y === playerPos.y) ||
               Math.hypot(actor.x - followerDisplayPos.x, actor.y - followerDisplayPos.y) < 0.6 ? 0 : 1,
           }}
-          className="pointer-events-none absolute left-0 top-0 w-[calc(100%/12)] h-[calc(100%/15)] flex items-end justify-center"
+          className="pointer-events-none absolute left-0 top-0 w-[calc(100%/var(--cols))] h-[calc(100%/var(--rows))] flex items-end justify-center"
         >
           <div className="map-creature" data-water={region.tiles[actor.y]?.[actor.x] === 'water'}
             style={{ scale: actor.facingLeft ? '1' : '-1 1' }}>
             <PokemonSprite
-              speciesId={ambientSpecies[index]}
-              name={ambientSpecies[index]}
+              speciesId={ambientSpecies[index % ambientSpecies.length]}
+              name={ambientSpecies[index % ambientSpecies.length]}
               side="front"
               className="w-full h-full"
             />
@@ -667,12 +752,13 @@ export const MapStage: React.FC<MapStageProps> = ({
               zIndex: 30 + npc.y * 2,
               transform: actorPosition(npc),
             }}
-            className="pointer-events-none absolute left-0 top-0 w-[calc(100%/12)] h-[calc(100%/15)]"
+            className="pointer-events-none absolute left-0 top-0 w-[calc(100%/var(--cols))] h-[calc(100%/var(--rows))]"
           >
             <TrainerNpc
               npcId={npc.id}
               isBoss={npc.role === 'boss'}
               defeated={defeated}
+              watching={Math.hypot(npc.x - playerPos.x, npc.y - playerPos.y) <= 2.5}
               facing={getNpcFacing(npc)}
             />
           </div>
@@ -683,26 +769,16 @@ export const MapStage: React.FC<MapStageProps> = ({
       {leadMon && (
         <div
           ref={partnerRef}
-          className="pointer-events-none absolute left-0 top-0 w-[calc(100%/12)] h-[calc(100%/15)] flex justify-center"
+          className="pointer-events-none absolute left-0 top-0 w-[calc(100%/var(--cols))] h-[calc(100%/var(--rows))] flex justify-center"
         >
-          <div className={`map-creature partner ${isMoving ? 'moving' : ''}`}
-            style={{ scale: followerDisplayPos.x < playerPos.x ? '-1 1' : '1' }}>
-            <PokemonSprite
-              speciesId={leadMon.speciesId}
-              shiny={leadMon.shiny}
-              name={leadMon.name}
-              dexNumber={leadMon.dexNumber}
-              side="front"
-              className="w-full h-full"
-            />
-          </div>
+          <Companion key={leadMon.speciesId + String(leadMon.shiny)} mon={leadMon} moving={isMoving} reduced={reduced} />
         </div>
       )}
 
       {/* Player Hero */}
       <div
         ref={heroRef}
-        className="pointer-events-none absolute left-0 top-0 w-[calc(100%/12)] h-[calc(100%/15)]"
+        className="pointer-events-none absolute left-0 top-0 w-[calc(100%/var(--cols))] h-[calc(100%/var(--rows))]"
       >
         <TrainerHero facing={facing} walking={isMoving} running={isRunning} />
       </div>
@@ -710,9 +786,9 @@ export const MapStage: React.FC<MapStageProps> = ({
       {/* Dust follows the runner. Grass stays rooted in world space. */}
       <div
         ref={dustRef}
-        className="pointer-events-none absolute left-0 top-0 w-[calc(100%/12)] h-[calc(100%/15)] z-[80] flex items-end justify-center"
+        className="pointer-events-none absolute left-0 top-0 w-[calc(100%/var(--cols))] h-[calc(100%/var(--rows))] z-[80] flex items-end justify-center"
       >
-        {isRunning && isMoving && (playerTile === 'ground' || playerTile === 'path') && <DustPuff key={`dust-${stepCount}`} />}
+        {isRunning && isMoving && (playerTile === 'ground' || playerTile === 'path') && <DustPuff key={`dust-${playerPos.x}-${playerPos.y}`} />}
       </div>
 
       {/* z-84: Buz geçişi · z-85: av izi · z-86: dünya izleri */}
@@ -758,6 +834,87 @@ export const MapStage: React.FC<MapStageProps> = ({
         onClick={() => onWalkTo(partnerSite.x, partnerSite.y)}>
         <PartnerIcon route={partnerSite.route} open={siteOpen}/>
       </button>}
+      {backPortal && (
+        <button
+          type="button"
+          className="field-back-portal"
+          data-back-portal={backPortal.targetRegionId}
+          title={`← ${backPortal.targetRegionName} bölgesine dön`}
+          aria-label={`${backPortal.targetRegionName} bölgesine dön`}
+          style={{
+            left: `${(100 * (backPortal.x + 0.5)) / region.width}%`,
+            top: `${(100 * (backPortal.y + 0.72)) / region.height}%`,
+            zIndex: 29 + backPortal.y * 2,
+          }}
+          onClick={() => onWalkTo(backPortal.x, backPortal.y)}
+        >
+          <span
+            aria-hidden="true"
+            className="interaction-sprite"
+            style={{ backgroundImage: `url(${fieldInteractionsSheet})`, backgroundPosition: '100% 0%' }}
+          />
+        </button>
+      )}
+      {fishingSpot && (
+        <button
+          type="button"
+          className="field-fishing"
+          data-fishing={fishingSpot.id}
+          title={`${fishingSpot.label} · Balık tut`}
+          aria-label={`${fishingSpot.label} · Olta at`}
+          style={{
+            left: `${(100 * (fishingSpot.x + 0.5)) / region.width}%`,
+            top: `${(100 * (fishingSpot.y + 0.72)) / region.height}%`,
+            zIndex: 29 + fishingSpot.y * 2,
+          }}
+          onClick={() => onWalkTo(fishingSpot.x, fishingSpot.y)}
+        >
+          <span
+            aria-hidden="true"
+            className="interaction-sprite"
+            style={{ backgroundImage: `url(${fieldInteractionsSheet})`, backgroundPosition: '0% 0%' }}
+          />
+        </button>
+      )}
+      {berryBushes.map(berry => (
+        <button
+          type="button"
+          key={berry.id}
+          className="field-berry"
+          data-berry={berry.id}
+          title={`${berry.name} · Topla`}
+          aria-label={`${berry.name} · Topla`}
+          style={{
+            left: `${(100 * (berry.x + 0.5)) / region.width}%`,
+            top: `${(100 * (berry.y + 0.68)) / region.height}%`,
+            zIndex: 29 + berry.y * 2,
+          }}
+          onClick={() => onWalkTo(berry.x, berry.y)}
+        >
+          <span
+            aria-hidden="true"
+            className="interaction-sprite"
+            style={{ backgroundImage: `url(${fieldInteractionsSheet})`, backgroundPosition: '50% 0%' }}
+          />
+        </button>
+      ))}
+      {lootItems.map(loot => (
+        <button
+          type="button"
+          key={loot.id}
+          className="field-loot"
+          data-loot={loot.id}
+          title={`${loot.label} · Al`}
+          aria-label={`${loot.label} · Al`}
+          style={{
+            left: `${(100 * (loot.x + 0.5)) / region.width}%`,
+            top: `${(100 * (loot.y + 0.6)) / region.height}%`,
+          }}
+          onClick={() => onWalkTo(loot.x, loot.y)}
+        >
+          <ItemIcon item={loot.ballVisual} />
+        </button>
+      ))}
       {clues.map(clue => (
         <button type="button" key={clue.npc.id} className="field-clue" data-clue={clue.npc.id}
           title={clue.name} aria-label={clue.name + ' · İncele'}
@@ -826,7 +983,7 @@ export const MapStage: React.FC<MapStageProps> = ({
     <div
       className="map-window"
       data-overview={overview}
-      data-south={playerPos.y >= 11}
+      data-south={playerPos.y >= region.height - 4}
       data-lighting={region.id}
       data-map-phase={tint?.phase ?? 'day'}
       data-player-pos={`${playerPos.x},${playerPos.y}`}
@@ -856,7 +1013,7 @@ export const MapStage: React.FC<MapStageProps> = ({
         <div className="pointer-events-none absolute inset-0 z-[95] bg-white/75 transition-opacity duration-300" />
       )}
       {regionBanner && (
-        <div className="pointer-events-none absolute inset-x-0 top-[16%] z-[96] flex justify-center">
+        <div className="region-arrival pointer-events-none absolute inset-x-0 top-[16%] z-[96] flex justify-center">
           <div className="px-6 py-2.5 rounded-2xl bg-slate-950/75 backdrop-blur-md border border-white/30 text-white font-display font-bold text-lg tracking-wide shadow-2xl animate-region-title-in">
             {regionBanner}
           </div>

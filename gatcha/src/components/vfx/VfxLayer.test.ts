@@ -24,6 +24,7 @@ function stubContext() {
     measureText: (text: string) => ({ width: text.length * 8 }),
     roundRect: () => calls.push('roundRect'),
     fillText: (text: string) => calls.push(text),
+    strokeText: () => calls.push('strokeText'),
     fillRect: () => calls.push('fillRect'),
     clearRect: () => calls.push('clearRect'),
     beginPath: () => calls.push('beginPath'),
@@ -67,7 +68,7 @@ describe('VfxLayer çizim yolu', () => {
 
   it('yakalama olayı uçuş ve sallanma evrelerini ayırır', () => {
     const flight = stubContext()
-    drawEvent(flight.ctx, makeVfxEvent('catch', 'foe', 2), 0.2, 596, 320)
+    drawEvent(flight.ctx, makeVfxEvent('catch', 'foe', 2), (CAPTURE_MS.contact + 100) / CAPTURE_MS.end, 596, 320)
     expect(flight.calls.filter((c) => c === 'arc').length).toBeGreaterThan(0)
 
     const shake = stubContext()
@@ -75,14 +76,40 @@ describe('VfxLayer çizim yolu', () => {
     expect(shake.calls.filter((c) => c === 'fillRect').length).toBeGreaterThan(0)
 
     const star = stubContext()
-    drawEvent(star.ctx, makeVfxEvent('catch', 'foe', 2, { capture: { ball: 'pokeball', caught: true } }), 0.95, 596, 320)
+    drawEvent(star.ctx, makeVfxEvent('catch', 'foe', 2, { capture: { ball: 'pokeball', caught: true } }), 0.8, 596, 320)
     expect(star.calls).toContain('YAKALANDI!')
-    expect(star.calls.filter(c => c === 'lineTo').length).toBeGreaterThanOrEqual(30)
+    expect(star.calls.filter(c => c === 'quadraticCurveTo').length).toBeGreaterThanOrEqual(36)
 
     const escaped = stubContext()
     drawEvent(escaped.ctx, makeVfxEvent('catch', 'foe', 2, { capture: { ball: 'pokeball', caught: false } }), 0.95, 596, 320)
     expect(escaped.calls).toContain('KURTULDU!')
     expect(escaped.calls).not.toContain('YAKALANDI!')
+  })
+
+  it('sonuç yazısı yalnızca top kapandıktan veya Pokémon sahaya döndükten sonra çizilir', () => {
+    for (const caught of [true, false]) {
+      const event = makeVfxEvent('catch', 'foe', 1, { capture: { ball: 'pokeball', caught } })
+      const text = caught ? 'YAKALANDI!' : 'KURTULDU!'
+      const before = stubContext()
+      const ms = caught ? CAPTURE_MS.close - 1 : CAPTURE_MS.verdict + 850
+      drawEvent(before.ctx, event, ms / event.duration, 360, 280)
+      expect(before.calls).not.toContain(text)
+      for (let t = 0; t < event.duration; t += 10) {
+        const pose = capturePose(t, caught, 360, 280, 90)
+        if (pose.label === 0) continue
+        expect(pose.scale).toBeCloseTo(caught ? 0 : 1)
+        if (caught) expect(pose.open).toBe(0)
+        else expect(pose.bodyY).toBeCloseTo(0)
+      }
+    }
+  })
+
+  it('yalnızca başarılı yakalamada topun parıltısı daha uzun sürer', () => {
+    const duration = (caught: boolean) => makeVfxEvent('catch', 'foe', 1, { capture: { ball: 'pokeball', caught } }).duration
+    expect(duration(false)).toBe(CAPTURE_MS.end)
+    expect(duration(true)).toBe(CAPTURE_MS.end + 950)
+    expect(capturePose(CAPTURE_MS.end + 450, true, 600, 300, 140).burst).toBeGreaterThan(.5)
+    expect(capturePose(duration(true), true, 600, 300, 140).burst).toBe(0)
   })
 
   it('temastan sonra Pokémon topa girer, top yerde üç kez sallanır ve yalnız kaçışta Pokémon geri gelir', () => {
@@ -91,7 +118,23 @@ describe('VfxLayer çizim yolu', () => {
     expect(hit.x).toBe(hit.target)
     expect(hit.y).toBeCloseTo(hit.hit)
     expect(hit.scale).toBe(1)
+    const rebound = pose(CAPTURE_MS.rebound)
+    expect(rebound.x).toBeLessThan(hit.x)
+    expect(rebound.y).toBeLessThan(hit.y)
+    expect(rebound.open).toBe(0)
+    expect(pose(CAPTURE_MS.pull).scale).toBe(1)
+    const pulling = pose((CAPTURE_MS.pull+CAPTURE_MS.close)/2)
+    expect(pulling.open).toBe(1)
+    expect(pulling.bodyX).toBeLessThan(0)
+    expect(pulling.bodyY).toBeLessThan(0)
+    expect(pulling.target+pulling.bodyX).toBeGreaterThan(pulling.x)
+    expect(pulling.hit+pulling.bodyY).toBeGreaterThan(pulling.y)
     expect(pose(CAPTURE_MS.close).scale).toBe(0)
+    const falling = pose((CAPTURE_MS.close+CAPTURE_MS.land)/2)
+    expect(falling.y).toBeGreaterThan(rebound.y)
+    expect(falling.y+falling.r).toBeLessThan(hit.ground)
+    expect(falling.pulse).toBe(0)
+    expect(CAPTURE_MS.shakes[0]).toBe(CAPTURE_MS.land)
     for (const start of CAPTURE_MS.shakes) {
       const right = pose(start+120)
       const left = pose(start+270)

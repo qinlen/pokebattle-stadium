@@ -1,85 +1,78 @@
-import React, { useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Backpack, Footprints, Swords } from 'lucide-react'
-import { MapNpc } from '../../types/rpg'
-import { GridPoint } from './pathfinding'
-import { FacingDir } from './useOverworldMovement'
+import React, { useRef, useState } from 'react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Footprints, Hand, MessageCircle } from 'lucide-react'
+import type { GridPoint } from './pathfinding'
+import { DELTA, type FacingDir, type Interaction } from './interactions'
 
 interface HudControlsProps {
   playerPos: GridPoint
-  npcs: MapNpc[]
-  defeatedNpcIds: string[]
+  target?: Interaction
   runToggle: boolean
   onToggleRun: () => void
-  onPressDir: (dir: FacingDir) => void
-  onReleaseDir: (dir: FacingDir) => void
-  onOpenBag: () => void
-  onChallengeNearby: (npc: MapNpc) => void
+  onSteer: (vector: GridPoint | null) => void
+  onInteract: () => void
 }
 
-export const InteractHint: React.FC<{ npc: MapNpc | null; defeated: boolean }> = ({ npc, defeated }) => {
-  const label = npc ? (defeated ? 'Konuş' : 'Konuş / Savaş') : 'İncele'
+export function InteractHint({ target, onInteract }: { target: Interaction; onInteract: () => void }) {
   return (
-    <div
-      className="interact-hint"
-      data-interact-hint={npc ? npc.id : 'none'}
-      data-interact-label={`E · ${label}`}
-      aria-live="polite"
-    >
-      <kbd>E</kbd>
-      <span>{npc ? `${npc.name} · ${npc.title}` : 'Yakında etkileşim yok'}</span>
-      <em>{label}</em>
-    </div>
+    <button type="button" className="interact-hint" onClick={onInteract}
+      data-interact-hint={target.kind === 'npc' ? target.npc.id : target.kind}
+      data-interact-label={`E · ${target.action}`}>
+      <kbd>E</kbd><span>{target.name}</span><em>{target.action}</em>
+    </button>
   )
 }
 
-export const HudControls: React.FC<HudControlsProps> = ({
-  playerPos,
-  npcs,
-  defeatedNpcIds,
-  runToggle,
-  onToggleRun,
-  onPressDir,
-  onReleaseDir,
-  onOpenBag,
-  onChallengeNearby,
-}) => {
-  const [activeStickDir, setActiveStickDir] = useState<FacingDir | null>(null)
+const arrows = { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight }
+const labels = { up: 'Yukarı', down: 'Aşağı', left: 'Sola', right: 'Sağa' }
 
-  const nearbyNpc = npcs.find((n) => Math.abs(n.x - playerPos.x) + Math.abs(n.y - playerPos.y) <= 2)
-  const nearbyUndefeated = nearbyNpc && !defeatedNpcIds.includes(nearbyNpc.id)
+export const HudControls: React.FC<HudControlsProps> = ({
+  playerPos, target, runToggle, onToggleRun, onSteer, onInteract,
+}) => {
+  const [stick, setStick] = useState<GridPoint | null>(null)
+  const pointer = useRef<number | null>(null)
 
   const fadeLeft = playerPos.y >= 12 && playerPos.x <= 3
   const fadeRight = playerPos.y >= 12 && playerPos.x >= 8
 
-  const handleDirDown = (dir: FacingDir, e: React.PointerEvent<HTMLButtonElement>) => {
-    e.stopPropagation()
-    e.currentTarget.setPointerCapture(e.pointerId)
-    setActiveStickDir(dir)
-    onPressDir(dir)
+  const steer = (vector: GridPoint | null) => {
+    setStick(vector)
+    onSteer(vector)
   }
 
-  const handleDirUp = (dir: FacingDir, e: React.PointerEvent<HTMLButtonElement>) => {
-    e.stopPropagation()
-    setActiveStickDir((cur) => (cur === dir ? null : cur))
-    onReleaseDir(dir)
+  const drag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pointer.current !== e.pointerId) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const dx = e.clientX - rect.left - rect.width / 2
+    const dy = e.clientY - rect.top - rect.height / 2
+    const radius = Math.hypot(dx, dy)
+    const power = Math.min(1, (radius - 8) / 22)
+    steer(power <= 0 ? null : { x: dx * power / radius, y: dy * power / radius })
+  }
+  const release = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pointer.current !== e.pointerId) return
+    pointer.current = null
+    steer(null)
   }
 
-  const knobTransform =
-    activeStickDir === 'up'
-      ? 'translateY(-11px)'
-      : activeStickDir === 'down'
-      ? 'translateY(11px)'
-      : activeStickDir === 'left'
-      ? 'translateX(-11px)'
-      : activeStickDir === 'right'
-      ? 'translateX(11px)'
-      : 'translate(0, 0)'
+  const knobTransform = stick ? `translate(${stick.x * 15}px, ${stick.y * 15}px)` : 'translate(0, 0)'
 
   return (
     <>
       {/* Bottom-Left Virtual Joystick */}
       <div
-        className={`pointer-events-auto absolute bottom-3 left-3 sm:bottom-4 sm:left-4 w-[88px] h-[88px] rounded-full bg-slate-950/35 backdrop-blur-md border border-white/40 shadow-[0_8px_24px_rgba(15,23,42,0.35)] flex items-center justify-center transition-opacity duration-200 ${
+        data-joystick
+        onPointerDown={e => {
+          if (pointer.current !== null || e.button !== 0) return
+          e.preventDefault()
+          pointer.current = e.pointerId
+          e.currentTarget.setPointerCapture(e.pointerId)
+          drag(e)
+        }}
+        onPointerMove={drag}
+        onLostPointerCapture={release}
+        onPointerUp={release}
+        onPointerCancel={release}
+        className={`pointer-events-auto touch-none select-none absolute bottom-3 left-3 sm:bottom-4 sm:left-4 w-[88px] h-[88px] rounded-full bg-slate-950/35 backdrop-blur-md border border-white/40 shadow-[0_8px_24px_rgba(15,23,42,0.35)] flex items-center justify-center transition-opacity duration-200 ${
           fadeLeft ? 'opacity-35 hover:opacity-100' : 'opacity-95'
         }`}
       >
@@ -89,101 +82,39 @@ export const HudControls: React.FC<HudControlsProps> = ({
           className="pointer-events-none w-8 h-8 rounded-full bg-gradient-to-b from-white to-slate-200 border border-white/90 shadow-md transition-transform duration-100"
         />
 
-        {/* Directional Hit Zones */}
-        <button
-          type="button"
-          aria-label="Move Up"
-          onPointerDown={(e) => handleDirDown('up', e)}
-          onPointerUp={(e) => handleDirUp('up', e)}
-          onPointerCancel={(e) => handleDirUp('up', e)}
-          onLostPointerCapture={(e) => handleDirUp('up', e)}
-          className="absolute top-0.5 left-1/2 -translate-x-1/2 w-8 h-7 flex items-center justify-center text-white/80 hover:text-white active:scale-90"
-        >
-          <ArrowUp className="w-3.5 h-3.5" />
-        </button>
-
-        <button
-          type="button"
-          aria-label="Move Down"
-          onPointerDown={(e) => handleDirDown('down', e)}
-          onPointerUp={(e) => handleDirUp('down', e)}
-          onPointerCancel={(e) => handleDirUp('down', e)}
-          onLostPointerCapture={(e) => handleDirUp('down', e)}
-          className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-8 h-7 flex items-center justify-center text-white/80 hover:text-white active:scale-90"
-        >
-          <ArrowDown className="w-3.5 h-3.5" />
-        </button>
-
-        <button
-          type="button"
-          aria-label="Move Left"
-          onPointerDown={(e) => handleDirDown('left', e)}
-          onPointerUp={(e) => handleDirUp('left', e)}
-          onPointerCancel={(e) => handleDirUp('left', e)}
-          onLostPointerCapture={(e) => handleDirUp('left', e)}
-          className="absolute left-0.5 top-1/2 -translate-y-1/2 w-7 h-8 flex items-center justify-center text-white/80 hover:text-white active:scale-90"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-        </button>
-
-        <button
-          type="button"
-          aria-label="Move Right"
-          onPointerDown={(e) => handleDirDown('right', e)}
-          onPointerUp={(e) => handleDirUp('right', e)}
-          onPointerCancel={(e) => handleDirUp('right', e)}
-          onLostPointerCapture={(e) => handleDirUp('right', e)}
-          className="absolute right-0.5 top-1/2 -translate-y-1/2 w-7 h-8 flex items-center justify-center text-white/80 hover:text-white active:scale-90"
-        >
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
+        {(Object.keys(arrows) as FacingDir[]).map(dir => {
+          const Arrow = arrows[dir]
+          return <button type="button" key={dir} aria-label={labels[dir]} data-dir={dir}
+            onClick={e => {
+              if (e.detail === 0) { onSteer(DELTA[dir]); onSteer(null) }
+            }}>
+            <Arrow size={16} />
+          </button>
+        })}
       </div>
 
       {/* Bottom-Right Action Buttons */}
       <div
-        className={`pointer-events-auto absolute bottom-3 right-3 sm:bottom-4 sm:right-4 flex items-end gap-2.5 transition-opacity duration-200 ${
-          fadeRight ? 'opacity-35 hover:opacity-100' : 'opacity-95'
-        }`}
+        className={`hud-actions pointer-events-auto absolute right-3 sm:right-4 flex items-end gap-2.5 opacity-95 ${fadeRight ? 'hud-actions-raised top-16' : 'bottom-3 sm:bottom-4'}`}
       >
         <button
           type="button"
-          title="Çantayı Aç [B]"
-          onClick={(e) => {
-            e.stopPropagation()
-            onOpenBag()
-          }}
-          className="w-11 h-11 rounded-full bg-slate-950/45 hover:bg-slate-900/65 backdrop-blur-md border border-white/45 text-white flex items-center justify-center shadow-lg transition-transform active:scale-95"
+          disabled={!target}
+          title={target ? `${target.name} · ${target.action}` : 'Etkileşim için yaklaş'}
+          onClick={onInteract}
+          className="hud-interact w-11 h-11 rounded-full backdrop-blur-md border flex items-center justify-center shadow-lg bg-teal-800/95 border-white/60 text-white disabled:bg-slate-950/35 disabled:text-white/50"
         >
-          <Backpack className="w-4 h-4" />
+          {target?.kind === 'npc' ? <MessageCircle size={19} /> : <Hand size={19} />}
         </button>
 
         <button
           type="button"
-          disabled={!nearbyNpc}
-          title={nearbyNpc ? `${nearbyNpc.name} ile Savaş` : 'Savaşmak için bir eğitmenin yanına yürü'}
-          onClick={(e) => {
-            e.stopPropagation()
-            if (nearbyNpc) onChallengeNearby(nearbyNpc)
-          }}
-          className={`w-11 h-11 rounded-full backdrop-blur-md border flex items-center justify-center shadow-lg transition-all ${
-            nearbyUndefeated
-              ? 'bg-amber-500/90 border-amber-200 text-white animate-pulse shadow-[0_0_16px_rgba(245,158,11,0.75)] active:scale-95'
-              : nearbyNpc
-              ? 'bg-slate-900/60 border-white/55 text-white hover:bg-slate-800/80 active:scale-95'
-              : 'bg-slate-950/30 border-white/25 text-white/40 cursor-not-allowed'
-          }`}
-        >
-          <Swords className="w-4 h-4" />
-        </button>
-
-        <button
-          type="button"
-          title={runToggle ? 'Dash ON (Shift)' : 'Dash OFF (Shift)'}
+          aria-pressed={runToggle} title={runToggle ? 'Koşmayı kapat' : 'Koşmayı aç'}
           onClick={(e) => {
             e.stopPropagation()
             onToggleRun()
           }}
-          className={`w-14 h-14 rounded-full backdrop-blur-md border-2 flex items-center justify-center transition-all active:scale-95 ${
+          className={`hud-run w-14 h-14 rounded-full backdrop-blur-md border-2 flex items-center justify-center transition-all active:scale-95 ${
             runToggle
               ? 'bg-gradient-to-br from-cyan-400 to-teal-500 border-white text-white shadow-[0_0_22px_rgba(34,211,238,0.85)] scale-105'
               : 'bg-slate-950/45 hover:bg-cyan-500/35 border-cyan-300/75 text-cyan-100 shadow-[0_0_14px_rgba(34,211,238,0.45)]'

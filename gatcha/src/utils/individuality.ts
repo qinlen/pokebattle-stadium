@@ -37,6 +37,8 @@ function unit(seed: number, salt: number): number {
   return (x >>> 0) / 4294967296
 }
 
+export { hash32, unit as seededUnit }
+
 /**
  * Bireyin görünümü yalnız `uid` üzerinden türetilir: aynı girdi her zaman aynı sonucu verir.
  * Boy hitbox, hız veya stat değiştirmez; yalnız çizim ölçeğidir.

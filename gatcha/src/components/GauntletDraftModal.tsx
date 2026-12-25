@@ -34,7 +34,7 @@ export const GauntletDraftModal: React.FC<GauntletDraftModalProps> = ({
       aria-label="Arena Gauntlet Relic Draft"
       className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-2xl rounded-3xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
+      <div className="w-full max-w-2xl max-h-full rounded-3xl bg-white border border-slate-200 shadow-2xl overflow-y-auto">
         <div className="px-6 py-4 bg-gradient-to-r from-amber-50 via-white to-teal-50 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Trophy className="w-5 h-5 text-amber-500" />

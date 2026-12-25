@@ -7,11 +7,25 @@ import {
   PokemonTemplate,
 } from '../types/battle'
 import { balanceMove } from '../utils/moveRules'
+import { hasPartnerGifs, spriteUrl } from '../utils/assetUrl'
+import fullPokedexJson from './fullPokedex.json'
 import spriteManifest from './spriteManifest.json'
 import spriteShinyManifest from './spriteShinyManifest.json'
 
+const speciesDex = new Map(fullPokedexJson.map(entry => [entry.speciesId.toLowerCase(), entry.dexNumber]))
 const LOCAL_SPRITES = new Set<number>(spriteManifest as number[])
 const LOCAL_SHINY = new Set<number>(spriteShinyManifest as number[])
+
+// Form artwork is keyed by speciesId because several forms share a national number.
+const formSprites = new Map<string, string>()
+const files = import.meta.glob<string>('../assets/forms/{front,shiny,icon}/*.{png,webp}', {
+  eager: true, import: 'default',
+})
+for (const [path, url] of Object.entries(files)) {
+  const [folder, file] = path.split('/').slice(-2)
+  const species = file.replace(/\.\w+$/, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+  if (speciesDex.has(species)) formSprites.set(folder + '/' + species, url)
+}
 
 export const ITEMS: Record<string, ItemDefinition> = {
   boots: {
@@ -750,76 +764,28 @@ export function isAlternateFormId(speciesId: string): boolean {
   return FORME_SUFFIXES.some((suffix) => id.endsWith(suffix) && id.length > suffix.length)
 }
 
-function toSpriteSlug(speciesId: string): string {
-  const id = speciesId.toLowerCase()
-  for (const suffix of FORME_SUFFIXES) {
-    if (id.endsWith(suffix) && id.length > suffix.length) {
-      return `${id.slice(0, -suffix.length)}-${suffix}`
-    }
-  }
-  return id
+export function battleSpritePath(speciesId: string, side: 'front' | 'back', dexNumber: number | undefined, shiny: boolean) {
+  if (!hasPartnerGifs) return ''
+  const species = speciesId.toLowerCase()
+  const id = formSprites.has('front/' + species) ? species : speciesDex.get(species) ?? dexNumber
+  return spriteUrl(`sprites/partner/${side === 'back' ? 'back/' : ''}${shiny ? 'shiny/' : ''}${id}`)
 }
 
 export function getSpriteUrls(speciesId: string, side: 'front' | 'back' | 'icon', dexNumber?: number, shiny = false) {
-  const slug = toSpriteSlug(speciesId)
-  const isAlternateForm = slug.includes('-')
-  // Alternatif formlar (Mega, bölgesel) için de yerel temel tür sprite'ı kullanılır; dış sunucuya istek atılmaz.
-  const local = dexNumber
-    ? shiny
-      ? LOCAL_SHINY.has(dexNumber) && side !== 'icon'
-        ? `/sprites/shiny/${dexNumber}.webp`
-        : LOCAL_SPRITES.has(dexNumber)
-          ? side === 'icon'
-            ? `/sprites/icon/${dexNumber}.webp`
-            : `/sprites/front/${dexNumber}.webp`
-          : null
-      : LOCAL_SPRITES.has(dexNumber)
-        ? side === 'icon'
-          ? `/sprites/icon/${dexNumber}.webp`
-          : `/sprites/front/${dexNumber}.webp`
-        : null
-    : null
-
-  if (shiny) {
-    const dex = `https://play.pokemonshowdown.com/sprites/dex-shiny/${slug}.png`
-    const animated = `https://play.pokemonshowdown.com/sprites/ani-shiny/${slug}.gif`
-    const artwork = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/${dexNumber}.png`
-    if (local) {
-      return { primary: local, fallback: artwork, tertiary: dex }
-    }
-    if (isAlternateForm || !dexNumber) {
-      return { primary: dex, fallback: animated, tertiary: dexNumber ? artwork : `https://play.pokemonshowdown.com/sprites/gen5-shiny/${slug}.png` }
-    }
-    return {
-      primary: artwork,
-      fallback: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/shiny/${dexNumber}.png`,
-      tertiary: dex,
-    }
+  const species = speciesId.toLowerCase()
+  const form = formSprites.get('front/' + species)
+  const variant = shiny && formSprites.get('shiny/' + species)
+  const small = formSprites.get('icon/' + species)
+  if (variant) return { primary: variant, fallback: '', tertiary: '' }
+  if (form) return { primary: side === 'icon' && small ? small : form, fallback: '', tertiary: '' }
+  const id = speciesDex.get(species) ?? (dexNumber && LOCAL_SPRITES.has(dexNumber) ? dexNumber : undefined)
+  if (!id) return { primary: '', fallback: '', tertiary: '' }
+  const front = spriteUrl(`sprites/front/${id}.webp`)
+  const icon = spriteUrl(`sprites/icon/${id}.webp`)
+  if (shiny && LOCAL_SHINY.has(id)) {
+    return { primary: spriteUrl(`sprites/shiny/${id}.webp`), fallback: front, tertiary: icon }
   }
-
-  if (dexNumber && dexNumber > 0) {
-    return {
-      primary: local ?? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dexNumber}.png`,
-      fallback: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/${dexNumber}.png`,
-      tertiary: `https://play.pokemonshowdown.com/sprites/dex/${slug}.png`,
-    }
-  }
-
-  if (side === 'back') {
-    return {
-      primary: `https://play.pokemonshowdown.com/sprites/dex/${slug}.png`,
-      fallback: dexNumber
-        ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dexNumber}.png`
-        : `https://play.pokemonshowdown.com/sprites/ani-back/${slug}.gif`,
-      tertiary: `https://play.pokemonshowdown.com/sprites/ani/${slug}.gif`,
-    }
-  }
-
-  return {
-    primary: `https://play.pokemonshowdown.com/sprites/dex/${slug}.png`,
-    fallback: dexNumber
-      ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${dexNumber}.png`
-      : `https://play.pokemonshowdown.com/sprites/ani/${slug}.gif`,
-    tertiary: `https://play.pokemonshowdown.com/sprites/ani/${slug}.gif`,
-  }
+  return side === 'icon'
+    ? { primary: icon, fallback: front, tertiary: '' }
+    : { primary: front, fallback: icon, tertiary: '' }
 }

@@ -1,3 +1,5 @@
+import type { MoveInstance } from '../types/battle'
+
 export type GiantPart = 'body' | 'wing' | 'armor'
 
 export interface GiantPartDef {
@@ -56,7 +58,8 @@ export function giantEligible(speciesId: string): boolean {
 }
 
 /** Dev olayı yalnız parça hedefi olan türlerle açılır; uygun tür yoksa olay kurulmaz. */
-export function pickGiantSpecies(candidates: string[]): string | null {
+export function pickGiantSpecies(candidates: string[], regionId?: string): string | null {
+  if (regionId === 'obsidian-mines') return candidates.find(id => ARMORED.has(id)) ?? null
   return candidates.find(giantEligible) ?? null
 }
 
@@ -95,6 +98,7 @@ export interface GiantHitInput {
   hit: boolean
   damage: number
   turn: number
+  canDamageShield?: boolean
 }
 
 export interface GiantHitResult {
@@ -107,12 +111,12 @@ export interface GiantHitResult {
  * Bir çoklu vuruş, parçacık, tepkime veya ek günlük satırı tek eylemde bir parça ilerlemesi verir.
  * Iska, bağışıklık ve tur sonu hasarı ilerletmez. Kalkan kapalıysa zırh seçeneği gösterilmez.
  */
-export function applyGiantHit({ state, part, hit, damage }: GiantHitInput): GiantHitResult {
+export function applyGiantHit({ state, part, hit, damage, turn, canDamageShield = true }: GiantHitInput): GiantHitResult {
   if (!hit || damage <= 0) return { state, shieldDelta: 0, interrupted: false }
   if (!state.parts.includes(part)) return { state, shieldDelta: 0, interrupted: false }
 
   if (part === 'wing') {
-    const interrupted = state.preparation === 'announced'
+    const interrupted = state.preparation === 'announced' && !preparationResolves(state, turn)
     return {
       state: {
         ...state,
@@ -125,7 +129,7 @@ export function applyGiantHit({ state, part, hit, damage }: GiantHitInput): Gian
   }
 
   if (part === 'armor') {
-    if (!state.parts.includes('armor')) return { state, shieldDelta: 0, interrupted: false }
+    if (state.armorOpen || state.shieldBonus) return { state, shieldDelta: 0, interrupted: false }
     const armorHits = state.armorHits + 1
     return {
       state: { ...state, armorHits, armorOpen: armorHits >= 2 },
@@ -135,7 +139,7 @@ export function applyGiantHit({ state, part, hit, damage }: GiantHitInput): Gian
   }
 
   // Gövde: açılmış eklem sonraki uygun gövde vuruşunda kalkana bir defa +1 ekler.
-  if (state.armorOpen && state.shieldBonus === 0) {
+  if (canDamageShield && state.armorOpen && state.shieldBonus === 0) {
     return {
       state: { ...state, armorOpen: false, shieldBonus: 1, armorHits: 0 },
       shieldDelta: 1,
@@ -159,6 +163,20 @@ export const PREPARATION_RESOLVE_TURN = 3
 export function preparationResolves(state: GiantState, turn: number): boolean {
   if (state.preparation !== 'announced') return false
   return turn >= Math.max(state.preparationTurn + 1, PREPARATION_RESOLVE_TURN)
+}
+
+export function prepareGiantMove(moves: MoveInstance[]) {
+  return moves.filter(m => m.pp > 0 && m.category !== 'Status' && m.power && !m.isSelfKO &&
+    m.id !== 'fakeout' && m.id !== 'firstimpression').sort((a, b) => (b.power ?? 0) - (a.power ?? 0))[0]
+}
+
+export function giantMovePlan(state: GiantState | null, moves: MoveInstance[], turn: number) {
+  if (!state?.announcedMoveId || state.preparation === 'resolved') return { moves, forced: null }
+  const move = moves.find(m => m.id === state.announcedMoveId && m.pp > 0)
+  if (!move) return { moves, forced: null }
+  if (preparationResolves(state, turn)) return { moves, forced: move }
+  if (turn > Math.max(state.preparationTurn + 1, PREPARATION_RESOLVE_TURN)) return { moves, forced: null }
+  return { moves: moves.filter(m => m.id !== move.id), forced: null }
 }
 
 export function clearGiantTransient(state: GiantState): GiantState {

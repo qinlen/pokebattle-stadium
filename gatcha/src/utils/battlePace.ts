@@ -14,9 +14,21 @@ try {
   if (saved === 'fast' || saved === 'rapid') current = saved
 } catch { /* Depolama kapalıysa tercih bu oturumda geçerli. */ }
 
+const listeners = new Set<() => void>()
+
 export const battlePace = () => battlePaces[current]
-export function cycleBattlePace() {
-  current = current === 'normal' ? 'fast' : current === 'fast' ? 'rapid' : 'normal'
+export const getBattlePace = (): BattlePace => current
+export function setBattlePace(next: BattlePace) {
+  if (next === current) return
+  current = next
   try { localStorage.setItem(key, current) } catch { /* Oturum içi tercih korunur. */ }
+  for (const listener of listeners) listener()
+}
+export function subscribeBattlePace(listener: () => void) {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+export function cycleBattlePace() {
+  setBattlePace(current === 'normal' ? 'fast' : current === 'fast' ? 'rapid' : 'normal')
   return battlePace()
 }

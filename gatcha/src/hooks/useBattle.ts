@@ -26,10 +26,12 @@ import {
   moveImmunityReason,
   pickBotMove,
   resolveMoveEffects,
+  shouldBotSwitch,
   shouldFoeAwaken,
   tickMegaTurns,
   turnOrder, custapReady,
 } from '../utils/battleEngine'
+import type { ArenaTerrainKind } from '../utils/arenaTerrain'
 import { moveUnavailable, resolveActionStatus, statusBlocked, targetsOpponent } from '../utils/moveRules'
 import { battlePace } from '../utils/battlePace'
 import type { giantMovePlan } from '../utils/giantTargets'
@@ -87,6 +89,8 @@ interface UseBattleOptions {
   resonance: ResonanceState
   difficulty: BotDifficulty
   playerHasRocks: boolean
+  foeHasRocks?: boolean
+  arenaTerrain?: ArenaTerrainKind | null
   stance: StanceType
   tacticalMode: boolean
   relicIds: string[]
@@ -109,7 +113,7 @@ interface UseBattleOptions {
   onShieldBreak?: (side: 'player' | 'foe') => void
   onTurnComplete?: (team: PokemonInstance[]) => void
   onFaint?: (side: 'player' | 'foe') => void
-  onPlayerHit?: (move: MoveInstance, damage: number, canDamageShield: boolean) => number
+  onPlayerHit?: (move: MoveInstance, damage: number, canDamageShield: boolean) => number | { shieldBonus?: number; extraDamage?: number }
   onFoeAwaken?: (mon: PokemonInstance) => void
   /** Ayna yansıması: kopyalanan hamle bir sonraki rakip eyleminde zorunlu kullanılır. */
   mirrorReflection?: MoveInstance | null
@@ -120,6 +124,7 @@ interface UseBattleOptions {
   handleFoeReplacement: (
     fTeam: PokemonInstance[],
     currentTurn: number,
+    forcedIndex?: number,
   ) => Promise<FoeReplacement>
   applyEndOfTurnEffects: (
     pTeam: PokemonInstance[],
@@ -194,6 +199,8 @@ export function useBattle(options: UseBattleOptions): BattleState {
     resonance,
     difficulty,
     playerHasRocks,
+    foeHasRocks = false,
+    arenaTerrain = null,
     stance,
     tacticalMode,
     relicIds,
@@ -246,13 +253,19 @@ export function useBattle(options: UseBattleOptions): BattleState {
   const [timerPaused, setTimerPaused] = useState(false)
   const turnTokenRef = useRef(0)
   const knownAbilities = useRef(new Map<string, string>())
+  const lastBotSwitchTurnRef = useRef(-10)
   const firstFoeUid = foeTeam[0]?.uid
-  useEffect(() => { knownAbilities.current.clear() }, [firstFoeUid])
+  useEffect(() => {
+    knownAbilities.current.clear()
+    lastBotSwitchTurnRef.current = -10
+  }, [firstFoeUid])
   const [resolvedIndex, setResolvedIndex] = useState(0)
   const [comboPulse, setComboPulse] = useState(false)
 
-  const weatherRef = useRef(weather)
+    const weatherRef = useRef(weather)
   useEffect(() => { weatherRef.current = weather }, [weather])
+  const arenaTerrainRef = useRef<ArenaTerrainKind | null>(arenaTerrain)
+  useEffect(() => { arenaTerrainRef.current = arenaTerrain }, [arenaTerrain])
 
   const eventSequence = useRef(0)
   const appendLog = useCallback((entry: Omit<LogEntry, 'id'>) => {
@@ -393,6 +406,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
       overdriveActive: attackerSide === 'player' && useOverdrive,
       relicIds: attackerSide === 'player' ? relicIds : [],
       defenderHasMatrix: defSide === 'player' && relicIds.includes('aegisMatrix'),
+      arenaTerrain: arenaTerrainRef.current,
     })
     const moveId = move.id.toLowerCase()
     const isOverheat = attackerSide === 'player' && moveId === 'overheat' && CHARMANDER_FORMS.has(attacker.speciesId)
@@ -578,11 +592,16 @@ export function useBattle(options: UseBattleOptions): BattleState {
       setResonance(prev => ({ lastType: nextFieldType, appliedAtTurn: currentTurn, sourceUid: attacker.uid,
         comboCount: prev.comboCount + Number(!!result.reaction) }))
     }
-    const newDefHp = Math.max(0, defender.currentHp - result.damage)
+    const baseDefHp = Math.max(0, defender.currentHp - result.damage)
+    const baseDefFainted = baseDefHp <= 0
+    const baseCanDamageShield = tacticalMode && !baseDefFainted && defender.shield > 0 && !defender.brokenTurns
+    const hitPayload = attackerSide === 'player' && result.damage > 0 && !result.missed
+      ? onPlayerHit?.(move, result.damage, baseCanDamageShield) : undefined
+    const bonus = typeof hitPayload === 'number' ? hitPayload : (hitPayload?.shieldBonus ?? 0)
+    const extraDamage = typeof hitPayload === 'object' && hitPayload ? (hitPayload.extraDamage ?? 0) : 0
+    const newDefHp = Math.max(0, baseDefHp - extraDamage)
     const defFainted = newDefHp <= 0
     const canDamageShield = tacticalMode && !defFainted && defender.shield > 0 && !defender.brokenTurns
-    const bonus = attackerSide === 'player' && result.damage > 0 && !result.missed
-      ? onPlayerHit?.(move, result.damage, canDamageShield) ?? 0 : 0
 
     let nextShield = defender.shield
     let nextBrokenTurns = defender.brokenTurns
@@ -611,7 +630,12 @@ export function useBattle(options: UseBattleOptions): BattleState {
       itemConsumed: defender.itemConsumed || result.triggeredSash,
     }
 
-    const lostHp = defender.currentHp - newDefHp
+    if (attackerSide === 'foe' && result.damage > 0 && defender.currentHp === defender.maxHp &&
+      (defender.ability.id === 'multiscale' || defender.ability.id === 'shadowshield')) {
+      knownAbilities.current.set(defender.uid, defender.ability.id)
+    }
+
+    const lostHp = defender.currentHp - baseDefHp
     const dmgLabel = `-${lostHp} HP`
     const subLabel = [
       result.isCrit && 'Kritik vuruş',
@@ -628,6 +652,9 @@ export function useBattle(options: UseBattleOptions): BattleState {
         : 'damage'
 
     spawnFloatingText(defSide, dmgLabel, tone, subLabel)
+    if (extraDamage > 0) {
+      spawnFloatingText(defSide, `-${extraDamage} HP`, 'super', 'Can Dostu Yankısı')
+    }
 
     if (result.reaction) {
       appendLog({
@@ -687,6 +714,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     }
 
     if (result.triggeredSturdy) {
+      if (attackerSide === 'foe') knownAbilities.current.set(defender.uid, defender.ability.id)
       appendLog({
         turn: currentTurn,
         side: defSide === 'player' ? 'you' : 'foe',
@@ -864,9 +892,16 @@ export function useBattle(options: UseBattleOptions): BattleState {
     if (giantPlan.forced) return giantPlan.forced
     if (giantPlan.moves !== foe.moves && !giantPlan.moves.some(m => m.pp > 0)) return null
     return pickBotMove({ ...foe, moves: giantPlan.moves }, player, difficulty, playerHasRocks,
-      { tacticalMode, weather: weatherRef.current, lastFieldType: resonance.lastType, defenderStance: stance },
-      knownAbilities.current.get(player.uid) === player.ability.id)
-  }, [mirrorReflection, giantPlan, difficulty, playerHasRocks, tacticalMode, resonance.lastType, stance])
+      {
+        tacticalMode,
+        weather: weatherRef.current,
+        lastFieldType: resonance.lastType,
+        defenderStance: stance,
+        arenaTerrain: arenaTerrainRef.current,
+      },
+      knownAbilities.current.get(player.uid) === player.ability.id,
+      foeHasRocks)
+  }, [mirrorReflection, giantPlan, difficulty, playerHasRocks, foeHasRocks, tacticalMode, resonance.lastType, stance])
 
   const resolveFoeTurn = useCallback(async (team: PokemonInstance[], index: number, token: number) => {
     setResolvedIndex(0)
@@ -896,11 +931,68 @@ export function useBattle(options: UseBattleOptions): BattleState {
       let pTeam = [...playerTeam]
       let fTeam = [...foeTeam]
       const pIdx = playerActiveIndex
-      const fIdx = foeActiveIndex
+      let fIdx = foeActiveIndex
       const currentTurn = turn
       const useOverdrive = overdriveActive
       let fieldType = resonance.lastType
       let comboCount = resonance.comboCount
+
+      // Pro/Master botlar ağır dezavantajlı eşleşmede taktik değişim yapabilir (döngü korumalı).
+      if (!mirrorReflection && !giantPlan.forced && fTeam.length > 1) {
+        const switchTo = shouldBotSwitch(
+          fTeam,
+          fIdx,
+          pTeam[pIdx],
+          difficulty,
+          rocks.current.foe,
+          {
+            tacticalMode,
+            weather: weatherRef.current,
+            lastFieldType: fieldType,
+            defenderStance: stance,
+            arenaTerrain: arenaTerrainRef.current,
+          },
+          lastBotSwitchTurnRef.current,
+          currentTurn,
+        )
+        if (switchTo !== null && switchTo !== fIdx) {
+          lastBotSwitchTurnRef.current = currentTurn
+          const rep = await handleFoeReplacement(fTeam, currentTurn, switchTo)
+          if (token !== turnTokenRef.current) return
+          fTeam = rep.fTeam
+          fIdx = rep.nextFoeIdx
+          if (rep.allDefeated) {
+            await completeTurn(pTeam, fTeam, pIdx, fIdx, currentTurn, token, useOverdrive)
+            return
+          }
+          if (!fTeam[fIdx].fainted) {
+            const res = await executeSingleAttack(
+              'player',
+              move,
+              pTeam,
+              fTeam,
+              pIdx,
+              fIdx,
+              currentTurn,
+              useOverdrive,
+              fieldType,
+              true,
+            )
+            pTeam = res.pTeam
+            fTeam = res.fTeam
+            fieldType = res.nextFieldType
+            if (res.triggeredReaction) comboCount += 1
+            setResolvedIndex(2)
+          }
+          if (comboCount > resonance.comboCount) {
+            setComboPulse(true)
+            soundEngine.playResonance()
+            window.setTimeout(() => setComboPulse(false), 700)
+          }
+          await completeTurn(pTeam, fTeam, pIdx, fIdx, currentTurn, token, useOverdrive)
+          return
+        }
+      }
 
       const foeMove = chooseFoeMove(fTeam[fIdx], pTeam[pIdx])
 
@@ -1030,9 +1122,13 @@ export function useBattle(options: UseBattleOptions): BattleState {
       battleMoves,
       busyRef,
       chooseFoeMove,
+      difficulty,
       executeSingleAttack,
       foeActiveIndex,
       foeTeam,
+      giantPlan.forced,
+      handleFoeReplacement,
+      mirrorReflection,
       overdriveActive,
       phase,
       playerActiveIndex,
@@ -1040,6 +1136,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
       relicIds,
       resonance.comboCount,
       resonance.lastType,
+      rocks,
       setHoveredMoveIdx,
       setPhase,
       setSwitchMode,

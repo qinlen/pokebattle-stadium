@@ -27,6 +27,14 @@ describe('rememberWild', () => {
     expect(list.map((e) => e.uid)).toEqual(['b', 'c'])
   })
 
+  it('iki kişilik sınırı bölgeler arasında paylaşmaz', () => {
+    const list = rememberWild([base('a'), base('b')], {
+      uid: 'c', speciesId: 'eevee', level: 5, regionId: 'verdant-meadow', now: 20, shieldBreaks: 2,
+    })
+    expect(list.map(e => e.uid)).toEqual(['a', 'b', 'c'])
+    expect(list[2].shieldBreaks).toBe(2)
+  })
+
   it('aynı kimlikteki kaydı yerinde günceller', () => {
     let list = rememberWild([], { uid: 'a', speciesId: 'magikarp', level: 5, regionId: 'azure-coast', now: 0 })
     list = rememberWild(list, { uid: 'a', speciesId: 'magikarp', level: 9, regionId: 'azure-coast', now: 100 })

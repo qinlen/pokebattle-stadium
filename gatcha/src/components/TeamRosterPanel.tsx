@@ -1,8 +1,9 @@
 import { switchPreview } from '../utils/battleEngine'
+import { getTypeEffectiveness } from '../data/typeChart'
 import React from 'react'
 import { Users } from 'lucide-react'
 import { statNames, statusNames } from '../utils/moveRules'
-import { PokemonInstance, StageKey, ThemeMode } from '../types/battle'
+import { PokemonInstance, PokemonType, StageKey, ThemeMode } from '../types/battle'
 import { PokemonSprite } from './PokemonSprite'
 import { ItemBadgeIcon } from './TypeIcons'
 
@@ -13,8 +14,21 @@ interface TeamRosterPanelProps {
   switchMode: boolean
   disabled: boolean
   themeMode?: ThemeMode
+  foeTypes?: PokemonType[]
   entry: { rocks: boolean, tactical: boolean, forced: boolean, charge: number, burst: boolean }
   onSelectSwitch: (index: number) => void
+}
+
+function getMatchupHint(mon: PokemonInstance, foeTypes?: PokemonType[]) {
+  if (!foeTypes?.length) return null
+  const worstIncoming = foeTypes.reduce((max, t) => Math.max(max, getTypeEffectiveness(t, mon.types)), 0)
+  const hasSuperMove = mon.moves.some(
+    (m) => m.category !== 'Status' && m.pp > 0 && getTypeEffectiveness(m.type, foeTypes) >= 2,
+  )
+  if (hasSuperMove && worstIncoming <= 1) return { kind: 'good' as const, label: 'Avantajlı' }
+  if (worstIncoming >= 2) return { kind: 'weak' as const, label: 'Zayıf' }
+  if (worstIncoming <= 0.5) return { kind: 'resist' as const, label: 'Dirençli' }
+  return null
 }
 
 function getHpColor(ratio: number) {
@@ -30,6 +44,7 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
   switchMode,
   disabled,
   themeMode = 'pastel',
+  foeTypes,
   entry, onSelectSwitch,
 }) => {
   const isCyber = themeMode === 'cyber'
@@ -114,9 +129,18 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1.5">
                     <span className={`font-bold text-ui-sm truncate ${isCyber ? 'text-slate-100' : 'text-slate-800'}`}>
-                      {mon.name} <small>Sv. {mon.level}</small>
+                      {mon.name} <small>Lv. {mon.level}</small>
                     </span>
-                    {mon.fainted ? <span className="text-xs font-bold">Baygın</span> : isOut ? (
+                    <div className="flex items-center gap-1 shrink-0">
+                      {!isOut && !mon.fainted && (() => {
+                        const m = getMatchupHint(mon, foeTypes)
+                        return m ? (
+                          <span className="matchup-chip" data-matchup={m.kind}>
+                            {m.label}
+                          </span>
+                        ) : null
+                      })()}
+                      {mon.fainted ? <span className="text-xs font-bold">Baygın</span> : isOut ? (
                       <span className="px-2 py-0.5 rounded-full bg-[#1C8E99] text-white text-[10px] font-extrabold tracking-wide">
                         AKTİF
                       </span>
@@ -130,6 +154,7 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
                         {statusNames[mon.status]}
                       </span>
                     )}
+                    </div>
                   </div>
 
                   {/* HP Bar */}

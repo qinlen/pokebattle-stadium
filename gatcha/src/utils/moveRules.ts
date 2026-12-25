@@ -1,5 +1,11 @@
 import type { MoveDefinition, MoveInstance, MovePreview, PokemonInstance, StageKey, StatusCondition, WeatherBiome } from '../types/battle'
 
+export function moveUnavailable(move: MoveInstance | undefined, hasActed = false) {
+  if (!move || move.pp <= 0) return 'Kullanım bitti'
+  if (hasActed && (move.id === 'fakeout' || move.id === 'firstimpression')) return 'Yalnız ilk hamlede'
+  return ''
+}
+
 type Changes = Partial<Record<StageKey, number>>
 export const statNames: Record<StageKey, string> = {
   atk: 'fiziksel saldırı', def: 'fiziksel savunma', spa: 'özel saldırı', spd: 'özel savunma', spe: 'hız',
@@ -225,6 +231,10 @@ export function supportHealing(move: MoveDefinition, rank = 1) {
 export function rankBonusText(move: MoveDefinition, rank: number) {
   const steps = rank - 1
   if (!steps) return 'Temel seviye'
+  if (['endeavor', 'fissure', 'guillotine', 'horndrill', 'sheercold'].includes(move.id))
+    return `+${steps * 2} PP · Hasar koşulları değişmez`
+  if (['nightshade', 'seismictoss', 'superfang', 'ruination', 'naturesmadness', 'finalgambit'].includes(move.id))
+    return `+%${steps * 10} temel hasar · +${steps * 2} PP`
   const effect = move.category === 'Status' ? `Başarılı hamlede +%${steps * 5} can` : `+%${steps * 10} güç`
   const shield = rank === 3 && move.category !== 'Status' ? ' · Kalkan kırarsa 1 ek puan kırar' : ''
   return `${effect} · +${steps * 2} PP${shield}`
@@ -238,6 +248,29 @@ export function canApplyStatus(mon: PokemonInstance, condition: Exclude<StatusCo
   if (condition === 'SLP') return !['insomnia', 'vitalspirit'].includes(mon.ability.id)
   if (condition === 'FRZ') return !mon.types.includes('Ice')
   return !mon.types.includes('Steel') && !mon.types.includes('Poison')
+}
+
+export const STAGE_LIMIT_REASON = 'Kademe sınırı'
+
+export function statusBlocked(user: PokemonInstance, foe: PokemonInstance, move: MoveDefinition, rocks = false) {
+  if (move.category !== 'Status') return null
+  if (move.id === 'thunderwave' && foe.types.includes('Ground')) return 'Yer bağışık'
+  if (['spore', 'sleeppowder', 'stunspore', 'poisonpowder', 'leechseed'].includes(move.id) && foe.types.includes('Grass')) return 'Çimen bağışık'
+  if (move.id === 'leechseed' && foe.seeded) return 'Zaten tohumlu'
+  if (move.setsHazard && rocks && !move.foeStatChange && !move.selfStatChange) return 'Tuzak kurulu'
+  if (move.clearsHazards || moveWeather[move.id] || move.setsHazard) return null
+  if (move.statusEffect && canApplyStatus(foe, move.statusEffect.condition)) return null
+  if (move.curesStatus && user.status !== 'none') return null
+  if (move.healPercent && user.currentHp < user.maxHp) return null
+  const boost = boostForMoveset(move, user.moves)
+  if (boost || move.foeStatChange) {
+    if (boost && changeStages(user, boost).labels.length) return null
+    if (move.foeStatChange && changeStages(foe, move.foeStatChange).labels.length) return null
+    return STAGE_LIMIT_REASON
+  }
+  if (move.statusEffect) return foe.status !== 'none' ? 'Durum etkisi var' : 'Bağışık'
+  if (move.healPercent) return 'Can dolu'
+  return null
 }
 
 export const SLEEP_WAKE_CHANCE = 1 / 3

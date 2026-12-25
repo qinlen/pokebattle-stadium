@@ -141,4 +141,11 @@ describe('SoundEngine tür sesi ve erişilebilirlik', () => {
     engine.stopAmbience()
     expect(engine.currentAmbience).toBeNull()
   })
+
+  it('ortam sesi seviyesini saklar ve geri okur', () => {
+    const engine = new SoundEngine()
+    engine.setVolume('ambience', 0.3)
+    expect(stored().ambience).toBe(0.3)
+    expect(new SoundEngine().getVolumes().ambience).toBe(0.3)
+  })
 })

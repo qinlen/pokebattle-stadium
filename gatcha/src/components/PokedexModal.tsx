@@ -1,7 +1,18 @@
+import { MoveIcon } from './MoveIcon'
+import { ItemIcon } from './ItemIcon'
+import { TYPE_PALETTE } from '../data/typePalette'
+import { EvolutionArt } from './AdventureArt'
+import { RarityBadge } from './RarityBadge'
+import { speciesTier } from '../utils/gachaPool'
+import { rarityOdds } from '../utils/gacha'
+import type { EncounterTier } from '../types/battle'
 import { useMenuLayer } from '../hooks/useMenuLayer'
+import { useI18n } from '../i18n'
 import React, { useMemo, useState } from 'react'
 import {
-  BookOpen,
+  ArrowLeft,
+  Eye,
+  SlidersHorizontal,
   Columns3,
   Dices,
   Search,
@@ -15,12 +26,13 @@ import {
   FULL_POKEDEX,
   getAbilityDefinition,
   getAllDatabaseMoves,
+  getMoveById,
   rollRandomTeam,
 } from '../data/fullPokedexDb'
-import { DEFAULT_PLAYER_TEAM, ITEMS } from '../data/pokemonData'
+import { DEFAULT_PLAYER_TEAM, getSpriteUrls, ITEMS } from '../data/pokemonData'
 import { usePokedexLore } from '../data/pokedexLore'
 import { describeMove } from '../utils/moveRules'
-import { TYPE_STYLES } from '../data/typeChart'
+import { TYPE_STYLES, typeNames } from '../data/typeChart'
 import {
   PokemonInstance,
   PokemonTemplate,
@@ -31,6 +43,14 @@ import { PokemonSprite } from './PokemonSprite'
 import { PokemonComparison } from './PokemonComparison'
 import { ivQuality, statRows } from '../utils/pokemonStats'
 import { ItemBadgeIcon, TypeIcon } from './TypeIcons'
+import { habitatFor, habitatSummary, periodText, regionRequirement, regionUnlocked } from '../utils/habitat'
+import { chanceLabel, tierLabel } from '../data/encounters'
+import {
+  masteredSpeciesCount,
+  RESEARCH_MOVE_TARGET,
+  researchProgress,
+  type ResearchRecord,
+} from '../utils/pokedexResearch'
 
 interface PokedexModalProps {
   open: boolean
@@ -41,12 +61,13 @@ interface PokedexModalProps {
   currentPlayerTeam: PokemonTemplate[]
   currentOpponentTeam: PokemonTemplate[]
   discoveryMap?: Record<string, PokedexDiscoveryStatus>
+  research?: ResearchRecord
   isRpgMode?: boolean
   arenaEnabled?: boolean
+  badges?: string[]
+  onTravelRegion?: (regionId: string) => void
   onClose: () => void
   onApplyTeams: (playerTeam: PokemonTemplate[], opponentTeam: PokemonTemplate[]) => void
-  /** PC kutusundaki bir bireyi serbest bırakır. */
-  onReleasePokemon?: (uid: string) => void
 }
 
 const ALL_TYPES: PokemonType[] = [
@@ -70,9 +91,25 @@ const ALL_TYPES: PokemonType[] = [
   'Fairy',
 ]
 
-type SortKey = 'dex' | 'bst' | typeof statRows[number]['key']
+type SortKey = 'known' | 'dex' | 'bst' | typeof statRows[number]['key']
 type DexView = 'dex' | 'compare' | 'builder'
 const speciesCount = new Set(FULL_POKEDEX.map(p => p.dexNumber)).size
+
+function DexPortrait({ mon, shiny }: { mon: PokemonTemplate; shiny: boolean }) {
+  const [showShiny, setShowShiny] = useState(shiny)
+  return (
+    <div className="dex-feature" data-element={mon.types[0]}>
+      <span>#{String(mon.dexNumber).padStart(4, '0')}</span>
+      <RarityBadge mon={mon} />
+      <PokemonSprite key={Number(showShiny)} speciesId={mon.speciesId} name={mon.name}
+        dexNumber={mon.dexNumber} side="front" still shiny={showShiny} className="dex-portrait" />
+      <button type="button" className="dex-variant" aria-pressed={showShiny}
+        onClick={() => setShowShiny(value => !value)}>
+        <Sparkles size={14} /> Shiny
+      </button>
+    </div>
+  )
+}
 
 export const PokedexModal: React.FC<PokedexModalProps> = ({
   open,
@@ -83,18 +120,23 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
   currentPlayerTeam,
   currentOpponentTeam,
   discoveryMap,
+  research,
   isRpgMode = false,
   arenaEnabled = false,
+  badges = [],
+  onTravelRegion,
   onClose,
   onApplyTeams,
-  onReleasePokemon,
 }) => {
   const lore = usePokedexLore()
   const abilitiesOf = (mon: PokemonTemplate) => lore?.abilities[mon.speciesId] ?? mon.allAbilities ?? []
+  const { t } = useI18n()
   const [search, setSearch] = useState('')
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const gridPanel = React.useRef<HTMLDivElement>(null)
   const [genFilter, setGenFilter] = useState<'all' | number>('all')
   const [typeFilter, setTypeFilter] = useState<'all' | PokemonType>('all')
-  const [rarityFilter, setRarityFilter] = useState<'all' | 'Legendary' | 'Rare' | 'Standard' | 'NFE'>('all')
+  const [rarityFilter, setRarityFilter] = useState<'all' | EncounterTier | 'NFE'>('all')
   const [status, setStatus] = useState('all')
   const [view, setView] = useState<DexView>('dex')
   const [selected, setSelected] = useState<string[]>([])
@@ -102,11 +144,18 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
   const [compact, setCompact] = useState(() => window.innerWidth < 768)
   React.useEffect(() => {
     const query = window.matchMedia('(min-width: 768px)')
-    const resize = () => setCompact(!query.matches)
+    const resize = () => {
+      setCompact(!query.matches)
+      // İki sütuna geçildiğinde tek sütunlu görünümün ayrıntı seçimini sıfırla.
+      if (query.matches) setShowDetail(false)
+    }
     query.addEventListener('change', resize)
     return () => query.removeEventListener('change', resize)
   }, [])
   const builder = arenaEnabled && (!isRpgMode || view === 'builder')
+  const shinyForms = useMemo(() => new Set(
+    [...party, ...pcBox].filter(mon => mon.shiny).map(mon => mon.speciesId),
+  ), [party, pcBox])
   const progress = useMemo(() => {
     const seen = new Set<number>()
     const caught = new Set<number>()
@@ -120,11 +169,13 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
 
   React.useEffect(() => {
     if (!open) return
+    setFiltersOpen(false)
     setView(compareUid ? 'compare' : 'dex')
     setSelected(compareUid ? (comparePartnerUid ? [compareUid, comparePartnerUid] : [compareUid]) : [])
     setShowDetail(false)
   }, [open, compareUid, comparePartnerUid])
-  const [sortBy, setSortBy] = useState<SortKey>('dex')
+  const defaultSort = isRpgMode ? 'known' : 'dex'
+  const [sortBy, setSortBy] = useState<SortKey>(defaultSort)
   const [selectedMon, setSelectedMon] = useState<PokemonTemplate>(() => {
     if (isRpgMode && discoveryMap) {
       const firstDiscovered = FULL_POKEDEX.find(
@@ -134,17 +185,6 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
     }
     return FULL_POKEDEX[0]
   })
-
-  React.useEffect(() => {
-    if (!open || !isRpgMode || !discoveryMap) return
-    const curStatus = discoveryMap[selectedMon.speciesId] || 'unseen'
-    if (curStatus === 'unseen') {
-      const firstDiscovered = FULL_POKEDEX.find(
-        (p) => discoveryMap[p.speciesId] === 'caught' || discoveryMap[p.speciesId] === 'seen',
-      )
-      if (firstDiscovered) setSelectedMon(firstDiscovered)
-    }
-  }, [discoveryMap, isRpgMode, open, selectedMon.speciesId])
 
   const [draftPlayer, setDraftPlayer] = useState<PokemonTemplate[]>(currentPlayerTeam)
   const [draftOpponent, setDraftOpponent] = useState<PokemonTemplate[]>(currentOpponentTeam)
@@ -159,38 +199,40 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
 
   const allMoves = useMemo(() => getAllDatabaseMoves(), [])
 
-  const filteredList = useMemo(() => {
-    const q = search.trim().toLowerCase().replace(/^#0*/, '')
+  const { entries: filteredList, hiddenForms } = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const dexNumber = /^#?\d+$/.test(q) ? Number(q.replace('#', '')) : null
+    const stateOf = (mon: PokemonTemplate): PokedexDiscoveryStatus =>
+      !isRpgMode || !discoveryMap ? 'caught' : discoveryMap[mon.speciesId] ?? 'unseen'
     const list = FULL_POKEDEX.filter((p) => {
-      const discStatus: PokedexDiscoveryStatus =
-        !isRpgMode || !discoveryMap ? 'caught' : discoveryMap[p.speciesId] || 'unseen'
+      const discStatus = stateOf(p)
       if (isRpgMode && status !== 'all' && (status === 'known' ? discStatus === 'unseen' : discStatus !== status)) return false
       if (genFilter !== 'all' && p.gen !== genFilter) return false
       if (typeFilter !== 'all' && !p.types.includes(typeFilter)) return false
       if (rarityFilter === 'NFE' && !p.isNfe) return false
       if (
-        (rarityFilter === 'Legendary' || rarityFilter === 'Rare' || rarityFilter === 'Standard') &&
-        p.rarity !== rarityFilter
+        rarityFilter !== 'all' && rarityFilter !== 'NFE' && speciesTier(p.speciesId) !== rarityFilter
       ) {
         return false
       }
       if (q) {
-        if (isRpgMode && discStatus === 'unseen') {
-          return String(p.dexNumber).includes(q)
-        }
+        if (dexNumber !== null) return p.dexNumber === dexNumber
+        if (isRpgMode && discStatus === 'unseen') return false
         const hitName = p.name.toLowerCase().includes(q)
-        const hitDex = String(p.dexNumber).includes(q)
         const hitAbility =
           p.ability.name.toLowerCase().includes(q) ||
           Boolean((lore?.abilities[p.speciesId] ?? p.allAbilities)?.some((a) => a.toLowerCase().includes(q)))
-        const hitMove = p.moves.some((m) => m.name.toLowerCase().includes(q))
-        if (!hitName && !hitDex && !hitAbility && !hitMove) return false
+        const hitMove = p.moves.some(m => m.name.toLowerCase().includes(q)) ||
+          Object.keys(p.learnset ?? {}).some(id => getMoveById(id)?.name.toLowerCase().includes(q))
+        if (!hitName && !hitAbility && !hitMove) return false
       }
       return true
     })
 
     list.sort((a, b) => {
       switch (sortBy) {
+        case 'known':
+          return Number(stateOf(a) === 'unseen') - Number(stateOf(b) === 'unseen') || a.dexNumber - b.dexNumber
         case 'bst':
           return (b.bst || 0) - (a.bst || 0)
         case 'dex':
@@ -199,8 +241,33 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
           return (b.baseStats?.[sortBy] ?? 0) - (a.baseStats?.[sortBy] ?? 0)
       }
     })
-    return list
+    const hiddenForms = new Map<string, number>()
+    const entries = list.filter(mon => {
+      if (stateOf(mon) !== 'unseen') return true
+      // Combine only identical silhouettes, never distinct artwork with the same number.
+      const art = getSpriteUrls(mon.speciesId, 'front', mon.dexNumber).primary
+      const count = hiddenForms.get(art) ?? 0
+      hiddenForms.set(art, count + 1)
+      return !count
+    })
+    return { entries, hiddenForms }
   }, [status, discoveryMap, genFilter, isRpgMode, lore, rarityFilter, search, sortBy, typeFilter])
+
+  const filterCount = [genFilter, typeFilter, rarityFilter, status].filter(value => value !== 'all').length + Number(sortBy !== defaultSort)
+  const selectionVisible = filteredList.some(mon => mon.speciesId === selectedMon.speciesId)
+    && (!isRpgMode || !discoveryMap || ['caught', 'seen'].includes(discoveryMap[selectedMon.speciesId]))
+  React.useEffect(() => {
+    if (builder || selectionVisible) return
+    const first = filteredList.find(mon => !isRpgMode || !discoveryMap || ['caught', 'seen'].includes(discoveryMap[mon.speciesId]))
+    if (first) {
+      setSelectedMon(first)
+      setSelected([])
+    }
+  }, [builder, selectionVisible, filteredList, isRpgMode, discoveryMap])
+  React.useLayoutEffect(() => {
+    if (gridPanel.current) gridPanel.current.scrollTop = 0
+    setLimit(48)
+  }, [genFilter, typeFilter, rarityFilter, status, sortBy, search, filtersOpen])
 
   const filteredMoves = useMemo(() => {
     const q = moveSearch.trim().toLowerCase()
@@ -209,6 +276,8 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
       .filter((m) => m.name.toLowerCase().includes(q) || m.type.toLowerCase().includes(q))
       .slice(0, 60)
   }, [allMoves, moveSearch])
+
+  const masteredCount = useMemo(() => (research ? masteredSpeciesCount(research) : 0), [research])
 
   if (!open) return null
 
@@ -241,6 +310,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
 
   const owned = [...party, ...pcBox].filter(p => p.speciesId === selectedMon.speciesId)
     .sort((a, b) => ivQuality(b.ivs).total - ivQuality(a.ivs).total)
+  const habitat = habitatFor(selectedMon.speciesId)
 
   const bs = selectedMon.baseStats || {
     hp: Math.round(selectedMon.maxHp / 2.5),
@@ -251,6 +321,9 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
     spe: selectedMon.stats.spe,
   }
 
+  const selectedResearch = research?.[selectedMon.speciesId]
+  const selectedResearchState = researchProgress(selectedResearch)
+
   return (
     <div
       role="dialog"
@@ -260,45 +333,35 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-[1160px] h-[96dvh] sm:h-[90vh] rounded-3xl bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)] shadow-[var(--shadow-2)] flex flex-col overflow-hidden"
+        className="dex-shell w-full max-w-[1160px] h-[96dvh] sm:h-[90vh] rounded-3xl bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)] shadow-[var(--shadow-2)] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top Modal Header */}
-        <div className="px-3 sm:px-5 py-2.5 border-b border-[var(--rule)] bg-gradient-to-r from-[var(--accent-soft)] via-[var(--paper)] to-[var(--warn-soft)] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-[var(--ink)] text-[var(--paper)] flex items-center justify-center shadow-[var(--shadow-1)]">
-              <BookOpen className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="font-extrabold text-base sm:text-lg text-[var(--ink)]">
-                  Ulusal Pokédex
-                </h2>
-                <span className="hidden sm:inline px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-extrabold">
-                  {speciesCount} tür · {FULL_POKEDEX.length} form
-                </span>
-              </div>
-              <p className="text-[10px] sm:text-xs text-[var(--muted)]">
-                {isRpgMode ? `${progress.caught}/${speciesCount} yakalandı · ${progress.seen} görüldü` : 'Takım kurucu · Gen 1–9'}
-              </p>
-              {isRpgMode && <div className="mt-1 h-1 w-full rounded-full bg-[var(--elev-2)] overflow-hidden">
-                <div className="h-full bg-[var(--accent)]" style={{ width: `${progress.caught * 100 / speciesCount}%` }} />
-              </div>}
-            </div>
+        <header className="dex-head" data-builder={builder}>
+          <ItemIcon item="pokeball" />
+          <div className="dex-title">
+            <h2>{view === 'compare' ? t('dex.compare') : t('dex.title')}</h2>
+            {isRpgMode ? <p><b>{progress.caught}/{speciesCount}</b> yakalandı · {progress.seen} görüldü{research && <> · <b className="dex-gold-count">★ {masteredCount}</b> Altın Dex</>}</p>
+              : <p>Takım kurucu · Nesil 1–9</p>}
           </div>
-
-          {isRpgMode && (
-            <div className="flex order-last md:order-none w-full md:w-auto p-1 gap-1 rounded-xl bg-[var(--elev-2)]">
-              {(arenaEnabled ? ['dex', 'compare', 'builder'] as const : ['dex', 'compare'] as const).map(tab => (
-                <button key={tab} aria-pressed={view === tab} onClick={() => { setView(tab); setShowDetail(false) }}
-                  className={`flex-1 md:flex-none px-2 sm:px-4 py-2 rounded-lg text-xs font-extrabold whitespace-nowrap ${view === tab
-                    ? 'bg-[var(--ink)] text-[var(--paper)]' : 'text-[var(--muted)] hover:bg-[var(--paper)]'}`}>
-                  {tab === 'dex' ? 'Türler' : tab === 'compare' ? 'Karşılaştır' : '4v4'}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="flex items-center gap-2">
+          {isRpgMode && <>
+            {(view === 'compare' || party.length + pcBox.length > 1) && (
+              <button className="dex-mode" aria-label={view === 'compare' ? 'Türlere dön' : 'Karşılaştır'}
+                onClick={() => {
+                  if (view === 'compare') setView('dex')
+                  else {
+                    if (!selected.length) setSelected(owned.slice(0, 3).map(p => p.uid))
+                    setView('compare')
+                  }
+                }}>
+                {view === 'compare' ? <ArrowLeft size={18} /> : <Columns3 size={18} />}
+                <span>{view === 'compare' ? 'Türlere dön' : 'Karşılaştır'}</span>
+              </button>
+            )}
+            {arenaEnabled && <button className="dex-mode" onClick={() => {
+              setView(builder ? 'dex' : 'builder')
+              setShowDetail(false)
+            }}>{builder ? 'Türler' : '4v4'}</button>}
+          </>}
             {builder && <>
             <button
               type="button"
@@ -325,343 +388,272 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               autoFocus
               onClick={onClose}
               aria-label="Pokédex’i kapat"
-              className="w-8 h-8 rounded-full bg-[var(--paper)] border border-[var(--rule)] text-[var(--muted)] flex items-center justify-center hover:bg-[var(--soft)]"
+              className="dex-close"
             >
               <X className="w-4 h-4" />
             </button>
-          </div>
-        </div>
+        </header>
 
         {isRpgMode && view === 'compare' ? (
           <PokemonComparison party={party} pcBox={pcBox} selected={selected} onSelect={setSelected} />
         ) : (
-        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[1fr_340px] lg:grid-cols-[1fr_390px] overflow-hidden">
+        <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_340px] lg:grid-cols-[minmax(0,1fr)_400px] overflow-hidden">
           {/* Left Pane: Search, Filters & Pokémon Grid */}
           <div className={`${showDetail ? 'hidden md:flex' : 'flex'} flex-col min-w-0 min-h-0 border-r border-[var(--rule)] bg-[var(--soft)]`}>
-            {/* Filter Controls */}
-            <div className="p-2.5 sm:p-3.5 bg-[var(--paper)] border-b border-[var(--rule)] space-y-2.5">
-              <div className="grid grid-cols-2 lg:grid-cols-3 items-center gap-1.5 [&>select]:min-w-0">
-                <div className="relative col-span-2">
-                  <Search className="w-4 h-4 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={search}
-                    onChange={(e) => {
-                      setSearch(e.target.value)
-                      setLimit(48)
-                    }}
-                    placeholder="Ad, #No, yetenek veya hareket ara"
-                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-[var(--rule)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent-line)] bg-[var(--soft)]"
-                  />
-                </div>
-
+            <div className="dex-tools">
+              <div className="relative min-w-0 flex-1">
+                <Search className="w-4 h-4 text-[var(--muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  aria-label="Pokédex’te ara" placeholder={compact ? "Ad veya no" : "Ad, no, yetenek, hamle"}
+                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-[var(--rule)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent-line)] bg-[var(--soft)]"
+                />
+              </div>
+              <button aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+                <SlidersHorizontal size={16} /> Filtreler{filterCount > 0 && ' · ' + filterCount}
+              </button>
+              <span role="status">{filteredList.length} sonuç</span>
+              {(search || filterCount > 0) && <button type="button" aria-label="Temizle" onClick={() => {
+                setSearch('')
+                setGenFilter('all')
+                setTypeFilter('all')
+                setRarityFilter('all')
+                setStatus('all')
+                setSortBy(defaultSort)
+                setFiltersOpen(false)
+              }}><X size={16} /><span>Temizle</span></button>}
+            </div>
+            <div ref={gridPanel} className="dex-results flex-1 min-h-0 overflow-y-auto battle-scroll"
+              onScroll={({ currentTarget }) => {
+                if (limit < filteredList.length && currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 300) {
+                  setLimit(l => l + 48)
+                }
+              }}>
+              {filtersOpen && <div className="dex-filters">
                 <select
-                  value={genFilter}
+                  aria-label="Nesil" value={genFilter}
                   onChange={(e) => setGenFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
                   className="px-2.5 py-2 rounded-xl border border-[var(--rule)] text-xs font-bold text-[var(--ink)] bg-[var(--paper)]"
                 >
-                  <option value="all">Tüm Nesiller (1–9)</option>
+                  <option value="all">Tüm nesiller</option>
                   {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((g) => (
                     <option key={g} value={g}>
-                      Gen {g}
+                      {g}. Nesil
                     </option>
                   ))}
                 </select>
 
-                <select
-                  value={typeFilter}
-                  onChange={(e) => setTypeFilter(e.target.value as 'all' | PokemonType)}
-                  className="px-2.5 py-2 rounded-xl border border-[var(--rule)] text-xs font-bold text-[var(--ink)] bg-[var(--paper)]"
-                >
-                  <option value="all">Tüm 18 Tür</option>
+                <div className="dex-type-filter" role="group" aria-label="Tür">
+                  <button
+                    type="button"
+                    aria-pressed={typeFilter === 'all'}
+                    onClick={() => setTypeFilter('all')}
+                  >
+                    Tümü
+                  </button>
                   {ALL_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={typeFilter === t}
+                      data-type-filter={t}
+                      onClick={() => setTypeFilter(t)}
+                    >
+                      <TypeIcon type={t} className="w-4 h-4" />
+                      {typeNames[t]}
+                    </button>
                   ))}
-                </select>
+                </div>
 
                 <select
-                  value={rarityFilter}
+                  aria-label="Nadirlik" value={rarityFilter}
                   onChange={(e) =>
-                    setRarityFilter(e.target.value as 'all' | 'Legendary' | 'Rare' | 'Standard' | 'NFE')
+                    setRarityFilter(e.target.value as 'all' | EncounterTier | 'NFE')
                   }
                   className="px-2.5 py-2 rounded-xl border border-[var(--rule)] text-xs font-bold text-[var(--ink)] bg-[var(--paper)]"
                 >
                   <option value="all">Tüm nadirlikler</option>
-                  <option value="Legendary">Legendary / Mythical</option>
-                  <option value="Rare">Nadir (BST 490+)</option>
-                  <option value="Standard">Standart</option>
-                  <option value="NFE">Eviolite (NFE)</option>
+                  {rarityOdds().map(row => <option key={row.rarity} value={row.rarity}>{row.label}</option>)}
+                  <option value="NFE">Evrilebilir (NFE)</option>
                 </select>
 
                 <select
-                  value={sortBy}
+                  aria-label="Sıralama" value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as SortKey)}
                   className="px-2.5 py-2 rounded-xl border border-[var(--rule)] text-xs font-bold text-[var(--ink)] bg-[var(--paper)]"
                 >
-                  <option value="dex">Sırala: #Dex</option>
-                  <option value="bst">Sırala: BST</option>
-                  {statRows.map(row => <option key={row.key} value={row.key}>Sırala · {row.label}</option>)}
+                  {isRpgMode && <option value="known">Önce bilinenler</option>}
+                  <option value="dex">Numara</option>
+                  <option value="bst">Toplam değer</option>
+                  {statRows.map(row => <option key={row.key} value={row.key}>{row.label}</option>)}
                 </select>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[var(--muted)] font-semibold">
-                <span>{filteredList.length} sonuç</span>
-                <div className="flex items-center gap-2">
-                  {isRpgMode && (
-                    <select value={status} onChange={e => setStatus(e.target.value)} aria-label="Keşif durumu"
-                      className="py-1.5 px-1.5 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] font-bold">
-                      <option value="all">Tümü</option>
-                      <option value="known">Keşfedilenler</option>
-                      <option value="caught">Yakalananlar</option>
-                      <option value="seen">Sadece görülenler</option>
-                      <option value="unseen">Keşfedilmemiş</option>
-                    </select>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearch('')
-                      setGenFilter('all')
-                      setTypeFilter('all')
-                      setRarityFilter('all')
-                      setStatus('all')
-                      setSortBy('dex')
-                    }}
-                    className="text-[var(--accent)] hover:underline"
-                  >
-                    Temizle
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Scrollable Species Grid */}
-            <div className="flex-1 overflow-y-auto p-3.5 battle-scroll">
+                {isRpgMode && (
+                  <select value={status} onChange={e => setStatus(e.target.value)} aria-label="Keşif durumu"
+                    className="py-1.5 px-1.5 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] font-bold">
+                    <option value="all">{t('dex.all')}</option>
+                    <option value="known">Keşfedilenler</option>
+                    <option value="caught">{t('dex.caught')}</option>
+                    <option value="seen">{t('dex.seen')}</option>
+                    <option value="unseen">Keşfedilmemiş</option>
+                  </select>
+                )}
+              </div>}
               {!filteredList.length && <p className="text-xs text-[var(--muted)]">Bu filtrelerle eşleşen Pokémon yok.</p>}
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5" data-pokedex-grid="true">
-                {filteredList.slice(0, limit).map((mon) => {
-                  const isSel = selectedMon.speciesId === mon.speciesId
-                  const discStatus: PokedexDiscoveryStatus =
-                    !isRpgMode || !discoveryMap ? 'caught' : discoveryMap[mon.speciesId] || 'unseen'
-                  const isUnseen = discStatus === 'unseen'
-                  const isSeenOnly = discStatus === 'seen'
-
+              <div data-pokedex-grid="true">
+                {filteredList.slice(0, limit).map(mon => {
+                  const state = !isRpgMode || !discoveryMap ? 'caught' : discoveryMap[mon.speciesId] ?? 'unseen'
+                  const locked = state === 'unseen'
+                  const number = '#' + String(mon.dexNumber).padStart(4, '0')
+                  const silhouette = locked ? getSpriteUrls(mon.speciesId, 'front', mon.dexNumber).primary : ''
+                  const forms = hiddenForms.get(silhouette) ?? 0
+                  const shiny = !locked && shinyForms.has(mon.speciesId)
+                  const res = !locked && isRpgMode && research ? researchProgress(research[mon.speciesId]) : null
                   return (
-                    <button
-                      key={mon.speciesId}
-                      disabled={isUnseen}
-                      type="button"
+                    <button key={mon.speciesId} disabled={locked} type="button" className="dex-card"
+                      aria-pressed={!locked && selectedMon.speciesId === mon.speciesId}
+                      aria-label={locked ? number + ' · Keşfedilmedi' : number + ' · ' + (shiny ? 'Shiny ' : '') + mon.name +
+                        (isRpgMode ? state === 'caught' ? ' · Yakalandı' : ' · Görüldü' : '') +
+                        (res?.mastered ? ' · Altın Araştırma' : res && res.done > 0 ? ` · Araştırma ${res.done}/${res.total}` : '')}
+                      style={{ '--species-color': locked ? 'var(--muted)' : TYPE_PALETTE[mon.types[0]].base } as React.CSSProperties}
                       onClick={() => {
-                        if (!isUnseen) {
-                          setSelectedMon(mon)
-                          setShowDetail(true)
-                          setEditingMoveIdx(null)
-                        }
-                      }}
-                      className={`group min-w-0 rounded-2xl p-2.5 text-left border transition-all flex flex-col items-center relative ${
-                        isUnseen
-                          ? 'bg-[var(--elev-2)] border-[var(--rule)] opacity-65 cursor-default'
-                          : isSel
-                          ? 'bg-[var(--accent-soft)] border-[var(--accent-line)] ring-2 ring-[var(--accent-line)] shadow-[var(--shadow-1)]'
-                          : 'bg-[var(--paper)] border-[var(--rule)] hover:border-[var(--accent-line)] hover:shadow-[var(--shadow-1)]'
-                      }`}
-                    >
-                      <div className="w-full flex flex-wrap items-center justify-between text-[10px] font-mono font-bold text-[var(--muted)]">
-                        <span>#{String(mon.dexNumber).padStart(4, '0')}</span>
-                        <span className={`text-[9px] px-1 rounded ${isRpgMode && discStatus === 'caught' ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'bg-[var(--elev-2)] text-[var(--muted)]'}`}>
-                          {isUnseen ? '???' : isSeenOnly ? 'Görüldü' : isRpgMode ? 'Yakalandı' : `BST ${mon.bst || '—'}`}
-                        </span>
-                      </div>
-
-                      {isUnseen ? (
-                        <div className="w-12 h-12 my-1 rounded-full bg-[var(--elev-2)] border border-[var(--rule)] flex items-center justify-center font-black text-lg text-[var(--muted)]">
-                          ?
-                        </div>
-                      ) : (
-                        <PokemonSprite
-                          speciesId={mon.speciesId}
-                          name={mon.name}
-                          side="icon"
-                          fillTarget={0.8}
-                          className="w-12 h-12 my-1 group-hover:scale-110 transition-transform"
-                        />
-                      )}
-
-                      <div className="font-extrabold text-xs text-[var(--ink)] text-center truncate w-full">
-                        {isUnseen ? '???' : mon.name}
-                      </div>
-                      {isRpgMode && !isUnseen && <span className="text-[10px] text-[var(--muted)] font-bold">BST {mon.bst}</span>}
-
-                      <div className="mt-1 flex items-center justify-center gap-1 flex-wrap">
-                        {isUnseen ? (
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-[var(--elev-2)] text-[var(--muted)]">
-                            Bilinmiyor
-                          </span>
-                        ) : (
-                          mon.types.map((t) => (
-                            <span
-                              key={t}
-                              className="px-1.5 py-0.2 rounded text-[9px] font-bold"
-                              style={{
-                                background: TYPE_STYLES[t].cardBg,
-                                color: TYPE_STYLES[t].text,
-                              }}
-                            >
-                              {t}
-                            </span>
-                          ))
-                        )}
-                      </div>
+                        setSelectedMon(mon)
+                        setSelected([])
+                        setShowDetail(compact)
+                        setEditingMoveIdx(null)
+                      }}>
+                      <span className="dex-number">{number}
+                        {locked ? forms > 1 && <small>{forms} form</small> : !isRpgMode ? <small>BST {mon.bst}</small>
+                          : res?.mastered ? <span className="dex-research-pill is-mastered" title="Altın Araştırma tamamlandı">★ 3/3</span>
+                          : res && res.done > 0 ? <span className="dex-research-pill" title={`Araştırma ${res.done}/${res.total}`}>{res.done}/{res.total}</span>
+                          : state === 'caught' ? <ItemIcon item="pokeball" /> : <Eye size={16} />}
+                      </span>
+                      <span className="dex-art">
+                        {locked ? <img loading="lazy" decoding="async" alt="" draggable={false}
+                          src={silhouette} />
+                          : <PokemonSprite speciesId={mon.speciesId} name={mon.name} dexNumber={mon.dexNumber}
+                            side="front" still shiny={shiny} className="size-full" />}
+                      </span>
+                      {!locked && <strong title={mon.name}>{mon.name}</strong>}
+                      {!locked && <span className="dex-types">
+                        {mon.types.map(t => <TypeIcon key={t} type={t} className="size-4" colored />)}
+                      </span>}
                     </button>
                   )
                 })}
               </div>
-
-              {filteredList.length > limit && (
-                <div className="mt-4 flex justify-center">
-                  <button
-                    type="button"
-                    onClick={() => setLimit((l) => l + 60)}
-                    className="px-5 py-2 rounded-full bg-[var(--paper)] border border-[var(--rule)] text-xs font-extrabold text-[var(--ink)] hover:bg-[var(--soft)] shadow-[var(--shadow-1)]"
-                  >
-                    Daha fazla yükle ({filteredList.length - limit} kaldı)
-                  </button>
-                </div>
-              )}
             </div>
           </div>
 
           {/* Right Pane: Selected Pokémon Inspector + Squad Builder */}
+          {!selectionVisible && !builder ? <div className="hidden md:grid place-items-center text-sm text-[var(--muted)]">
+            {filteredList.length > 0 && 'İncelemek için keşfettiğin bir tür seç.'}
+          </div> : (
           <div key={selectedMon.speciesId} className={`dex-detail ${showDetail ? 'flex' : 'hidden md:flex'} flex-col min-h-0 min-w-0 bg-[var(--paper)] overflow-y-auto battle-scroll`}>
-            <button data-back onClick={() => setShowDetail(false)} className="md:hidden text-left px-4 pt-3 text-[var(--accent)] font-extrabold text-xs">← Listeye dön</button>
-            {/* Selected Species Details */}
-            <div className="p-4 border-b border-[var(--rule)] space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[var(--soft)] to-[var(--accent-soft)] border border-[var(--rule)] flex items-center justify-center">
-                    <PokemonSprite
-                      speciesId={selectedMon.speciesId}
-                      name={selectedMon.name}
-                      side="front"
-                      className="w-14 h-14"
-                    />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-xs font-bold text-[var(--muted)]">
-                        #{String(selectedMon.dexNumber).padStart(4, '0')}
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-[var(--elev-2)] text-[var(--muted)] text-[10px] font-bold">
-                        Gen {selectedMon.gen || 1}
-                      </span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
-                          selectedMon.rarity === 'Legendary'
-                            ? 'bg-[var(--warn-soft)] text-[var(--warn)]'
-                            : selectedMon.rarity === 'Rare'
-                            ? 'bg-[var(--special-soft)] text-[var(--special)]'
-                            : 'bg-[var(--elev-2)] text-[var(--muted)]'
-                        }`}
-                      >
-                        {selectedMon.rarity || 'Standard'}
-                      </span>
-                    </div>
-                    <h3 className="font-extrabold text-lg text-[var(--ink)] leading-tight mt-0.5">
-                      {selectedMon.name}
-                    </h3>
-                    <div className="mt-1 flex items-center gap-1">
-                      {selectedMon.types.map((t) => (
-                        <span
-                          key={t}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold"
-                          style={{
-                            background: TYPE_STYLES[t].cardBg,
-                            color: TYPE_STYLES[t].text,
-                          }}
-                        >
-                          <TypeIcon type={t} className="w-3 h-3" />
-                          {t}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Base Stats Breakdown */}
-              <div className="rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-3">
-                <div className="flex items-center justify-between text-[11px] font-extrabold text-[var(--muted)] uppercase mb-2">
-                  <span>Türün baz statları</span>
-                  <span className="font-mono text-[var(--ink)]">
-                    BST {selectedMon.bst || bs.hp + bs.atk + bs.def + bs.spa + bs.spd + bs.spe}
+            <button data-back onClick={() => setShowDetail(false)} className="md:hidden text-left min-h-11 px-4 text-[var(--accent)] font-extrabold text-xs">← Listeye dön</button>
+            <div className="dex-profile">
+              <DexPortrait mon={selectedMon} shiny={shinyForms.has(selectedMon.speciesId)} />
+              <div className="dex-identity">
+                <h3>{selectedMon.name}</h3>
+                <div>{selectedMon.types.map(t => (
+                  <span key={t} style={{ background: TYPE_STYLES[t].cardBg, color: TYPE_STYLES[t].text }}>
+                    <TypeIcon type={t} className="size-4" />{typeNames[t]}
                   </span>
-                </div>
-                <div className="space-y-1">
-                  {statRows.map((row) => {
-                    const val = bs[row.key]
-                    const pct = Math.min(100, Math.round((val / 200) * 100))
-                    return (
-                      <div key={row.key} className="flex items-center gap-2 text-[11px]">
-                        <span className="w-20 font-bold text-[var(--muted)]">{row.label}</span>
-                        <span className="w-7 font-mono font-bold text-[var(--ink)] text-right">{val}</span>
-                        <div className="flex-1 h-1.5 rounded-full bg-[var(--elev-2)] overflow-hidden">
-                          <div className={`h-full rounded-full ${row.color}`} style={{ width: `${pct}%` }} />
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
+                ))}</div>
               </div>
+              <section className="dex-base">
+                <h4>Temel değerler <span>Toplam <b>{selectedMon.bst || Object.values(bs).reduce((a, b) => a + b, 0)}</b></span></h4>
+                <dl>
+                  {statRows.map(row => (
+                    <div key={row.key}>
+                      <dt>{row.label}</dt>
+                      <dd>{bs[row.key]}</dd>
+                      <span><i className={row.color} style={{ width: Math.min(100, bs[row.key] / 2) + '%' }} /></span>
+                    </div>
+                  ))}
+                </dl>
+              </section>
 
-              {!builder ? (
-                <div className="space-y-3 text-xs text-[var(--muted)]">
-                  <p>BST, altı baz statın toplamıdır. Aynı tür ve formda sabittir. Yakaladığın her bireyin IV değerleri farklı olabilir.</p>
-                  <div className="rounded-2xl border border-[var(--accent-line)] bg-[var(--accent-soft)] p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-1 font-extrabold text-[var(--accent)]">
-                      <span>Koleksiyonum · {owned.length}</span>
-                      {owned.length > 0 && <span>En iyi IV %{ivQuality(owned[0].ivs).percent}</span>}
+              {!builder ? <>
+                <dl className="dex-facts">
+                  <dt>Nesil</dt><dd>{selectedMon.gen || 1}. nesil</dd>
+                  <dt>Yetenekler</dt><dd>{abilitiesOf(selectedMon).join(' · ') || selectedMon.ability.name}</dd>
+                  {selectedMon.evoLevel && <>
+                    <dt>Evrim</dt>
+                    <dd>Lv. {selectedMon.evoLevel}
+                      <EvolutionArt ids={selectedMon.evos?.filter(id => !isRpgMode || ['seen','caught'].includes(discoveryMap?.[id] ?? ''))} />
+                    </dd>
+                  </>}
+                  <dt>Koleksiyon</dt>
+                  <dd>{owned.length ? <>{owned.length} birey · En iyi IV %{ivQuality(owned[0].ivs).percent}
+                    {shinyForms.has(selectedMon.speciesId) && <span className="dex-shiny">★ Shiny</span>}</>
+                    : discoveryMap?.[selectedMon.speciesId] === 'caught' ? 'Takımda veya PC’de yok' : 'Henüz yakalanmadı'}</dd>
+                  {owned.length > 0 && <>
+                    <dt>{owned.length > 1 ? 'En yüksek IV’li bireyin hamleleri' : 'Hamleler'}</dt>
+                    <dd>{owned[0].moves.map(move => (
+                      <span key={move.id} className="inline-flex items-center">
+                        <MoveIcon move={move} size={24} />{move.name}
+                      </span>
+                    ))}</dd>
+                  </>}
+                </dl>
+                {isRpgMode && (
+                  <section className={`dex-research${selectedResearchState.mastered ? ' is-mastered' : ''}`} data-dex-research={selectedMon.speciesId}>
+                    <div className="dex-research-head">
+                      <h4>Araştırma Görevleri</h4>
+                      <span className={`dex-research-badge${selectedResearchState.mastered ? ' is-mastered' : ''}`}>
+                        {selectedResearchState.mastered ? '★ Altın Araştırma Tamamlandı' : `${selectedResearchState.done}/${selectedResearchState.total}`}
+                      </span>
                     </div>
-                    {owned.length > 0 ? (
-                      <button onClick={() => {
-                        setSelected(owned.slice(0, 3).map(p => p.uid))
-                        setView('compare')
-                      }} className="w-full flex justify-center items-center gap-2 rounded-xl p-2 bg-[var(--accent)] hover:bg-[var(--accent)] text-[var(--paper)] font-extrabold">
-                        <Columns3 size={15} /> {owned.length > 3 ? 'En iyi 3 bireyi karşılaştır' : 'Karşılaştır'}
-                      </button>
-                    ) : <p>Takımında veya PC'de bu formdan Pokémon yok.</p>}
-                  </div>
-                  <div className="rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-3 space-y-2" data-pc-box={pcBox.length}>
-                    <div className="flex items-center justify-between gap-1 font-extrabold text-[var(--ink)]">
-                      <span>PC Kutusu · {pcBox.length}</span>
-                      <span className="text-[10px] text-[var(--muted)]">Serbest bırakma geri alınamaz</span>
-                    </div>
-                    {pcBox.length > 0 ? (
-                      <div className="max-h-44 overflow-y-auto space-y-1 pr-1">
-                        {pcBox.map((mon) => (
-                          <div key={mon.uid} className="flex items-center justify-between gap-2 rounded-lg bg-[var(--soft)] border border-[var(--rule)] px-2 py-1">
-                            <span className="min-w-0 truncate font-bold text-[var(--ink)]">
-                              {mon.name}
-                              <span className="ml-1 font-semibold text-[var(--muted)]">Lv.{mon.level} · IV %{ivQuality(mon.ivs).percent}</span>
+                    <ul className="dex-research-list">
+                      <li data-done={selectedResearch?.caught ? 'true' : 'false'}>
+                        <span className="dex-research-check" aria-hidden="true">{selectedResearch?.caught ? '✓' : '○'}</span>
+                        <span>Türü yakala</span>
+                      </li>
+                      <li data-done={(selectedResearch?.movesSeen ?? 0) >= RESEARCH_MOVE_TARGET ? 'true' : 'false'}>
+                        <span className="dex-research-check" aria-hidden="true">{(selectedResearch?.movesSeen ?? 0) >= RESEARCH_MOVE_TARGET ? '✓' : '○'}</span>
+                        <span>Savaşta {RESEARCH_MOVE_TARGET} hamle kullan</span>
+                        <small>{Math.min(selectedResearch?.movesSeen ?? 0, RESEARCH_MOVE_TARGET)}/{RESEARCH_MOVE_TARGET}</small>
+                      </li>
+                      <li data-done={selectedResearch?.defeatedOrEvolved ? 'true' : 'false'}>
+                        <span className="dex-research-check" aria-hidden="true">{selectedResearch?.defeatedOrEvolved ? '✓' : '○'}</span>
+                        <span>Yen veya evrimleştir</span>
+                      </li>
+                    </ul>
+                  </section>
+                )}
+                <section className="dex-habitat" data-habitat={selectedMon.speciesId}>
+                  <h4>Nerede bulunur?</h4>
+                  {habitat.regions.length > 0 ? (
+                    <ul>
+                      {habitat.regions.map(row => {
+                        const unlocked = regionUnlocked(row.regionId, badges)
+                        return (
+                          <li key={row.regionId} data-habitat-region={row.regionId} data-habitat-tier={row.tier}>
+                            <span className="dex-habitat-place">
+                              <b>{row.order}. {row.regionName}</b>
+                              <small>{tierLabel[row.tier]} · {periodText(row.periods)} · Çim {chanceLabel(row.normal)} · Sunak {chanceLabel(row.shrine)}</small>
                             </span>
-                            <button
-                              type="button"
-                              data-release-uid={mon.uid}
-                              onClick={() => onReleasePokemon?.(mon.uid)}
-                              className="shrink-0 rounded-lg border border-[var(--danger)] bg-[var(--danger-soft)] px-2 py-1 text-[10px] font-extrabold text-[var(--danger)] hover:brightness-95"
-                            >
-                              Serbest bırak
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    ) : <p>PC kutusu boş.</p>}
-                  </div>
-                  <div><strong>Yetenekler</strong><p className="mt-1">{abilitiesOf(selectedMon).join(' · ') || selectedMon.ability.name}</p></div>
-                  {selectedMon.evoLevel && <p><strong>Evrim seviyesi</strong> · Lv.{selectedMon.evoLevel}</p>}
-                </div>
-              ) : <>
+                            {onTravelRegion && (unlocked
+                              ? <button type="button" data-habitat-travel={row.regionId} onClick={() => onTravelRegion(row.regionId)}>Bölgeye git</button>
+                              : <small className="dex-habitat-lock" data-habitat-lock={row.regionId}>Kilitli · {regionRequirement(row.regionId)}</small>)}
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  ) : (
+                    <p data-habitat-none>{habitatSummary(habitat)}</p>
+                  )}
+                  {(habitat.summonRarity || habitat.evolvesFrom.length > 0) && (
+                    <p className="dex-habitat-extra" data-habitat-extra>
+                      {habitat.summonRarity && <>Çağrı: {tierLabel[habitat.summonRarity]}</>}
+                      {habitat.summonRarity && habitat.evolvesFrom.length > 0 && ' · '}
+                      {habitat.evolvesFrom.length > 0 && <>Evrimle: {habitat.evolvesFrom.map(item => item.name + (item.level ? ` (Lv. ${item.level})` : '')).join(', ')}</>}
+                    </p>
+                  )}
+                </section>
+              </> : <>
               {/* Ability & Held Item Selectors */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -686,7 +678,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
 
                 <div>
                   <label className="text-[10px] font-extrabold uppercase text-[var(--muted)] flex items-center gap-1">
-                    <ItemBadgeIcon kind={selectedMon.item.iconKind} className="w-3 h-3" /> Tutulan Eşya
+                    <ItemBadgeIcon kind={selectedMon.item.iconKind} className="size-6" /> Tutulan Eşya
                   </label>
                   <select
                     value={selectedMon.item.id}
@@ -721,7 +713,8 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                         editingMoveIdx === idx ? 'ring-2 ring-[var(--focus-ring)]' : ''
                       }`}
                     >
-                      <span className="truncate">{m.name}</span>
+                      <MoveIcon move={m} size={26} />
+                      <span className="min-w-0 flex-1 break-words">{m.name}</span>
                       <span className="text-[10px] opacity-85 ml-1">
                         {m.power > 0 ? m.power : '—'}
                       </span>
@@ -732,7 +725,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                 {editingMoveIdx !== null && (
                   <div className="mt-2 p-2.5 rounded-xl bg-[var(--soft)] border border-[var(--rule)] space-y-2">
                     <p className="text-xs leading-relaxed text-[var(--ink)]">
-                      <strong>{selectedMon.moves[editingMoveIdx].name} · İsabet %{selectedMon.moves[editingMoveIdx].accuracy}</strong>
+                      <strong><MoveIcon move={selectedMon.moves[editingMoveIdx]} size={24} />{selectedMon.moves[editingMoveIdx].name} · İsabet %{selectedMon.moves[editingMoveIdx].accuracy}</strong>
                       <br />
                       {describeMove(selectedMon.moves[editingMoveIdx], 1, selectedMon.moves)}
                     </p>
@@ -756,7 +749,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                           }}
                           className="px-2 py-1 rounded bg-[var(--paper)] hover:bg-[var(--accent-soft)] border border-[var(--rule)] text-left text-[11px] font-bold text-[var(--ink)]"
                         >
-                          {mv.name} · {mv.type} · Güç {mv.power || '—'} · İsabet %{mv.accuracy}
+                          <MoveIcon move={mv} size={26} />{mv.name} · {mv.type} · Güç {mv.power || '—'} · İsabet %{mv.accuracy}
                           <span className="block font-normal">
                             {describeMove(mv, 1, selectedMon.moves.map((m, i) => i === editingMoveIdx ? mv : m))}
                           </span>
@@ -835,7 +828,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               </div>
             </div>
             )}
-          </div>
+          </div>)}
         </div>
         )}
 

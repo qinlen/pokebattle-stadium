@@ -4,8 +4,11 @@ import {
   SNAPSHOT_STORAGE_KEY,
   clearSnapshots,
   exportSaveCode,
+  exportSaveJson,
   importSaveCode,
+  importSaveJson,
   importSavePackage,
+  MAX_SAVE_FILE_BYTES,
   loadSnapshots,
   pushSnapshot,
   restoreSnapshot,
@@ -101,6 +104,23 @@ describe('dışa aktarma kodu', () => {
     const raw = save('eski')
     const pkg = importSavePackage(btoa(JSON.stringify({ v: 1, save: raw })))
     expect(pkg).toEqual({ save: raw })
+  })
+
+  it('JSON dosya yedeği dışa ve içe aktarımda keşif verisini korur', () => {
+    const raw = save('çğışü')
+    const exploration = { 'verdant-meadow': { tiles: ['2,3'], rewarded: false } }
+    const json = exportSaveJson(raw, { exploration })
+    const pkg = importSaveJson(json)
+    expect(pkg?.save).toBe(raw)
+    expect(pkg?.exploration).toEqual(exploration)
+  })
+
+  it('JSON dosya yedeği ham kaydı kabul eder, bozuk veya aşırı büyük dosyayı reddeder', () => {
+    const raw = save('ham')
+    expect(importSaveJson(raw)?.save).toBe(raw)
+    expect(importSaveJson('{bozuk')).toBeNull()
+    expect(importSaveJson(JSON.stringify({ party: [] }))).toBeNull()
+    expect(importSaveJson('x'.repeat(MAX_SAVE_FILE_BYTES + 1))).toBeNull()
   })
 })
 

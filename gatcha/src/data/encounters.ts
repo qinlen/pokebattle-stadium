@@ -1,4 +1,4 @@
-import type { EncounterTier, PokemonInstance, PokemonTemplate } from '../types/battle'
+import type { BaseStats, EncounterTier, PokemonInstance, PokemonTemplate } from '../types/battle'
 import type { WorldRegion } from '../types/rpg'
 import type { EncounterPeriod } from '../utils/dayNight'
 import { FULL_POKEDEX, createPokemonAtLevel } from './fullPokedexDb'
@@ -6,12 +6,15 @@ import { rollWildIvs } from '../utils/pokemonStats'
 import { frequency, legendary, evolveAt } from './rpgData.json'
 
 export const SHINY_ODDS = 4096
+export const CRYSTAL_SHINY_ODDS = 1024
+export const SHRINE_SHINY_ODDS = 1024
 export const tierLabel: Record<EncounterTier, string> = {
   Common: 'Yaygın', Uncommon: 'Seyrek', Rare: 'Nadir', Epic: 'Destansı', Legendary: 'Efsanevi',
 }
 
 const regular = { Common: 58, Uncommon: 27, Rare: 12, Epic: 2.8, Legendary: 0.2 }
-const shrine = { Common: 0, Uncommon: 32, Rare: 48, Epic: 18, Legendary: 2 }
+export const SHRINE_CALL_CHANCE = 0.65
+export const shrine = { Common: 0, Uncommon: 32, Rare: 48, Epic: 18, Legendary: 2 }
 const byId = new Map(FULL_POKEDEX.map(mon => [mon.speciesId, mon]))
 const native = FULL_POKEDEX.filter((mon, index) =>
   FULL_POKEDEX[index - 1]?.dexNumber !== mon.dexNumber && !legendary.includes(mon.dexNumber))
@@ -48,7 +51,7 @@ const nightOnly = new Set([
   'noctowl', 'liepard', 'cacturne', 'zweilous', 'zoroark', 'umbreon', 'mothim', 'roaringmoon',
 ])
 
-function activity(id: string): EncounterPeriod | 'both' {
+export function activity(id: string): EncounterPeriod | 'both' {
   if (dayOnly.has(id)) return 'day'
   if (nightOnly.has(id)) return 'night'
   return 'both'
@@ -110,18 +113,24 @@ export function chanceLabel(percent: number) {
   return percent === 0 ? '—' : '%' + percent.toLocaleString('tr-TR', { maximumSignificantDigits: 3 })
 }
 
-export function rollWildPokemonForRegion(region: WorldRegion, isShrine: boolean, teamLevel: number, period: EncounterPeriod, forceShiny = false): PokemonInstance {
+export function rollWildPokemonForRegion(region: WorldRegion, isShrine: boolean, teamLevel: number, period: EncounterPeriod, forceShiny = false, shinyMultiplier = 1): PokemonInstance {
   const table = encountersFor(region, period)
   const field = isShrine ? 'shrine' : 'normal'
   let roll = Math.random() * 100
   const pick = table.find(entry => (roll -= entry[field]) < 0) ?? table[table.length - 1]
+  const individual = rollWildIndividual(region, teamLevel, pick.mon.baseStats, isShrine, forceShiny, shinyMultiplier)
+  return {
+    ...createPokemonAtLevel(pick.mon.speciesId, individual.level, { caughtBiome: region.name, ivs: individual.ivs }),
+    shiny: individual.shiny, encounterTier: pick.tier, encounterChance: pick[field],
+  }
+}
+
+export function rollWildIndividual(region: WorldRegion, teamLevel: number, base?: BaseStats, isShrine = false, forceShiny = false, shinyMultiplier = 1) {
   const [min, max] = region.levelRange
   const ceiling = Math.max(min, Math.min(max, teamLevel + (isShrine ? 3 : 2)))
   const floor = Math.max(min, Math.min(ceiling, teamLevel - (isShrine ? 1 : 3)))
   const level = floor + Math.floor(Math.random() * (ceiling - floor + 1))
-  const shiny = forceShiny || Math.random() < 1 / SHINY_ODDS
-  return {
-    ...createPokemonAtLevel(pick.mon.speciesId, level, { caughtBiome: region.name, ivs: rollWildIvs(pick.mon.baseStats, shiny) }),
-    shiny, encounterTier: pick.tier, encounterChance: pick[field],
-  }
+  const odds = Math.max(1, (isShrine ? SHRINE_SHINY_ODDS : SHINY_ODDS) / Math.max(1, shinyMultiplier))
+  const shiny = forceShiny || Math.random() < 1 / odds
+  return { level, shiny, ivs: rollWildIvs(base, shiny, isShrine) }
 }

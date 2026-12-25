@@ -1,7 +1,9 @@
+import { MoveText } from './MoveIcon'
 import { useEffect, useMemo, useState } from 'react'
 import { SkipForward, Swords, X } from 'lucide-react'
 import type { LogEntry } from '../types/battle'
 import { replayHighlights } from '../utils/replay'
+import { prefersReducedMotion } from '../utils/accessibility'
 import { useMenuLayer } from '../hooks/useMenuLayer'
 import { PokemonSprite } from './PokemonSprite'
 
@@ -14,7 +16,7 @@ export function BattleReplay({ logs, onClose }: { logs: LogEntry[]; onClose: () 
 
   useEffect(() => {
     if (index >= beats.length - 1) return
-    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reduced = prefersReducedMotion()
     const timer = window.setTimeout(() => setIndex(current => current + 1), reduced ? 600 : BEAT_MS)
     return () => window.clearTimeout(timer)
   }, [index, beats.length])
@@ -53,7 +55,7 @@ export function BattleReplay({ logs, onClose }: { logs: LogEntry[]; onClose: () 
                 <span className="rounded-full bg-[var(--danger-soft)] px-1.5 py-0.5 text-[var(--danger)]">−{beat.damage} HP</span>
               )}
             </div>
-            <p className="mt-1 text-sm font-bold leading-snug" aria-live="polite">{beat.text}</p>
+            <p className="mt-1 text-sm font-bold leading-snug" aria-live="polite"><MoveText text={beat.text} /></p>
           </div>
         </div>
 

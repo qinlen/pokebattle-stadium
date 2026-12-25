@@ -1,3 +1,4 @@
+import { MoveIcon, MoveText } from './MoveIcon'
 import React, { useEffect, useRef, useState } from 'react'
 import { Activity, Gauge, HeartPulse, ScrollText, Skull, Sparkles, Swords, Trophy, UserPlus, XCircle, Zap, type LucideIcon } from 'lucide-react'
 import { LogEntry, PokemonInstance, ThemeMode } from '../types/battle'
@@ -5,7 +6,7 @@ import { PokemonSprite } from './PokemonSprite'
 import { PokeballIcon, TypeIcon } from './TypeIcons'
 import { logKindMeta, type LogKind } from '../utils/logKinds'
 import { typeNames } from '../data/typeChart'
-import { battlePace, cycleBattlePace } from '../utils/battlePace'
+import { battlePace, cycleBattlePace, subscribeBattlePace } from '../utils/battlePace'
 import './BattleLogPanel.css'
 
 const KIND_ICON: Record<LogKind, LucideIcon> = {
@@ -39,11 +40,11 @@ function eventText(entry: LogEntry, compact: boolean) {
     {entry.targetName && <> → {entry.targetName}</>}
   </>
   if (entry.kind === 'damage' && entry.moveName) return <>
-    {compact && <span className="attack-repeat">{entry.actorName} · {entry.moveName} → </span>}
+    {compact && <span className="attack-repeat">{entry.actorName} · <MoveIcon move={entry.moveName} size={16} />{entry.moveName} → </span>}
     {entry.targetName}
   </>
   return entry.text.split(/([+−-]?\d+ HP\b)/g).map((part, index, parts) => {
-    if (index % 2 === 0) return part
+    if (index % 2 === 0) return <MoveText key={index} text={part} />
     const heal = (parts[index + 1] ?? '').startsWith(' yeniledi') || part.startsWith('+')
     return <b key={index} className={heal ? 'positive' : 'negative'}>{part}</b>
   })
@@ -59,8 +60,8 @@ function BattleEvent({ entry, compact = false }: { entry: LogEntry; compact?: bo
   return (
     <span className="battle-event" data-log-kind={entry.kind} data-outcome={entry.outcome} data-side={entry.side}>
       <span className="event-source">
-        {entry.kind === 'move' && type
-          ? <span role="img" aria-label={typeNames[type]}><TypeIcon type={type} className="size-4" colored /></span>
+        {entry.kind === 'move' && type && entry.moveName && !entry.text.includes('yansıttı')
+          ? <span role="img" aria-label={typeNames[type]}><MoveIcon move={entry.moveName} size={18} /></span>
           : <Icon size={14} role="img" aria-label={logKindMeta(entry.kind).label} />}
         {side && <b>{side}{targeted && " →"}</b>}
       </span>
@@ -83,6 +84,7 @@ function BattleEvent({ entry, compact = false }: { entry: LogEntry; compact?: bo
 
 export function BattleTicker({ logs, onOpen }: { logs: LogEntry[]; onOpen: () => void }) {
   const [pace, setPace] = useState(battlePace)
+  useEffect(() => subscribeBattlePace(() => setPace(battlePace())), [])
   const last = logs[logs.length - 1]
   return (
     <div className="battle-ticker">
@@ -158,7 +160,7 @@ export const BattleLogPanel: React.FC<BattleLogPanelProps> = ({
                     className="w-full h-full"
                   />
                 ) : (
-                  <PokeballIcon state={mon.fainted ? 'fainted' : 'healthy'} className="w-5 h-5" />
+                  <PokeballIcon ball={mon.caughtBall} state={mon.fainted ? 'fainted' : 'healthy'} className="w-5 h-5" />
                 )}
               </div>
             )

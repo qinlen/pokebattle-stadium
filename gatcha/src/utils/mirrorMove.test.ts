@@ -48,6 +48,9 @@ describe('pencere akışı', () => {
     const state = announceMirror(initialMirrorState(), 1)
     expect(openWindow(state, 3).phase).toBe('announced')
     expect(openWindow(state, MIRROR_LAST_CHANCE_TURN).phase).toBe('window')
+    const third = openWindow(openWindow(state, 2), 3)
+    expect(third.phase).toBe('announced')
+    expect(openWindow(openWindow(third, 4), 5).phase).toBe('idle')
   })
 
   it('isabetli pozitif hasarlı uygun hamle kopyalanır', () => {

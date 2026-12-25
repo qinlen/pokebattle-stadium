@@ -25,7 +25,13 @@ const VALID_TYPES = new Set([
 ])
 
 const ABILITY_DESCRIPTIONS = {
-  'Air Lock': 'Sahadayken hava koşullarının hasara etkisini kaldırır.',
+  'Inner Focus': 'Rakibin hamlesiyle irkilmez.',
+  'Rock Head': 'Struggle dışında geri tepme hasarı almaz.',
+  'Insomnia': 'Uyku durumuna karşı bağışıktır.',
+  'Vital Spirit': 'Uyku durumuna karşı bağışıktır.',
+  'Swift Swim': 'Yağmurda hız %50 artar. Air Lock bu bonusu engeller.',
+  'Chlorophyll': 'Güneşte hız %50 artar. Air Lock bu bonusu engeller.',
+  'Air Lock': 'Sahadayken hava koşullarının hasar ve hız üzerindeki etkilerini kaldırır.',
   'Sturdy': 'Canı tamken tek vuruşla bayılacağı durumda 1 canla hayatta kalır.',
   'Clear Body': 'Rakibin hamleleri bu Pokémon’un özellik kademelerini düşüremez.',
   'Technician': 'Taban gücü 60 veya altında olan saldırıların gücünü %50 artırır. Rütbe bonusu bu sınırı etkilemez.',
@@ -490,6 +496,7 @@ async function main() {
       name: sp.name,
       dexNumber: sp.num,
       weightkg: sp.weightkg,
+      heightm: sp.heightm,
       gen,
       types: sp.types,
       level: override ? override.level : level,
@@ -593,6 +600,13 @@ async function main() {
     JSON.stringify({ abilities: builtLore }),
     'utf8',
   )
+
+  // Evrim sırasında tam Pokédex açıklamalarını yüklemeden çalışan alternatifleri bul.
+  const battleAbilities = Object.fromEntries(builtPokedex.flatMap(({ speciesId, abilityName }) => {
+    const extra = builtLore[speciesId].filter(name => name !== abilityName && Object.hasOwn(ABILITY_DESCRIPTIONS, name))
+    return extra.length ? [[speciesId, extra]] : []
+  }))
+  fs.writeFileSync(path.join(OUT_DIR, 'battleAbilities.json'), JSON.stringify(battleAbilities), 'utf8')
 
   const uniqueDex = new Set(builtPokedex.map((p) => p.dexNumber)).size
   console.log(

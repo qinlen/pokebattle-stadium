@@ -1,11 +1,14 @@
+import { MoveIcon, MoveText } from './MoveIcon'
 import { QuestTracker } from './overworld/QuestTracker'
 import './overworld/Exploration.css'
 import { ItemIcon } from './ItemIcon'
 import { RegionBadge, Altar } from './AdventureArt'
 import { useMenuLayer } from '../hooks/useMenuLayer'
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowLeftRight, Monitor, Award, Heart, ShoppingBag, DoorOpen, Star,
+  ArrowLeftCircle, ArrowLeftRight, Monitor, Award, Heart, ShoppingBag, DoorOpen, Star,
+  Cherry,
+  Flame,
   BookMarked,
   CircleCheck,
   Gift,
@@ -21,13 +24,15 @@ import {
   Menu,
   Settings,
   RotateCcw,
+  Waves,
   X,
   Search,
   Swords,
   Users,
   Warehouse,
 } from 'lucide-react'
-import { regionGate, WORLD_REGIONS } from '../data/worldMaps'
+import { bossChallengeGate, regionGate, WORLD_REGIONS } from '../data/worldMaps'
+import { TOWER_MIN_BADGES } from '../utils/apexTower'
 import { typeNames } from '../data/typeChart'
 import { TYPE_PALETTE } from '../data/typePalette'
 import { TypeIcon } from './TypeIcons'
@@ -59,6 +64,24 @@ import { questDestination, questTracker } from '../utils/questTracker'
 import type { Journal, JournalCommand, ShrineResult } from '../utils/adventure'
 import { FieldPanel, type FieldDetail } from './overworld/FieldPanel'
 import { localClues, stories as fieldStories, type StoryLog, type StoryStage } from '../data/fieldStories'
+import { lootForRegion, type FieldLoot } from '../data/fieldLoot'
+import { backPortalFor, berriesForRegion, fishingSpotFor, type BerryBush, type FishingSpot } from '../data/fieldExtras'
+const FishingModal = lazy(() => import('./FishingModal').then(m => ({ default: m.FishingModal })))
+import type { ReelGrade } from '../utils/fishingChain'
+import { recipeById, type ActiveCampBuff, type BerryPouch, type CampBuffId } from '../utils/campCooking'
+import type { MysteryEgg } from '../utils/eggIncubator'
+import { rarityStyle } from '../utils/gacha'
+import {
+  DEFAULT_PC_FILTER,
+  filterAndSortPcBox,
+  PC_SORT_OPTIONS,
+  RARITY_ORDER,
+  sortMetricLabel,
+  type PcFilterOptions,
+  type PcSortKey,
+} from '../utils/pcBoxFilter'
+import type { EncounterTier, PokemonType } from '../types/battle'
+import type { MassOutbreak, RoamingLegendState } from '../utils/worldEvents'
 import { chanceLabel, encountersFor } from '../data/encounters'
 import { trainerConversation } from '../data/trainerDialogue'
 import { TileGround } from './overworld/TileGround'
@@ -73,6 +96,13 @@ import {
 } from './overworld/SideDrawers'
 import { useOverworldMovement } from './overworld/useOverworldMovement'
 import type { ExplorationMap } from '../utils/exploration'
+import type { MasteryRecord } from '../utils/mastery'
+import type { TeamPreset } from '../utils/teamPresets'
+import { useI18n } from '../i18n'
+import { FirstStepsGuide } from './FirstStepsGuide'
+import type { CloudSyncStatus } from '../services/cloudSave'
+import { Cloud, CloudOff, RotateCw } from 'lucide-react'
+import { WATCH_ROUNDS } from '../utils/watch'
 
 const AMBIENCE_BY_REGION: Record<string, AmbienceKind> = {
   'verdant-meadow': 'wind',
@@ -95,6 +125,39 @@ interface OverworldMapViewProps {
   pcBox: PokemonInstance[]
   badges: string[]
   defeatedNpcIds: string[]
+  collectedLoot?: string[]
+  onCollectLoot?: (loot: FieldLoot) => void
+  onFishEncounter?: (spot: FishingSpot, grade?: ReelGrade, nextChain?: number) => void
+  onFishChainBroken?: () => void
+  fishingChain?: number
+  fishingBestChain?: number
+  onHarvestBerry?: (berry: BerryBush) => void
+  berries?: BerryPouch
+  campBuff?: ActiveCampBuff | null
+  onCookCampRecipe?: (recipeId: CampBuffId) => boolean
+  eggs?: MysteryEgg[]
+  eggsHatched?: number
+  onAdoptEgg?: () => boolean
+  onHatchEgg?: (eggId: string) => void
+  outbreak?: MassOutbreak | null
+  roamingLegend?: RoamingLegendState | null
+  onHuntOutbreak?: () => void
+  onHuntRoaming?: () => void
+  onOpenTower?: () => void
+  towerUnlocked?: boolean
+  towerBestFloor?: number
+  towerPoints?: number
+  onOpenTrainerCard?: () => void
+  trainerLevel?: number
+  cloudUserEmail?: string | null
+  cloudSyncStatus?: CloudSyncStatus
+  onOpenTitleScreen?: () => void
+  repairDiscount?: number
+  presetLimit?: number
+  claimedSecretShrines?: string[]
+  onClaimSecretShrine?: (regionId: string) => void
+  claimedMilestones?: string[]
+  onClaimRoadmapMilestone?: (id: string) => boolean
   inventory: InventoryState
   pokedex: Record<string, PokedexDiscoveryStatus>
   tipsHidden: boolean
@@ -124,6 +187,12 @@ interface OverworldMapViewProps {
   onOpenSettings: () => void
   onInspectPokemon: (mon: PokemonInstance) => void
   onSwapPartyWithPc: (partyIdx: number, pcIdx: number) => void
+  onMovePcToParty?: (pcIdx: number) => void
+  onMovePartyToPc?: (partyIdx: number) => void
+  teamPresets?: TeamPreset[]
+  onSaveTeamPreset?: (name: string) => void
+  onApplyTeamPreset?: (presetId: string) => void
+  onDeleteTeamPreset?: (presetId: string) => void
   onReleasePokemon: (uid: string) => void
   onSetLeadPokemon: (partyIdx: number, destination?: number) => void
   onRegionExplored?: (regionId: string) => void
@@ -132,6 +201,10 @@ interface OverworldMapViewProps {
   freeArenaEnabled?: boolean
   onSwitchToFreeArena: () => void
   onResetAdventure: () => void
+  mastery?: MasteryRecord
+  watchBest?: number
+  watchRound?: number
+  onOpenWatch?: () => void
   trail?: TrailRoute | null
   marks?: WorldMark[]
   iceTiles?: Set<string>
@@ -140,9 +213,10 @@ interface OverworldMapViewProps {
   eventNow?: number
 }
 
-function StoragePortrait({ mon, slot }: { mon: PokemonInstance; slot: number }) {
+function StoragePortrait({ mon, slot, sortBy = 'order' }: { mon: PokemonInstance; slot: number; sortBy?: PcSortKey }) {
   const quality = ivQuality(mon.ivs)
   const hp = mon.currentHp / mon.maxHp
+  const metric = sortMetricLabel(mon, sortBy)
   return <>
     <span className="pc-art" style={{ '--species-color': TYPE_PALETTE[mon.types[0]].base } as React.CSSProperties}>
       <small>{String(slot).padStart(2, '0')}</small>
@@ -153,6 +227,7 @@ function StoragePortrait({ mon, slot }: { mon: PokemonInstance; slot: number }) 
     </span>
     <span className="pc-stats">
       <strong title={mon.name}>{mon.shiny && <span className="pc-star" title="Shiny">★ </span>}{mon.name}</strong>
+      <span className="pc-rarity-line"><RarityBadge mon={mon} />{metric && <em className="pc-metric-pill">{metric}</em>}</span>
       <span><b>Lv. {mon.level}</b><b title={quality.label}>IV %{quality.percent}</b></span>
       <span className="pc-hp"><span style={{ width: hp * 100 + '%', backgroundColor: hp > .5 ? '#17b985' : hp > .2 ? '#f8af39' : '#ed5660' }} /></span>
       <span><b>{mon.currentHp ? 'HP' : 'Baygın'}</b>{mon.currentHp}/{mon.maxHp}</span>
@@ -160,15 +235,26 @@ function StoragePortrait({ mon, slot }: { mon: PokemonInstance; slot: number }) 
   </>
 }
 
-type PcStorageProps = Pick<OverworldMapViewProps, 'party' | 'pcBox' | 'onInspectPokemon' | 'onSwapPartyWithPc' | 'onReleasePokemon'> & {
+type PcStorageProps = Pick<OverworldMapViewProps, 'party' | 'pcBox' | 'onInspectPokemon' | 'onSwapPartyWithPc' | 'onMovePcToParty' | 'onMovePartyToPc' | 'onReleasePokemon'> & {
   onClose: () => void
 }
 
-function PcStorage({ party, pcBox, onInspectPokemon, onSwapPartyWithPc, onReleasePokemon, onClose }: PcStorageProps) {
+function PcStorage({ party, pcBox, onInspectPokemon, onSwapPartyWithPc, onMovePcToParty, onMovePartyToPc, onReleasePokemon, onClose }: PcStorageProps) {
   const [partyIdx, setPartyIdx] = useState(0)
   const [boxUid, setBoxUid] = useState<string | null>(null)
   const [pendingSwap, setPendingSwap] = useState<{ from: string, to: string } | null>(null)
   const [releaseUid, setReleaseUid] = useState<string | null>(null)
+  const [filter, setFilter] = useState<PcFilterOptions>(DEFAULT_PC_FILTER)
+
+  const availableTypes = useMemo(() => {
+    const set = new Set<PokemonType>()
+    for (const mon of pcBox) mon.types.forEach(t => set.add(t))
+    return [...set].sort((a, b) => typeNames[a].localeCompare(typeNames[b], 'tr-TR'))
+  }, [pcBox])
+
+  const filteredBox = useMemo(() => filterAndSortPcBox(pcBox, filter), [pcBox, filter])
+  const hasActiveFilter = filter.query.trim() !== '' || filter.rarity !== 'all' || filter.type !== 'all' || filter.shinyOnly || filter.sortBy !== 'order'
+
   const releasing = releaseUid && pcBox.find(mon => mon.uid === releaseUid)
   const releaseGain = releasing ? releaseReward(releasing) : null
   const gift = releasing ? farewellGift(releasing) : null
@@ -201,23 +287,123 @@ function PcStorage({ party, pcBox, onInspectPokemon, onSwapPartyWithPc, onReleas
               <button key={mon.uid} type="button" data-party-uid={mon.uid}
                 aria-label={`Takım ${idx + 1} · ${mon.shiny ? 'Shiny ' : ''}${mon.name} · Lv. ${mon.level}`}
                 aria-pressed={partyIdx === idx} onClick={() => setPartyIdx(idx)}>
-                <StoragePortrait mon={mon} slot={idx + 1} />
+                <StoragePortrait mon={mon} slot={idx + 1} sortBy={filter.sortBy} />
               </button>
             ))}
           </div>
-          <h4>Kutudakiler <span>{pcBox.length}</span></h4>
+          <h4>
+            Kutudakiler
+            <span>{filteredBox.length === pcBox.length ? pcBox.length : `${filteredBox.length} / ${pcBox.length}`}</span>
+          </h4>
+          {pcBox.length > 0 && (
+            <div className="pc-controls" data-pc-controls>
+              <div className="pc-controls-row">
+                <input
+                  type="search"
+                  className="pc-search"
+                  value={filter.query}
+                  onChange={e => setFilter(f => ({ ...f, query: e.target.value }))}
+                  placeholder="Pokémon ara..."
+                  aria-label="PC kutusunda ara"
+                  data-pc-search
+                />
+                <select
+                  className="pc-select"
+                  value={filter.sortBy}
+                  onChange={e => setFilter(f => ({ ...f, sortBy: e.target.value as PcSortKey }))}
+                  aria-label="Sıralama ölçütü"
+                  data-pc-sort
+                >
+                  {PC_SORT_OPTIONS.map(opt => (
+                    <option key={opt.key} value={opt.key}>{opt.label}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="pc-dir-btn"
+                  onClick={() => setFilter(f => ({ ...f, sortDir: f.sortDir === 'desc' ? 'asc' : 'desc' }))}
+                  title={filter.sortDir === 'desc' ? 'Yüksekten düşüğe' : 'Düşükten yükseğe'}
+                  aria-label={filter.sortDir === 'desc' ? 'Yüksekten düşüğe sıralı' : 'Düşükten yükseğe sıralı'}
+                  data-pc-sort-dir={filter.sortDir}
+                >
+                  {filter.sortDir === 'desc' ? '↓ Azalan' : '↑ Artan'}
+                </button>
+                <select
+                  className="pc-select"
+                  value={filter.type}
+                  onChange={e => setFilter(f => ({ ...f, type: e.target.value as PokemonType | 'all' }))}
+                  aria-label="Tür filtresi"
+                  data-pc-type-filter
+                >
+                  <option value="all">Tüm Türler</option>
+                  {availableTypes.map(t => (
+                    <option key={t} value={t}>{typeNames[t]}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="pc-rarity-chips" role="group" aria-label="Nadirlik filtresi">
+                <button
+                  type="button"
+                  className={`pc-chip ${filter.rarity === 'all' ? 'is-active' : ''}`}
+                  onClick={() => setFilter(f => ({ ...f, rarity: 'all' }))}
+                  data-pc-rarity="all"
+                >
+                  Tümü
+                </button>
+                {RARITY_ORDER.map((tier: EncounterTier) => {
+                  const st = rarityStyle(tier)
+                  const active = filter.rarity === tier
+                  return (
+                    <button
+                      key={tier}
+                      type="button"
+                      className={`pc-chip ${active ? 'is-active' : ''}`}
+                      style={active ? { background: st.color, color: '#fff', borderColor: st.color } : { color: st.color }}
+                      onClick={() => setFilter(f => ({ ...f, rarity: f.rarity === tier ? 'all' : tier }))}
+                      data-pc-rarity={tier}
+                    >
+                      {st.label}
+                    </button>
+                  )
+                })}
+                <button
+                  type="button"
+                  className={`pc-chip pc-chip-shiny ${filter.shinyOnly ? 'is-active' : ''}`}
+                  onClick={() => setFilter(f => ({ ...f, shinyOnly: !f.shinyOnly }))}
+                  data-pc-shiny-filter
+                >
+                  ★ Shiny
+                </button>
+                {hasActiveFilter && (
+                  <button
+                    type="button"
+                    className="pc-chip pc-chip-reset"
+                    onClick={() => setFilter(DEFAULT_PC_FILTER)}
+                    data-pc-reset
+                  >
+                    Sıfırla
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           {pcBox.length === 0 ? (
             <div className="pc-empty">
               <ItemIcon item="pokeball" />
               <div><strong>PC kutun boş</strong><p>Takımın dolduğunda yakaladığın Pokémon’lar burada kalır.</p></div>
             </div>
+          ) : filteredBox.length === 0 ? (
+            <div className="pc-empty" data-pc-no-match>
+              <ItemIcon item="pokeball" />
+              <div><strong>Filtreye uyan Pokémon yok</strong><p>Arama veya filtre ölçütlerini sıfırlayarak tüm kutuyu görebilirsin.</p></div>
+            </div>
           ) : (
             <div className="pc-grid">
-              {pcBox.map((mon, idx) => (
+              {filteredBox.map(({ mon, originalIndex }) => (
                 <button key={mon.uid} type="button" data-pc-uid={mon.uid}
-                  aria-label={`PC ${idx + 1} · ${mon.shiny ? 'Shiny ' : ''}${mon.name} · Lv. ${mon.level}`}
+                  aria-label={`PC ${originalIndex + 1} · ${mon.shiny ? 'Shiny ' : ''}${mon.name} · Lv. ${mon.level}`}
                   aria-pressed={boxUid === mon.uid} onClick={() => setBoxUid(boxUid === mon.uid ? null : mon.uid)}>
-                  <StoragePortrait mon={mon} slot={idx + 1} />
+                  <StoragePortrait mon={mon} slot={originalIndex + 1} sortBy={filter.sortBy} />
                 </button>
               ))}
             </div>
@@ -231,6 +417,29 @@ function PcStorage({ party, pcBox, onInspectPokemon, onSwapPartyWithPc, onReleas
           <div className="pc-actions">
             <button type="button" aria-label={`İncele · ${location} · ${selected.shiny ? 'Shiny ' : ''}${selected.name}`}
               onClick={() => onInspectPokemon(selected)}>İncele</button>
+            {stored && party.length < 4 && onMovePcToParty && (
+              <button type="button" data-pc-to-party={stored.uid} className="pc-swap" onClick={() => {
+                onMovePcToParty(boxIdx)
+                setBoxUid(null)
+              }}>Takıma Ekle</button>
+            )}
+            {!stored && party.length > 1 && onMovePartyToPc && (() => {
+              const remainingAlive = party.filter((m, i) => i !== partyIdx && m.currentHp > 0 && !m.fainted).length
+              return (
+                <button
+                  type="button"
+                  data-party-to-pc={member.uid}
+                  disabled={remainingAlive === 0}
+                  title={remainingAlive === 0 ? 'Takımda en az 1 canlı Pokémon kalmalı' : 'PC kutusuna bırak'}
+                  onClick={() => {
+                    onMovePartyToPc(partyIdx)
+                    setPartyIdx(Math.max(0, partyIdx - 1))
+                  }}
+                >
+                  PC’ye Bırak
+                </button>
+              )
+            })()}
             {stored && member && <button type="button" className="pc-swap" onClick={() => {
               if (member.currentHp > 0 && party.filter(m => m.currentHp > 0).length === 1 && stored.currentHp <= 0)
                 setPendingSwap({ from: member.uid, to: stored.uid })
@@ -259,7 +468,9 @@ function PcStorage({ party, pcBox, onInspectPokemon, onSwapPartyWithPc, onReleas
           <PokemonSprite speciesId={releasing.speciesId} name={releasing.name} dexNumber={releasing.dexNumber}
             shiny={releasing.shiny} side="front" still className="mx-auto w-20 h-20" />
           <strong>PC {pcBox.indexOf(releasing) + 1} · {releasing.shiny ? '★ Shiny ' : ''}{releasing.name} · Lv.{releasing.level} · IV %{ivQuality(releasing.ivs).percent}</strong>
-          <p>{releasing.moves.map(m => (m.id === releasing.mirrorMoveId ? 'Ayna · ' : '') + m.name).join(' / ')}</p>
+          <p>{releasing.moves.map(m => (
+            <span key={m.id} className="inline-block mr-2"><MoveIcon move={m} size={20} />{m.id === releasing.mirrorMoveId && 'Ayna · '}{m.name}</span>
+          ))}</p>
           {releaseGain && <p className="flex items-center justify-center gap-1.5 font-bold" data-release-reward={releaseGain.key}>
             <ItemIcon item={releaseGain.key} /> Ödül: +{releaseRewardLabel(releaseGain)}
           </p>}
@@ -290,6 +501,39 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   pcBox,
   badges,
   defeatedNpcIds,
+  collectedLoot = [],
+  onCollectLoot,
+  onFishEncounter,
+  onFishChainBroken,
+  fishingChain = 0,
+  fishingBestChain = 0,
+  onHarvestBerry,
+  berries,
+  campBuff,
+  onCookCampRecipe,
+  eggs = [],
+  eggsHatched = 0,
+  onAdoptEgg,
+  onHatchEgg,
+  outbreak = null,
+  roamingLegend = null,
+  onHuntOutbreak,
+  onHuntRoaming,
+  onOpenTower,
+  towerUnlocked = true,
+  towerBestFloor = 0,
+  towerPoints = 0,
+  onOpenTrainerCard,
+  trainerLevel,
+  cloudUserEmail,
+  cloudSyncStatus = 'idle',
+  onOpenTitleScreen,
+  repairDiscount = 0,
+  presetLimit,
+  claimedSecretShrines = [],
+  onClaimSecretShrine,
+  claimedMilestones = [],
+  onClaimRoadmapMilestone,
   inventory,
   pokedex,
   mapBanner,
@@ -319,6 +563,12 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   onOpenSettings,
   onInspectPokemon,
   onSwapPartyWithPc,
+  onMovePcToParty,
+  onMovePartyToPc,
+  teamPresets = [],
+  onSaveTeamPreset,
+  onApplyTeamPreset,
+  onDeleteTeamPreset,
   onReleasePokemon,
   onSetLeadPokemon,
   onRegionExplored,
@@ -327,6 +577,10 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   freeArenaEnabled = false,
   onSwitchToFreeArena,
   onResetAdventure,
+  mastery,
+  watchBest = 0,
+  watchRound = 0,
+  onOpenWatch,
   trail = null,
   marks = [],
   iceTiles,
@@ -339,10 +593,15 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   const [partyDrawerOpen, setPartyDrawerOpen] = useState(false)
   const [trainersDrawerOpen, setTrainersDrawerOpen] = useState(false)
 
+  const { t } = useI18n()
   const [regionMenu, setRegionMenu] = useState(false)
   const [overview, setOverview] = useState(false)
   const [showControls, setShowControls] = useState(() => window.matchMedia('(any-pointer: coarse)').matches)
   const [conversation, setConversation] = useState<{ npc: MapNpc; visit: number; defeated: boolean } | null>(null)
+  const [harvestedBerries, setHarvestedBerries] = useState<string[]>([])
+  useEffect(() => {
+    setHarvestedBerries([])
+  }, [region.id])
   const visits = useRef(new Map<string, number>())
   const [journalOpen, setJournalOpen] = useState<boolean | string>(false)
   const [partnerOpen, setPartnerOpen] = useState(false)
@@ -368,7 +627,12 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   const [reading, setReading] = useState(false)
   const [destination, setDestination] = useState<GridPoint | null>(null)
   const [detail, setDetail] = useState<FieldDetail | null>(null)
-  const targets = useMemo(() => mapInteractions(region, stories), [region, stories])
+  const [fishingSpotOpen, setFishingSpotOpen] = useState<FishingSpot | null>(null)
+  const targets = useMemo(
+    () => mapInteractions(region, stories, collectedLoot, harvestedBerries),
+    [region, stories, collectedLoot, harvestedBerries],
+  )
+  const portal = targets.find(point => point.kind === 'portal')
   const objective = tracker.target ?? tracker.preview
   const waypoint = useMemo(() => objective && questDestination(objective, region, playerPos, targets),
     [objective, region, playerPos, targets])
@@ -414,7 +678,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
     }
   }, [event, eventNow])
 
-  const movementLocked = inputLocked || partnerOpen || !!journalOpen || menuOpen || regionMenu || pcOpen || partyDrawerOpen || trainersDrawerOpen || conversation !== null || reading || detail !== null
+  const movementLocked = inputLocked || partnerOpen || !!journalOpen || menuOpen || regionMenu || pcOpen || partyDrawerOpen || trainersDrawerOpen || conversation !== null || reading || detail !== null || fishingSpotOpen !== null
 
   const openNpcDialogue = useCallback((npc: MapNpc) => {
     setTrainersDrawerOpen(false)
@@ -449,10 +713,33 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
     region,
     iceTiles,
     stories,
+    collectedLoot,
+    harvestedBerries,
     partnerPoint,
     locked: movementLocked,
     onMoveStep,
     onInteract: target => {
+      if (target.kind === 'loot') {
+        soundEngine.playCatch()
+        onCollectLoot?.(target.loot)
+        return
+      }
+      if (target.kind === 'backPortal') {
+        soundEngine.playClick()
+        onTeleportRegion(target.targetRegionId)
+        return
+      }
+      if (target.kind === 'fishing') {
+        soundEngine.playClick()
+        setFishingSpotOpen(target.spot)
+        return
+      }
+      if (target.kind === 'berry') {
+        setHarvestedBerries(list => list.includes(target.berry.id) ? list : [...list, target.berry.id])
+        soundEngine.playCatch()
+        onHarvestBerry?.(target.berry)
+        return
+      }
       if (target.kind === 'partner') setPartnerOpen(true)
       if (target.kind === 'npc') openNpcDialogue(target.npc)
       if (target.kind === 'sign') {
@@ -557,6 +844,12 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
       onStorage={() => { setPartyDrawerOpen(false); setPcOpen(true) }}
       gold={inventory.gold}
       onRepair={region.tiles[playerPos.y]?.[playerPos.x] === 'heal' ? onRepair : undefined}
+      repairDiscount={repairDiscount}
+      teamPresets={teamPresets}
+      presetLimit={presetLimit}
+      onSavePreset={onSaveTeamPreset}
+      onApplyPreset={onApplyTeamPreset}
+      onDeletePreset={onDeleteTeamPreset}
       onInspectPokemon={onInspectPokemon}
       onSetLeadPokemon={onSetLeadPokemon}
     />
@@ -569,7 +862,9 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
       region={region}
       period={daylight.period}
       defeatedNpcIds={defeatedNpcIds}
+      badges={badges}
       exploredPercent={exploredPercent}
+      mastery={mastery}
       onChallengeNpc={npc => {
         setTrainersDrawerOpen(false)
         travel(npc)
@@ -593,10 +888,43 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
             <TrainerAvatar role="player" regionId={region.id} speciesId={avatarSpeciesId} className="w-10 h-10 shrink-0" />
           </button>
           <div className="min-w-0">
-            <strong className="block truncate">{trainerName}</strong>
+            <div className="flex items-center gap-1.5">
+              <strong className="block truncate">{trainerName}</strong>
+              {typeof trainerLevel === 'number' && (
+                <button
+                  type="button"
+                  data-hud-trainer-level={trainerLevel}
+                  onClick={onOpenTrainerCard}
+                  disabled={!onOpenTrainerCard}
+                  title="Eğitmen Kartını aç"
+                  className="shrink-0 rounded-full bg-amber-400/90 px-1.5 py-0.5 text-[10px] font-black leading-none text-slate-950 hover:brightness-110 disabled:cursor-default"
+                >
+                  Lv.{trainerLevel}
+                </button>
+              )}
+            </div>
             <span className="inline-flex items-center gap-1 text-amber-300 text-xs font-extrabold">
               <ItemIcon item="gold" /> {inventory.gold} G
             </span>
+            {onOpenTitleScreen && (
+              <button
+                type="button"
+                data-cloud-badge={cloudUserEmail ? cloudSyncStatus : 'guest'}
+                onClick={onOpenTitleScreen}
+                  title={cloudUserEmail ? t('map.cloudTitle', { email: cloudUserEmail }) : t('map.guestTitle')}
+                  className="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-slate-900/45 px-1.5 py-0.5 text-[10px] font-bold text-slate-100 hover:bg-slate-900/70"
+                >
+                  {cloudUserEmail ? (
+                    cloudSyncStatus === 'syncing'
+                      ? <><RotateCw size={10} className="animate-spin" /> {t('common.cloud')}</>
+                      : cloudSyncStatus === 'offline' || cloudSyncStatus === 'error'
+                        ? <><CloudOff size={10} className="text-amber-300" /> {t('common.local')}</>
+                        : <><Cloud size={10} className="text-emerald-300" /> {t('common.cloud')}</>
+                  ) : (
+                    <><CloudOff size={10} className="text-slate-300" /> {t('common.guest')}</>
+                  )}
+              </button>
+            )}
           </div>
         </div>
         <div className="field-region">
@@ -631,6 +959,12 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                         <RegionBadge id={reg.badgeId} name={reg.badgeName} earned={badges.includes(reg.badgeId)} />
                         <span className="text-left">
                           {reg.order}. {reg.name}
+                          {outbreak?.regionId === reg.id && (
+                            <small className="block text-[11px] font-bold text-amber-500">🔥 Sürü: {outbreak.speciesName}</small>
+                          )}
+                          {roamingLegend && !roamingLegend.caught && roamingLegend.regionId === reg.id && (
+                            <small className="block text-[11px] font-bold text-violet-400">✦ Gezgin Efsanevi Gölgesi</small>
+                          )}
                           {!unlocked && <small className="block text-xs font-semibold mt-1">{previous.requirement}</small>}
                         </span>
                         {badges.includes(reg.badgeId) && <Award className="ml-auto" size={16} color={reg.badgeColor} />}
@@ -646,18 +980,18 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
         <QuestTracker journal={journal} player={playerPos} tracker={tracker} destination={waypoint}
           onJournal={onJournal} onOpen={id => setJournalOpen(id ?? true)} onGo={travel} />
         <nav className="game-nav" aria-label="Macera">
-            <button className="journal-open" title="Macera günlüğü [J]" aria-label="Macera günlüğü"
+          <button data-label="Günlük" className="journal-open" title="Macera günlüğü [J]" aria-label="Macera günlüğü"
               aria-description={deliveries + ' teslim, ' + rewards + ' bekleyen ödül'} onClick={() => setJournalOpen(true)}>
-              <JournalIcon size={18} data-pending={!!(deliveries || rewards)}/><span>Günlük</span>
+              <JournalIcon size={18} data-pending={!!(deliveries || rewards)}/><span>{t('map.journal')}</span>
             </button>
           <button data-label="Pokédex" aria-label="Pokédex" onClick={onOpenPokedex} title={`Pokédex [P] · ${caughtCount} yakalandı · ${seenCount} görüldü`}>
-            <BookOpen /><span>Pokédex</span><b>{caughtCount} / {seenCount}</b>
+            <BookOpen /><span>{t('map.pokedex')}</span><b>{caughtCount} / {seenCount}</b>
           </button>
           <button data-label="Çanta" aria-label="Çanta" onClick={() => onOpenBag('bag')} title={`Çanta [B] · ${ballCount} Top`}>
-            <ItemIcon item="bag" /><span>Çanta</span><b>{ballCount}</b>
+            <ItemIcon item="bag" /><span>{t('map.bag')}</span><b>{ballCount}</b>
           </button>
           <button data-label="Menü" aria-label="Menü" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
-            <Menu /><span>Menü</span>
+            <Menu /><span>{t('map.menu')}</span>
           </button>
         </nav>
         {menuOpen && (
@@ -672,29 +1006,64 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                 <ItemIcon item="gold" /> {inventory.gold} G <Award size={15} /> {badges.length}/{WORLD_REGIONS.length} rozet
                 <DaylightClock light={daylight} />
               </div>
-              <button data-label="PC" aria-label="PC Kutusu" onClick={() => { setMenuOpen(false); setPcOpen(true) }}>
-                <Warehouse /> PC Kutusu <span className="ml-auto">{pcBox.length}</span>
+              <div className="menu-group-title">{t('map.groupCollection')}</div>
+              <button data-label="PC" aria-label={t('map.pcBox')} onClick={() => { setMenuOpen(false); setPcOpen(true) }}>
+                <Warehouse /> {t('map.pcBox')} <span className="ml-auto">{pcBox.length}</span>
               </button>
-              {freeArenaEnabled && <button onClick={onSwitchToFreeArena}><Swords /> Serbest Arena</button>}
-              <button data-summon-trigger onClick={() => { setMenuOpen(false); onOpenSummon() }}><Altar size={26} /> Çağırma
-                {freeSummonReady && <span className="ml-auto rounded-full bg-[var(--accent-soft)] px-2 py-1 text-xs font-bold text-[var(--accent)]">1 ücretsiz</span>}
+              <button data-summon-trigger onClick={() => { setMenuOpen(false); onOpenSummon() }}><Altar size={26} /> {t('map.summon')}
+                {freeSummonReady && <span className="ml-auto rounded-full bg-[var(--accent-soft)] px-2 py-1 text-xs font-bold text-[var(--accent)]">{t('map.oneFree')}</span>}
               </button>
-              <button onClick={() => { setMenuOpen(false); onOpenGuide() }}><HelpCircle /> Rehber <kbd className="ml-auto">H</kbd></button>
+              {onOpenTrainerCard && (
+                <button data-trainer-card-trigger onClick={() => { setMenuOpen(false); onOpenTrainerCard() }}>
+                  <BookOpen /> {t('map.trainerCard')}
+                  <span className="ml-auto">{t('map.trainerCardHint')}</span>
+                </button>
+              )}
+              {(freeArenaEnabled || onOpenTower || onOpenWatch) && (
+                <div className="menu-group-title">{t('map.groupChallenges')}</div>
+              )}
+              {onOpenTower && (
+                <button
+                  data-tower-trigger
+                  data-tower-locked={!towerUnlocked ? 'true' : undefined}
+                  disabled={!towerUnlocked}
+                  onClick={() => { if (!towerUnlocked) return; setMenuOpen(false); onOpenTower() }}
+                >
+                  <Award /> {t('map.apexTower')}
+                  <span className="ml-auto">
+                    {towerUnlocked ? `${towerBestFloor}. Kat · ${towerPoints} BP` : `🔒 ${t('map.towerLocked', { badges: TOWER_MIN_BADGES })}`}
+                  </span>
+                </button>
+              )}
+              {onOpenWatch && (
+                <button data-watch-trigger onClick={() => { setMenuOpen(false); onOpenWatch() }}>
+                  <Flame /> {t('map.watch')}
+                  <span className="ml-auto">{watchRound ? `${watchRound}/${WATCH_ROUNDS}` : `En iyi ${watchBest}/${WATCH_ROUNDS}`}</span>
+                </button>
+              )}
+              {freeArenaEnabled && <button onClick={onSwitchToFreeArena}><Swords /> {t('map.freeArena')}</button>}
+              <div className="menu-group-title">{t('map.groupHelp')}</div>
+              <button onClick={() => { setMenuOpen(false); onOpenGuide() }}><HelpCircle /> {t('map.guide')} <kbd className="ml-auto">H</kbd></button>
+              <button onClick={() => { setMenuOpen(false); onOpenSettings() }}><Settings /> {t('map.settings')}</button>
+              {onOpenTitleScreen && (
+                <button data-menu-title-screen onClick={() => { setMenuOpen(false); onOpenTitleScreen() }}>
+                  <Cloud size={18} /> {t('settings.titleAndSlots')}
+                </button>
+              )}
               <button aria-pressed={showControls && !overview} onClick={() => {
                 setShowControls(overview || !showControls)
                 setOverview(false)
                 setMenuOpen(false)
-              }}><Gamepad2 /> Ekran kontrolleri <span className="ml-auto">{showControls && !overview ? 'Açık' : 'Kapalı'}</span></button>
-              <button aria-pressed={tips} onClick={onToggleTips}><Leaf /> İpuçları <span className="ml-auto">{tips ? 'Açık' : 'Kapalı'}</span></button>
-              <button onClick={() => { setMenuOpen(false); onOpenSettings() }}><Settings /> Ayarlar</button>
+              }}><Gamepad2 /> {t('map.onScreenControls')} <span className="ml-auto">{showControls && !overview ? t('common.on') : t('common.off')}</span></button>
+              <button aria-pressed={tips} onClick={onToggleTips}><Leaf /> {t('map.tips')} <span className="ml-auto">{tips ? t('common.on') : t('common.off')}</span></button>
               <hr className="my-2 border-[var(--rule)]" />
-              <button className="text-[var(--danger)]" onClick={onResetAdventure}><RotateCcw /> Yeni oyun</button>
+              <button className="text-[var(--danger)]" onClick={onResetAdventure}><RotateCcw /> {t('map.newGame')}</button>
             </div>
           </div>
         )}
       </header>
 
-      <main className="world-main" data-overview={overview}>
+      <main className="world-main" data-overview={overview} data-covered={movementLocked}>
           <MapStage
             gate={gate}
             waypoint={waypoint}
@@ -720,6 +1089,10 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
             now={now}
             onWalkTo={overview ? (x, y, aim) => { setOverview(false); walkTo(x, y, aim) } : walkTo}
             clues={clues}
+            lootItems={lootForRegion(region.id, collectedLoot)}
+            backPortal={backPortalFor(region.id)}
+            fishingSpot={fishingSpotFor(region.id)}
+            berryBushes={berriesForRegion(region.id, harvestedBerries)}
             partnerSite={site}
             siteOpen={siteOpen}
             onReadMark={mark => {
@@ -768,15 +1141,22 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                 aria-label={showMini ? 'Mini haritayı daralt' : 'Mini haritayı aç'}>
                 <MapIcon size={16} />{showMini && <><span>%{exploredPercent}</span><ChevronDown size={14} /></>}
               </button>
-              {showMini && <div className="route-map">
+              {showMini && <div className="route-map" style={{ '--cols': region.width, '--rows': region.height } as React.CSSProperties}>
               <TileGround region={region} chart />
               {targets.map(point => {
                 const Icon = point.kind === 'npc' ? (defeatedNpcIds.includes(point.npc.id) ? CircleCheck : Swords)
                   : point.kind === 'heal' ? Heart : point.kind === 'shop' ? ShoppingBag
+                  : point.kind === 'loot' ? Gift
+                  : point.kind === 'fishing' ? Waves
+                  : point.kind === 'berry' ? Cherry
+                  : point.kind === 'backPortal' ? ArrowLeftCircle
                   : point.kind === 'clue' ? Search : point.kind === 'portal' ? DoorOpen : point.kind === 'shrine' ? Star : null
                 return Icon && <button key={point.kind + point.x + '-' + point.y} style={pinPosition(point)}
                   data-waypoint={waypoint?.x === point.x && waypoint.y === point.y || undefined}
-                  data-pin={point.kind} title={point.name + ' · Yanına git'} aria-label={point.name + ' · Yanına git'}
+                  data-pin={point.kind}
+                  data-gate-neighbor={point.kind === 'npc' && portal && Math.abs(point.x - portal.x) <= 1 && Math.abs(point.y - portal.y) <= 1
+                    ? (point.y === portal.y ? 'side' : 'below') : undefined}
+                  title={point.name + ' · Yanına git'} aria-label={point.name + ' · Yanına git'}
                   disabled={movementLocked} onClick={() => travel(point)}><Icon size={14} /></button>
               })}
               {waypoint && !targets.some(t => t.x === waypoint.x && t.y === waypoint.y) &&
@@ -788,63 +1168,162 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
             </aside>
           )}
           <div className="field-status" role="status">
-            {mapBanner && <span key={mapBanner}>{mapBanner}</span>}
-            {repairing && (
-              <button type="button" disabled={inventory.gold < repairCost || movementLocked}
-                onClick={() => onRepair()} style={{ width: 'auto' }}
-                className="shrink-0 px-2 font-bold bg-[var(--accent-soft)] text-[var(--ink)] disabled:opacity-70">
-                Kalkan yenile · {repairCost} altın
-                <span className="block text-[10px]">Tüm takım</span>
-                {inventory.gold < repairCost && <span className="block text-[10px]">Altın yetersiz</span>}
-              </button>
-            )}
+            {mapBanner && <span className="field-toast" key={mapBanner}><MoveText text={mapBanner} /></span>}
+            <div className="field-chips">
+              {campBuff && (() => {
+                const meal = recipeById(campBuff.recipeId)
+                return meal ? <span className="field-chip" data-camp-buff-banner>🍲 {meal.name} ({campBuff.remainingBattles})</span> : null
+              })()}
+              {fishingChain > 0 && (
+                <span className="field-chip" data-fishing-chain-banner>🎣 Zincir ×{fishingChain}</span>
+              )}
+              {eggs.length > 0 && (() => {
+                const readyEgg = eggs.find(e => e.stepsDone >= e.stepsRequired)
+                if (readyEgg && onHatchEgg) {
+                  return (
+                    <button type="button" className="field-repair" onClick={() => onHatchEgg(readyEgg.id)} data-hatch-banner>
+                      🥚 Yumurta hazır · Çatlat!
+                    </button>
+                  )
+                }
+                const closest = [...eggs].sort((a, b) => (b.stepsDone / b.stepsRequired) - (a.stepsDone / a.stepsRequired))[0]
+                return <span className="field-chip" data-egg-progress-banner>🥚 {closest.stepsDone}/{closest.stepsRequired} adım</span>
+              })()}
+              {outbreak?.regionId === region.id && onHuntOutbreak && (
+                <button type="button" className="field-repair" onClick={onHuntOutbreak} data-outbreak-banner>
+                  🔥 Sürü: {outbreak.speciesName} (×3 Shiny)
+                </button>
+              )}
+              {roamingLegend && !roamingLegend.caught && roamingLegend.regionId === region.id && onHuntRoaming && (
+                <button type="button" className="field-repair" onClick={onHuntRoaming} data-roaming-banner>
+                  ✦ Gezgin Gölge ({Math.round((roamingLegend.currentHp / roamingLegend.maxHp) * 100)}%)
+                </button>
+              )}
+              {exploredPercent >= 100 && !claimedSecretShrines.includes(region.id) && onClaimSecretShrine && (
+                <button type="button" className="field-repair" onClick={() => onClaimSecretShrine(region.id)} data-secret-shrine-claim>
+                  ✨ %100 Antik Sunak Hazinesi
+                </button>
+              )}
+              {repairing && (
+                <button type="button" disabled={inventory.gold < repairCost || movementLocked}
+                  onClick={() => onRepair()} style={{ width: 'auto' }}
+                  className="field-repair shrink-0 px-2 font-bold disabled:opacity-70">
+                  Kalkan yenile · {repairCost} G
+                  {inventory.gold < repairCost && <span className="ml-1 text-[10px]">(Yetersiz)</span>}
+                </button>
+              )}
+            </div>
           </div>
       </main>
 
       <footer className="field-dock">
         <button type="button" className="field-tool" onClick={() => setPartyDrawerOpen(true)}
           title="Takımı yönet [T]" aria-label="Takımı yönet">
-          <Users size={18} /><span>Takım</span>
+          <Users size={18} /><span>{t('map.team')}</span>
         </button>
         <div className="field-party" aria-label="Takım durumu">
           {party.map(mon => <PartySlot key={mon.uid} mon={mon} active={mon === leadMon} onInspect={onInspectPokemon} />)}
         </div>
-        {(tips || !ready.length) && !overview && <button className="field-tip" data-map-goal={target} onClick={highlight} title={goal}>
-          <Leaf size={15} /><span>{goal}</span>
-        </button>}
+        {(() => {
+          const urgentTip = !ready.length
+            || party.some(mon => mon.currentHp <= mon.maxHp / 2)
+            || !ballCount
+            || Boolean(trail && trail.stepIndex < trail.steps.length && trail.expiresAt > now)
+            || Boolean(eventInfo)
+          const showTip = (tips && (!objective || urgentTip)) || !ready.length
+          return showTip && !overview ? (
+            <button className="field-tip" data-map-goal={target} onClick={highlight} title={goal}>
+              <Leaf size={15} /><span>{goal}</span>
+            </button>
+          ) : null
+        })()}
         <div className="field-tools">
           <button type="button" className="field-tool" title="Bölge bilgileri" aria-label="Bölge bilgileri" onClick={() => setTrainersDrawerOpen(true)}>
-            <Compass size={18} /><span>Bölge</span>
+            <Compass size={18} /><span>{t('map.regionBtn')}</span>
           </button>
             <button className="map-tool" aria-pressed={overview} onClick={() => setOverview(!overview)} aria-label={overview ? 'Oyuncuyu takip et' : 'Tüm haritayı göster'} title={overview ? 'Oyuncuyu takip et [M]' : 'Tüm haritayı göster [M]'}>
               {overview ? <LocateFixed size={19} /> : <MapIcon size={19} />}
             </button>
-            <button className="wild-search disabled:opacity-50" title="Vahşi Pokémon Ara" disabled={movementLocked} onClick={onTriggerSearchWild} aria-label="Vahşi Pokémon Ara">
-              <Search size={18} /><span>Vahşi Pokémon Ara</span><span className="short-search">Ara</span>
+            <button className="wild-search disabled:opacity-50" title={t('map.searchWild')} disabled={movementLocked} onClick={onTriggerSearchWild} aria-label={t('map.searchWild')}>
+              <Search size={18} /><span>{t('map.searchWild')}</span><span className="short-search">{t('map.searchShort')}</span>
             </button>
         </div>
       </footer>
 
-      <SlideOverDrawer open={partyDrawerOpen} side="left" title="Takımın" onClose={() => setPartyDrawerOpen(false)}>
+      <SlideOverDrawer open={partyDrawerOpen} side="left" title={t('map.yourTeam')} onClose={() => setPartyDrawerOpen(false)}>
         {team}
       </SlideOverDrawer>
-      <SlideOverDrawer open={trainersDrawerOpen} side="right" title="Bölge" onClose={() => setTrainersDrawerOpen(false)}>
+      <SlideOverDrawer open={trainersDrawerOpen} side="right" title={t('map.regionBtn')} onClose={() => setTrainersDrawerOpen(false)}>
         {trainers}
       </SlideOverDrawer>
 
       {partnerOpen && site && <PartnerSite mission={site} journal={journal} party={party} onJournal={onJournal}
         onClose={() => setPartnerOpen(false)} onReport={() => travel(region.npcs.find(n => n.id === site.owner)!)} />}
-      {journalOpen && <JournalPanel focusId={typeof journalOpen === 'string' ? journalOpen : undefined} party={party} journal={journal} region={region} name={trainerName}
-        onClose={() => setJournalOpen(false)} onJournal={onJournal} onGo={travel}/>}
+      {journalOpen && <JournalPanel
+        focusId={typeof journalOpen === 'string' ? journalOpen : undefined}
+        party={party}
+        journal={journal}
+        region={region}
+        name={trainerName}
+        roadmap={{
+          badges,
+          defeatedNpcIds,
+          journal,
+          exploration: readExploration(),
+          mastery,
+          pokedexCaughtCount: Object.values(pokedex).filter(s => s === 'caught').length,
+          towerBestFloor,
+          claimedSecretShrines,
+        }}
+        claimedMilestones={claimedMilestones}
+        onClaimMilestone={onClaimRoadmapMilestone}
+        onClose={() => setJournalOpen(false)}
+        onJournal={onJournal}
+        onGo={travel}
+      />}
       {detail && <FieldPanel journal={journal} detail={detail} region={region} player={playerPos}
         period={daylight.period} now={now} activeIce={!!iceTiles?.size} usable={!!ready.length} balls={ballCount}
-        lockedGate={gate.goal} onCall={onCallShrine} onClose={() => setDetail(null)} onGo={travel} targets={targets} />}
+        lockedGate={gate.goal} onCall={onCallShrine} onClose={() => setDetail(null)} onGo={travel} targets={targets}
+        berries={berries} campBuff={campBuff} onCookCampRecipe={onCookCampRecipe}
+        gold={inventory.gold} eggs={eggs} eggsHatched={eggsHatched} onAdoptEgg={onAdoptEgg}
+        onHatchEgg={onHatchEgg ? (id) => { setDetail(null); onHatchEgg(id) } : undefined} />}
+      {fishingSpotOpen && (
+        <Suspense fallback={null}>
+        <FishingModal
+          spot={fishingSpotOpen}
+          regionId={region.id}
+          chain={fishingChain}
+          bestChain={fishingBestChain}
+          campShinyMultiplier={campBuff ? (recipeById(campBuff.recipeId)?.shinyMultiplier ?? 1) : 1}
+          onHooked={(spot, grade, nextChain) => {
+            setFishingSpotOpen(null)
+            onFishEncounter?.(spot, grade, nextChain)
+          }}
+          onChainBroken={() => onFishChainBroken?.()}
+          onClose={() => setFishingSpotOpen(null)}
+        />
+        </Suspense>
+      )}
       {reading && <SignpostPanel region={region} player={playerPos} night={daylight.period === 'night'} ice={iceTiles}
         onClose={() => setReading(false)} onGo={travel} />}
       {conversation && <DialogueBox
         npc={conversation.npc}
         open
         defeated={conversation.defeated}
+        bossGateNotice={(() => {
+          if (conversation.npc.role !== 'boss' || conversation.defeated) return undefined
+          const bossGate = bossChallengeGate(region, defeatedNpcIds, badges)
+          return bossGate.unlocked ? undefined : bossGate.reason
+        })()}
+        bossAdvice={(() => {
+          if (conversation.npc.role !== 'boss' || conversation.defeated) return undefined
+          const minBossLv = Math.min(...conversation.npc.teamSpec.map(m => m.level))
+          const maxReadyLv = ready.length ? Math.max(...ready.map(m => m.level)) : 0
+          if (maxReadyLv < minBossLv - 1 || ready.length < 2) {
+            return `Önerilen: Lv.${minBossLv}+ ve en az 2 Pokémon — önce çimlerde antrenman yap ve yeni Pokémon yakala.`
+          }
+          return undefined
+        })()}
         onJournal={onJournal}
         questTopics={questChoices(journal, conversation.npc.id, daylight.period, party.length, ballCount, trainerName, withinReach(stride.current.position, conversation.npc, 'npc'))}
         {...trainerConversation(conversation.npc, conversation.visit, conversation.defeated, rematchHints[conversation.npc.id], {
@@ -879,7 +1358,17 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
 
       {pcOpen && <PcStorage party={party} pcBox={pcBox} onClose={() => setPcOpen(false)}
         onInspectPokemon={onInspectPokemon} onSwapPartyWithPc={onSwapPartyWithPc}
+        onMovePcToParty={onMovePcToParty} onMovePartyToPc={onMovePartyToPc}
         onReleasePokemon={onReleasePokemon} />}
+
+      {badges.length === 0 && tips && !movementLocked && (
+        <FirstStepsGuide
+          wildCaught={wildProgress === 'caught'}
+          talkedOrHealed={Object.keys(stories).length > 0 || Object.keys(journal.entries).length > 0}
+          defeatedTrainer={defeatedNpcIds.length >= 1}
+          onDismiss={onToggleTips}
+        />
+      )}
     </div>
   )
 }

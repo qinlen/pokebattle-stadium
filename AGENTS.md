@@ -1,17 +1,22 @@
-# Prosedürel VFX çalışma kuralları
+# Gatcha proje kuralları
 
-Bu kurallar `vfx/`, `lab/`, `sandbox/` ve bunların tarayıcı doğrulaması için geçerlidir.
+- Oyun uygulaması `gatcha/` klasöründedir. Uygulama kaynakları `gatcha/src/`, varlıklar `gatcha/public/`, test ve doğrulama betikleri `gatcha/scripts/`, dokümantasyon ise `gatcha/docs/` altındadır.
+- Mevcut React, TypeScript ve Vite teknoloji yığınını koruyun. Oyun verileri ve kayıt uyumluluğunu değiştiren işlemleri test edin.
+- Ana dizinden `npm run dev`, `npm run build`, `npm test` ve `npm run check` komutları kullanılabilir.
+- Tarayıcı doğrulama betikleri için üst dizindeki Playwright bağımlılığı kullanılır. Test çıktıları `artifacts/` veya `gatcha/artifacts/` altında tutulur.
+- Mevcut geliştirme planları ve tamamlanmamış değişiklikler korunmalıdır.
 
-- VFX değişikliğinden önce [mimari sözleşmeyi](docs/vfx/PROCEDURAL_VFX_ARCHITECTURE.md) ve [kalite standardını](docs/vfx/VFX_QUALITY_STANDARD.md) okuyun. Araştırma ve shader kararları [kaynak araştırmasında](docs/vfx/SMALL_MAGIC_RESEARCH.md) ve [shader notlarında](docs/vfx/SHADER_TECHNIQUES.md).
-- Laboratuvarda atış girişi, kamera varsayılanı, temas olayı ve EmberGen API’sini koruyun. Mevcut sahneye bağlanabilen efekt bileşenleri kullanın. Laboratuvar önizlemesi hasar ya da fizik olayı üretmemeli.
-- Efekt süresini tohum ve simülasyon zamanı üzerinden yönetin. Ayrılan kapasiteyi yeniden kullanın. Kaynak sahibi sahne kapanırken geometri, malzeme ve çizim hedeflerini bırakmalı. Dış atlas isteğe bağlı ve yükleyenin sorumluluğunda kalmalı.
-- Yeni efekt veya görsel düzeltmeyi gerçek tarayıcıda doğrulayın. İlgili aşamaların piksel çıktısını inceleyin. Performans sayısını donanım, çözünürlük ve yöntemle birlikte bildirin. [Doğrulama adımları](docs/vfx/VFX_TESTING_GUIDE.md)
-- Kaynakların lisansını sürüm bazında kontrol edin. İnceleme materyalini çalışma ağacına almayın. Kullanılan üçüncü taraf kod veya varlığın gerekli atfını ekleyin.
+## Oyun Yönetimi, Kalite ve Çalışma Kuralları (Zorunlu)
 
-## Astral Thunderfall
+Bu kurallar bu projeyi açan ve düzenleyen **her** yapay zekâ / araç için doğrudan geçerlidir; kullanıcı ayrıca tekrarlamasa bile sorgulanmadan uygulanır:
 
-- `/sandbox.html`, laboratuvarın yanında bağımsız oynanabilir rotadır. Karakter, kamera, dünya fiziği ve efekt koreografisi sandbox’a aittir. Ortak shader yardımcıları laboratuvar çıktılarını değiştirmeden kullanılabilir.
-- `sandbox/main.js` 120 Hz büyü saatini ve hazırlık, şarj, uçuş, temas, gerilim, darbe ve artçı olaylarını yönetir. Her atış kendi zamanlama kopyasını, hedefini, tohumunu ve havuz ışığını taşır. Çizim kare hızına göre ayrı yürür.
-- Rapier 0.19.3, 60 Hz’de bağlı taşları, kırılmayı, teması ve uykuyu çözer. Ana darbe yerel impuls ve bağlantı gerilimi üretir. Hasar, kullanıcı sahneyi onarana kadar kalır. Toz ve taş sesi fizik olaylarına bağlıdır.
-- WebGL2 sahnesi lineer HDR, derinlik testi, PCF gölgeler ve çok ölçekli parlamayla çizilir. Varsayılan gündüz sahnesi hacimsel fırtına kullanmaz. `?storm=1` bağımsız yoğunluk bölgelerini görsel inceleme için açar.
-- `?qa` aşama kareleri, canlı kayıt ve ölçüm için denetimler sağlar. Ölçümü ekran görüntüsü ve video yakalamadan ayrı yapın. Atışların örtüştüğünü, taşların sahnede kaldığını ve geometri/doku sayısının sabit kaldığını kontrol edin.
+1. **Üst Düzey Oyun Yöneticisi Rolü:** Her görev için uygun uzmanlık rollerini (Sanat/Asset, VFX/Ses, UI/UX, Veri Mimarisi, Kalite Doğrulama) belirleyin ve görevi bu rollerin standartlarında yürütün.
+2. **Pokémon Teması ve En Üst Düzey Kalite:** Pokémon oyun kimliğinden asla çıkmayın. Bir tarayıcı oyunu sınırları içinde mümkün olan en üst düzey grafik, efekt, VFX, ses ve arayüz kalitesini uygulayın.
+3. **Kapsam Disiplini ve Akıllı İnce Ayar:** Her zaman önce ve yalnızca kullanıcının istediği görevi tamamlayın. Görev kapsamındaki bariz, küçük ve açıkça daha doğru olan ince ayarları / görsel cilaları (ör. çift simge gizleme, yazım/hizalama düzeltmesi, kontrast/kenar netliği) kullanıcıya **sormadan doğrudan uygulayın**. Yalnızca görev kapsamını aşan büyük yeni özellik veya yapısal değişiklik önerilerini **uygulamadan**, görev sonu raporda kullanıcıya öneri olarak sorun.
+4. **Görsel Kanıt Zorunluluğu:** Görsel değişiklik içeren her görevin (arayüz, rozet, harita, sprite, VFX, tema vb.) sonunda, yapılan değişikliğin **gerçek ekran görüntüsünü** (ilgili temalarda) mutlaka alın, görev sonu raporunda kullanıcıya gösterin ve günlüğe ekleyin.
+5. **Sürümlü Geliştirme Günlüğü (`gatcha/docs/DEVLOG.md`):** Her tamamlanan görev sonunda tek günlük dosyası olan `gatcha/docs/DEVLOG.md` içine yeni bir sürüm başlığı (`v0.1`, `v0.2`, ...) ekleyin. Her sürüm kaydı şunları içermelidir:
+   - Tarih ve sürüm numarası
+   - **Neydi → Ne oldu** şeklinde kısa ve net özet
+   - Önemli teknik veya oyun notları (varsa test/kayıt/uyumluluk bilgileri)
+   - Görsel değişiklik varsa `gatcha/docs/devlog-assets/<sürüm>/` altına kopyalanan ekran görüntülerinin göreli markdown bağlantıları
+6. **İletişim Dili:** Tüm plan, rapor, günlük kayıtları ve görev sonu açıklamaları basit, net ve Türkçe olmalıdır.

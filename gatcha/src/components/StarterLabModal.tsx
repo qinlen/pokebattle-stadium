@@ -1,16 +1,18 @@
+import { MoveIcon } from './MoveIcon'
 import { SHOP_CATALOG } from '../data/shop'
 import { EvolutionArt } from './AdventureArt'
 import { ItemIcon } from './ItemIcon'
 import React, { useMemo, useRef, useState } from 'react'
 import { Compass, HelpCircle, User } from 'lucide-react'
 import { FULL_POKEDEX, createPokemonAtLevel, findPokedexTemplate } from '../data/fullPokedexDb'
-import { TYPE_STYLES, typeNames } from '../data/typeChart'
+import { TYPE_STYLES } from '../data/typeChart'
 import { PokemonSprite } from './PokemonSprite'
 import { AvatarGrid } from './AvatarGrid'
 import { TypeIcon } from './TypeIcons'
 import { paths, routeOf } from '../data/partnerRoutes'
 import { STARTER_BY_GEN, isAvatarUnlocked, nextAvatarThreshold } from '../utils/avatarUnlock'
 import type { InventoryState } from '../types/rpg'
+import { useI18n } from '../i18n'
 
 interface StarterLabModalProps {
   inventory: InventoryState
@@ -28,6 +30,7 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
   onSelectStarter,
   onOpenGuide,
 }) => {
+  const { t, typeName } = useI18n()
   const partnerDetails = useRef<HTMLElement>(null)
   const [trainerName, setTrainerName] = useState('')
   const [genIdx, setGenIdx] = useState(0)
@@ -55,16 +58,16 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
       <div className="starter-shell w-full max-w-4xl max-h-full flex flex-col rounded-3xl bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)] shadow-[var(--shadow-2)] overflow-hidden">
         <div className="min-h-0 overflow-y-auto">
         <div className="starter-head">
-          <h1>Partnerini seç</h1>
-          <select aria-label="Nesil" value={genIdx} onChange={e => {
+          <h1>{t('starter.title')}</h1>
+          <select aria-label={t('starter.generation')} value={genIdx} onChange={e => {
             const next = Number(e.target.value)
             setGenIdx(next)
             setPickedId(STARTER_BY_GEN[next].ids[0])
           }}>
             {STARTER_BY_GEN.map((g,i) => <option key={g.gen} value={i}>{i + 1} · {g.gen.split('(')[1].slice(0, -1)}</option>)}
           </select>
-          {onOpenGuide && <button type="button" onClick={onOpenGuide} aria-label="Oyun & Savaş Rehberi" className="starter-guide">
-            <HelpCircle size={18}/> <span>Rehber</span>
+          {onOpenGuide && <button type="button" onClick={onOpenGuide} aria-label={t('starter.guide')} className="starter-guide">
+            <HelpCircle size={18}/> <span>{t('starter.guide')}</span>
           </button>}
         </div>
 
@@ -103,7 +106,7 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
                         style={{ background: TYPE_STYLES[t].cardBg, color: TYPE_STYLES[t].text }}
                       >
                         <TypeIcon type={t} className="w-2.5 h-2.5" />
-                        {typeNames[t]}
+                        {typeName(t)}
                       </span>
                     ))}
                   </div>
@@ -118,40 +121,43 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
               <span><strong>{path.name}</strong> · Scout Leo ile konuş</span>
             </aside>
             <div className="starter-skills">
-              <div><b>6 yoldaş görevi</b><p>{path.skill}</p></div>
-              <div><b>Yetenek · {selectedTemplate.ability.name}</b><p>{selectedTemplate.ability.description}</p></div>
+              <div><b>{t('starter.quests')}</b><p>{path.skill}</p></div>
+              <div><b>{t('starter.ability', { name: selectedTemplate.ability.name })}</b><p>{selectedTemplate.ability.description}</p></div>
             </div>
             <dl>
               {selectedTemplate.moves.map(move => <div key={move.id} data-starter-move={move.id}>
-                <dt><TypeIcon type={move.type} colored className="size-4" />{move.name}</dt><dd>{move.description}</dd>
+                <dt><MoveIcon move={move} size={26} />{move.name}</dt><dd>{move.description}</dd>
               </div>)}
-              {!!selectedTemplate.evos?.length && <div><dt>Evrim {selectedTemplate.evoLevel && `· Lv.${selectedTemplate.evoLevel}`}</dt>
+              {!!selectedTemplate.evos?.length && <div><dt>{t('starter.evolution')} {selectedTemplate.evoLevel && `· Lv.${selectedTemplate.evoLevel}`}</dt>
                 <dd><EvolutionArt showLine ids={selectedTemplate.evos} /></dd></div>}
             </dl>
           </section>
 
           <details>
-          <summary className="cursor-pointer py-3 text-sm font-bold">Eğitmen adı ve avatar · {findPokedexTemplate(avatarId)?.name}</summary>
+          <summary className="cursor-pointer py-3 text-sm font-bold">{t('starter.trainerAndAvatar', { name: findPokedexTemplate(avatarId)?.name ?? '' })}</summary>
             <div className="flex items-center gap-2 bg-[var(--soft)] border border-[var(--rule)] rounded-2xl px-3 py-2">
               <User className="w-4 h-4 text-[var(--accent)]" />
-              <span className="text-xs font-bold text-[var(--muted)]">Eğitmen:</span>
+              <span className="text-xs font-bold text-[var(--muted)]">{t('starter.trainerLabel')}</span>
               <input
                 type="text"
                 value={trainerName}
                 maxLength={18}
                 onChange={(e) => setTrainerName(e.target.value)}
                 className="min-w-0 flex-1 bg-transparent text-sm font-extrabold text-[var(--ink)]"
-                aria-label="Eğitmen adı (isteğe bağlı)" placeholder="Eğitmen Adı"
+                aria-label={t('starter.trainerPlaceholder')} placeholder={t('starter.trainerPlaceholder')}
               />
             </div>
           <div className="rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-4 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-black text-[var(--ink)]">Eğitmen Avatarı</h2>
+              <h2 className="text-sm font-black text-[var(--ink)]">{t('starter.avatarTitle')}</h2>
               <span className="text-[11px] font-bold text-[var(--muted)]" data-avatar-caught={caughtCount}
                 data-avatar-next={nextAvatarThreshold(caughtCount) ?? ''}>
-                Yakalanan tür: {caughtCount} · {nextAvatarThreshold(caughtCount) === null
-                  ? 'Tüm avatarlar açık'
-                  : `Sıradaki avatar eşiği: ${nextAvatarThreshold(caughtCount)} tür`}
+                {t('starter.caughtAvatars', {
+                  count: caughtCount,
+                  next: nextAvatarThreshold(caughtCount) === null
+                    ? t('starter.allAvatarsOpen')
+                    : t('starter.nextAvatarAt', { threshold: nextAvatarThreshold(caughtCount) ?? 0 }),
+                })}
               </span>
             </div>
             <AvatarGrid caughtCount={caughtCount} selectedId={avatarId} onPick={setAvatarId} />
@@ -159,9 +165,9 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
 
           </details>
           <details className="text-xs text-[var(--muted)]">
-            <summary className="py-3 cursor-pointer font-bold text-sm">Başlangıç çantası</summary>
+            <summary className="py-3 cursor-pointer font-bold text-sm">{t('starter.bagSummary')}</summary>
             <div className="starting-items">
-              <b><ItemIcon item="gold" /> {inventory.gold} Altın</b>
+              <b><ItemIcon item="gold" /> {inventory.gold} {t('common.gold')}</b>
               {(['pokeball','greatball','potion','superPotion','revive','skillShard'] as const).map(key =>
                 <span key={key}><ItemIcon item={key} /> {inventory[key]}× {SHOP_CATALOG.find(entry => entry.key === key)?.name}</span>)}
             </div>
@@ -173,9 +179,9 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
             onClick={() => { partnerDetails.current?.focus(); partnerDetails.current?.scrollIntoView({ block: 'nearest' }) }}
             aria-label={selectedTemplate.name + ' hamlelerini incele'}>
             <PokemonSprite speciesId={pickedId} name={selectedTemplate.name} side="icon" className="w-9 h-9" />
-            İncele
+            {t('starter.inspect')}
           </button>
-          <div className="starter-choice" aria-live="polite"><strong>{selectedTemplate.name}</strong><small>{chosenGen}. nesil · {trainerName.trim() || 'Eğitmen'}</small></div>
+          <div className="starter-choice" aria-live="polite"><strong>{selectedTemplate.name}</strong><small>{t('starter.genLabel', { gen: chosenGen, name: trainerName.trim() || 'Eğitmen' })}</small></div>
           <button aria-label={selectedTemplate.name + ' ile Maceraya Başla'}
             type="button"
             onClick={() =>
@@ -187,7 +193,7 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
             }
             className="starter-start"
           >
-            <Compass size={17}/> Başla
+            <Compass size={17}/> {t('starter.start')}
           </button>
         </footer>
       </div>

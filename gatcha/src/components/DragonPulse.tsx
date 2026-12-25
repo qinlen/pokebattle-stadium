@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { createProjectileRenderer, projectileAnchor, type ProjectilePoint, type ProjectileRenderFrame } from './battle-projectile-renderer'
 import { DRAGON_PULSE_FRAGMENT } from './dragon-pulse-shader'
+import { prefersReducedMotion } from '../utils/accessibility'
 
 const CHARGE_MS = 320
 const AFTERMATH_SECONDS = 0.86
@@ -159,7 +160,7 @@ export function DragonPulse({ cast, sourceArt, targetArt }: Props) {
 
   useLayoutEffect(() => {
     const source = sourceArt.current
-    if (!source || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!source || prefersReducedMotion()) return
     const breath = source.animate([
       { transform: 'none' },
       { transform: 'translate(-5px, 3px) scale(0.98, 1.02)', offset: 0.43 },
@@ -170,7 +171,7 @@ export function DragonPulse({ cast, sourceArt, targetArt }: Props) {
   }, [cast.startedAt, sourceArt])
 
   useLayoutEffect(() => {
-    if (cast.contactAt === undefined || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (cast.contactAt === undefined || prefersReducedMotion()) return
     const target = targetArt.current
     const sprite = target?.querySelector('img')
     if (!target || !sprite) return
@@ -200,7 +201,7 @@ export function DragonPulse({ cast, sourceArt, targetArt }: Props) {
     const defender = targetArt.current
     if (!canvas || !overlay || !ctx || !source || !defender) return
 
-    const intensity = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.65 : 1
+    const intensity = prefersReducedMotion() ? 0.65 : 1
     const ratio = Math.min(devicePixelRatio || 1, 1.5)
     const flightMs = DRAGON_PULSE_CONTACT_MS - CHARGE_MS + (cast.willHit ? 0 : 93)
     const clear = () => {

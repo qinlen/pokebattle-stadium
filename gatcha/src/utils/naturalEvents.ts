@@ -1,3 +1,5 @@
+import type { TrailRoute } from './trail'
+import type { BaseStats } from '../types/battle'
 import type { WorldRegion } from '../types/rpg'
 
 export type EventKind = 'mirror' | 'giant'
@@ -12,6 +14,8 @@ export interface NaturalEvent {
   omenUntil: number
   endsAt: number
   targetUid: string
+  route?: TrailRoute
+  individual?: { level: number; ivs: BaseStats; shiny: boolean; shieldBreaks?: number }
   speciesId: string
   steps: number
   roll: number
@@ -114,6 +118,12 @@ export function checkEvent(input: EventCheckInput): EventCheck {
   const roll = input.rand()
   if (roll >= EVENT_CHANCE) return { ok: false, reason: 'roll' }
   return { ok: true, roll }
+}
+
+export function advanceEvent(input: EventCheckInput) {
+  const steps = Math.min(EVENT_STEP_THRESHOLD, input.steps + 1)
+  const check = checkEvent({ ...input, steps })
+  return { check, steps: check.ok || check.reason === 'roll' ? 0 : steps }
 }
 
 export function startEvent(

@@ -58,16 +58,19 @@ export function explorationPercent(region: WorldRegion, visited: Iterable<string
   return explorationProgress(region, visited).percent
 }
 
+export function isExplorationMap(value: unknown): value is ExplorationMap {
+  return !!value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.values(value as ExplorationMap).every(entry => Array.isArray(entry?.tiles) &&
+      entry.tiles.every(tile => typeof tile === 'string') &&
+      (entry.rewarded === undefined || typeof entry.rewarded === 'boolean'))
+}
+
 export function loadExploration(): ExplorationMap | null {
   try {
     const raw = localStorage.getItem(EXPLORED_STORAGE_KEY)
     if (raw === null) return {}
     const parsed = JSON.parse(raw) as ExplorationMap
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
-      Object.values(parsed).some(entry => !Array.isArray(entry?.tiles) ||
-        !entry.tiles.every(tile => typeof tile === 'string') ||
-        (entry.rewarded !== undefined && typeof entry.rewarded !== 'boolean'))) return null
-    return parsed
+    return isExplorationMap(parsed) ? parsed : null
   } catch {
     return null
   }

@@ -20,8 +20,15 @@ import type { InventoryState, PokedexDiscoveryStatus, RpgEncounterContext } from
 import type { AudioBus, AudioVolumes } from '../utils/soundEngine'
 import type { VfxQuality } from '../utils/vfxQuality'
 import type { SaveSnapshot } from '../utils/saveHistory'
+import type { SummonPull, SummonResult } from '../utils/gachaPool'
+import type { DailySummonStatus } from '../hooks/useDailySummon'
 import type { GachaState } from '../utils/gacha'
 import type { previewMoveOutcome } from '../utils/battleEngine'
+import type { TraceHuntProps } from './TraceHunt'
+import type { ShopKey } from '../data/shop'
+import type { XpCandyKey } from '../utils/xpCandy'
+import type { ResearchRecord } from '../utils/pokedexResearch'
+import type { CloudSyncStatus, SaveSlotNumber } from '../services/cloudSave'
 
 const PokedexModal = lazy(() => import('./PokedexModal').then(m => ({ default: m.PokedexModal })))
 const GameGuideModal = lazy(() => import('./GameGuideModal').then(m => ({ default: m.GameGuideModal })))
@@ -34,10 +41,11 @@ const EvolutionModal = lazy(() => import('./EvolutionModal').then(m => ({ defaul
 const EvolutionCostModal = lazy(() => import('./EvolutionModal').then(m => ({ default: m.EvolutionCostModal })))
 const EvolutionChoiceModal = lazy(() => import('./EvolutionModal').then(m => ({ default: m.EvolutionChoiceModal })))
 
-type Screen = 'starter' | 'map' | 'rpg-battle' | 'free-arena'
+type Screen = 'title' | 'starter' | 'map' | 'rpg-battle' | 'free-arena'
 type BagMode = 'bag' | 'shop' | 'battle-catch' | null
 
 export interface GlobalModalsProps {
+  traceHunt: TraceHuntProps
   screen: Screen
   themeMode: ThemeMode
   difficulty: BotDifficulty
@@ -49,6 +57,9 @@ export interface GlobalModalsProps {
   pcBox: PokemonInstance[]
   playerTemplates: PokemonTemplate[]
   pokedexDiscovery: Record<string, PokedexDiscoveryStatus>
+  research?: ResearchRecord
+  badges: string[]
+  onTravelRegion: (regionId: string) => void
   avatarSpeciesId: string
   isRpgBattle: boolean
   rpgEncounter: RpgEncounterContext | null
@@ -59,6 +70,7 @@ export interface GlobalModalsProps {
   logs: LogEntry[]
   replayOpen: boolean
   inspectedMove: MoveInstance | null
+  inspectedSpeed?: number
   inspectedMon: { mon: PokemonInstance; isFoe: boolean } | null
   settingsOpen: boolean
   soundEnabled: boolean
@@ -67,9 +79,12 @@ export interface GlobalModalsProps {
   snapshots: SaveSnapshot[]
   arenaOpen: boolean
   summonOpen: boolean
+  dailySummon: DailySummonStatus
   gacha: GachaState
-  gachaResult: { mon: PokemonInstance; guaranteed: boolean; placedInParty: boolean } | null
+  gachaResult: SummonResult | null
   poolSize: number
+  trainerLevel?: number
+  shopDiscount?: number
   arenaEnabled: boolean
   abilityChangeCost: number
   itemChangeCost: number
@@ -99,26 +114,39 @@ export interface GlobalModalsProps {
   onRestoreSnapshot: (id: string) => void
   onExportSave: () => string | null
   onImportSave: (code: string) => string | null
+  onExportSaveJson?: () => string | null
+  onImportSaveJson?: (text: string) => string | null
+  accountEmail?: string | null
+  accountUsername?: string | null
+  activeSlot?: SaveSlotNumber
+  cloudSyncStatus?: CloudSyncStatus
+  onForceCloudSync?: () => void
+  onOpenTitleScreen?: () => void
+  onSignOut?: () => void
+  onOpenAbout?: () => void
   onArenaClose: () => void
   onArenaResetMatch: () => void
   onChangeGameMode: (mode: GameMode) => void
   onStartGauntlet: () => void
-  onSpendGacha: (cost: { kind: 'crystal' | 'gold'; amount: number }) => void
+  onSpendGacha: (cost: { kind: 'crystal' | 'gold' | 'orb'; amount: number }) => void
   onStartCustomBattle: (team: PokemonTemplate[], opp: OpponentPreset, diff: BotDifficulty) => void
-  onGachaPull: () => void
+  onGachaPull: SummonPull
+  onCraftSummonOrb: (amount?: number) => void
   onGachaPin: (type: PokemonType | null) => void
   onCloseSummon: () => void
   onSelectAvatar: (speciesId: string) => void
   onCloseAvatarPicker: () => void
-  onReleasePokemon: (uid: string) => void
   onClosePokedex: () => void
   onApplyTeams: (nextPlayer: PokemonTemplate[], nextFoe: PokemonTemplate[]) => void
   onSelectGauntletRelic: (relic: RelicDefinition) => void
   onCloseGauntletDraft: () => void
   onCloseBag: () => void
   onUseHealingItem: (itemKey: 'potion' | 'superPotion' | 'hyperPotion' | 'revive', partyIdx: number) => void
+  onUseXpCandy: (itemKey: XpCandyKey, partyIdx: number, count?: number) => void
   onThrowBall: (ball: BallType) => void
-  onBuyItem: (itemKey: keyof Omit<InventoryState, 'gold'>, cost: number) => void
+  onBuyItem: (itemKey: ShopKey, cost: number, count?: number) => void
+  onSellItem: (itemKey: ShopKey, price: number, count?: number) => void
+  onOpenInspector: (uid: string) => void
   onCloseInspector: () => void
   onCompare: () => void
   onUpgradeSkill: (monUid: string, moveId: string) => void
@@ -144,10 +172,12 @@ export const GlobalModals: React.FC<GlobalModalsProps> = (p) => {
         move={p.inspectedMove}
         moves={p.battleMoves}
         rank={p.inspectedMove ? p.playerActive?.skillRanks?.[p.inspectedMove.id] : undefined}
+        foeHp={p.foeActive.currentHp}
         preview={p.movePreviews[p.battleMoves.findIndex(m => m.id === p.inspectedMove?.id)]}
         onClose={p.onCloseInspectedMove}
       />
       <PokemonInfoModal
+        speed={p.inspectedSpeed}
         mon={p.inspectedMon?.mon || null}
         isFoe={Boolean(p.inspectedMon?.isFoe)}
         onClose={p.onCloseInspectedMon}
@@ -167,8 +197,18 @@ export const GlobalModals: React.FC<GlobalModalsProps> = (p) => {
         onRestoreSnapshot={p.onRestoreSnapshot}
         onExportSave={p.onExportSave}
         onImportSave={p.onImportSave}
+        onExportSaveJson={p.onExportSaveJson}
+        onImportSaveJson={p.onImportSaveJson}
+        accountEmail={p.accountEmail}
+        accountUsername={p.accountUsername}
+        activeSlot={p.activeSlot}
+        cloudSyncStatus={p.cloudSyncStatus}
+        onForceCloudSync={p.onForceCloudSync}
+        onOpenTitleScreen={p.onOpenTitleScreen}
+        onSignOut={p.onSignOut}
+        onOpenAbout={p.onOpenAbout}
       />
-      <SettingsGachaModal
+      {p.arenaEnabled && p.arenaOpen && <SettingsGachaModal
         open={p.arenaOpen}
         gameMode={p.gameMode}
         onChangeGameMode={p.onChangeGameMode}
@@ -181,17 +221,25 @@ export const GlobalModals: React.FC<GlobalModalsProps> = (p) => {
         onSpendGacha={p.onSpendGacha}
         onClose={p.onArenaClose}
         onStartCustomBattle={p.onStartCustomBattle}
-      />
+      />}
       {p.summonOpen && (
       <Suspense fallback={null}>
         <SummonModal
           open={p.summonOpen}
+          dailySummon={p.dailySummon}
           crystals={p.inventory.evoCrystal}
           gold={p.inventory.gold}
+          summonShards={p.inventory.summonShard}
+          summonOrbs={p.inventory.summonOrb}
           gacha={p.gacha}
           poolSize={p.poolSize}
+          badgeCount={p.badges.length}
           lastResult={p.gachaResult}
+          party={p.rpgParty}
+          pcBox={p.pcBox}
+          onInspect={uid => { p.onCloseSummon(); p.onOpenInspector(uid) }}
           onPull={p.onGachaPull}
+          onCraftOrb={p.onCraftSummonOrb}
           onPinType={p.onGachaPin}
           onClose={p.onCloseSummon}
         />
@@ -215,13 +263,15 @@ export const GlobalModals: React.FC<GlobalModalsProps> = (p) => {
           party={p.rpgParty}
           pcBox={p.pcBox}
           compareUid={p.compareCatch ? p.foeActive.uid : p.inspectedRpgUid}
-          comparePartnerUid={p.compareCatch ? p.catchPartner?.uid : undefined}
+          comparePartnerUid={p.compareCatch ? p.catchPartner?.uid : [...p.rpgParty, ...p.pcBox].find(m => m.speciesId === p.inspectedRpgMon?.speciesId && m.uid !== p.inspectedRpgUid)?.uid}
           currentPlayerTeam={p.playerTemplates}
           currentOpponentTeam={p.opponent.team}
           discoveryMap={p.pokedexDiscovery}
+          research={p.research}
           isRpgMode={p.screen === 'map' || p.screen === 'rpg-battle'}
           arenaEnabled={p.arenaEnabled}
-          onReleasePokemon={p.onReleasePokemon}
+          badges={p.badges}
+          onTravelRegion={(regionId) => { p.onClosePokedex(); p.onTravelRegion(regionId) }}
           onClose={p.onClosePokedex}
           onApplyTeams={p.onApplyTeams}
         />
@@ -243,13 +293,21 @@ export const GlobalModals: React.FC<GlobalModalsProps> = (p) => {
         <BagAndShopModal
           open={p.bagModalMode !== null}
           mode={p.bagModalMode || 'bag'}
+          traceHunt={p.traceHunt}
           inventory={p.inventory}
           party={p.screen === 'rpg-battle' ? p.playerTeam : p.rpgParty}
           wildTarget={p.isRpgBattle && p.rpgEncounter?.kind === 'wild' ? p.foeActive : null}
+          badgeCount={p.badges.length}
+          trainerLevel={p.trainerLevel}
+          shopDiscount={p.shopDiscount}
+          onInspect={uid => { p.onCloseBag(); p.onOpenInspector(uid) }}
           onClose={p.onCloseBag}
           onUseHealingItem={p.onUseHealingItem}
+          onUseXpCandy={p.onUseXpCandy}
           onThrowBall={p.onThrowBall}
           onBuyItem={p.onBuyItem}
+          onSellItem={p.onSellItem}
+          onCraftSummonOrb={p.onCraftSummonOrb}
         />
       </Suspense>
       )}
@@ -276,6 +334,7 @@ export const GlobalModals: React.FC<GlobalModalsProps> = (p) => {
       {(p.evoCeremony || p.evoCost || p.evoChoice) && (
       <Suspense fallback={null}>
         <EvolutionModal
+          key={p.evoCeremony?.to.speciesId}
           fromMon={p.evoCeremony?.from || null}
           toMon={p.evoCeremony?.to || null}
           onClose={p.onCloseEvoCeremony}
@@ -298,7 +357,7 @@ export const GlobalModals: React.FC<GlobalModalsProps> = (p) => {
       <LevelUpSummary entries={p.levelUpSummary ?? []} onClose={p.onCloseLevelUpSummary} />
       {p.guideOpen && (
       <Suspense fallback={null}>
-        <GameGuideModal open={p.guideOpen} onClose={p.onCloseGuide} />
+        <GameGuideModal wild={p.isRpgBattle && p.rpgEncounter?.kind === 'wild' ? p.foeActive : undefined} open={p.guideOpen} onClose={p.onCloseGuide} />
       </Suspense>
       )}
     </>

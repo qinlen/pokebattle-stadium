@@ -10,6 +10,7 @@ export interface RememberedWild {
   ivs?: BaseStats
   shiny?: boolean
   look?: IndividualLook
+  shieldBreaks?: number
   special: WildSpecial
   mirrorMoveId?: string
   firstSeenRegion: string
@@ -32,6 +33,7 @@ export interface RememberInput {
   ivs?: BaseStats
   shiny?: boolean
   look?: IndividualLook
+  shieldBreaks?: number
   special?: WildSpecial
   mirrorMoveId?: string
   regionId: string
@@ -58,6 +60,7 @@ export function rememberWild(
     shiny: input.shiny,
     look: input.look,
     special,
+    shieldBreaks: input.shieldBreaks,
     mirrorMoveId: input.mirrorMoveId,
     firstSeenRegion: input.regionId,
     firstSeenAt: input.now,
@@ -75,42 +78,13 @@ export function rememberWild(
     return next
   }
 
-  const next = [...list, entry]
-  if (next.length <= MEMORY_LIMIT) return next
-
-  const displaceable = (item: RememberedWild) => !reservedUids.includes(item.uid)
-  const expired = next.findIndex((item) => displaceable(item) && item.nextEligibleAt <= input.now && item.returns >= MAX_RETURNS)
-  if (expired >= 0) {
-    next.splice(expired, 1)
-    return next
-  }
-
-  if (special === 'none') {
-    const ordinary = next
-      .map((item, index) => ({ item, index }))
-      .filter(({ item }) => displaceable(item) && item.special === 'none')
-      .sort((a, b) => a.item.firstSeenAt - b.item.firstSeenAt)
-    if (!ordinary.length) return list
-    next.splice(ordinary[0].index, 1)
-    return next
-  }
-
-  const specials = next
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => displaceable(item) && item.special !== 'none')
-    .sort((a, b) => a.item.firstSeenAt - b.item.firstSeenAt)
-  if (specials.length) {
-    next.splice(specials[0].index, 1)
-    return next
-  }
-
-  const ordinary = next
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => displaceable(item) && item.special === 'none')
-    .sort((a, b) => a.item.firstSeenAt - b.item.firstSeenAt)
-  if (!ordinary.length) return list
-  next.splice(ordinary[0].index, 1)
-  return next
+  const region = list.filter(item => item.firstSeenRegion === input.regionId)
+  if (region.length < MEMORY_LIMIT) return [...list, entry]
+  const candidates = region.filter(item => !reservedUids.includes(item.uid)).sort((a, b) => a.firstSeenAt - b.firstSeenAt)
+  const displaced = candidates.find(item => item.returns >= MAX_RETURNS || item.missedPeriods >= MISSED_PERIOD_LIMIT)
+    ?? candidates.find(item => item.special === 'none')
+    ?? (special !== 'none' ? candidates[0] : undefined)
+  return displaced ? [...list.filter(item => item !== displaced), entry] : list
 }
 
 export interface ReturnCheck {

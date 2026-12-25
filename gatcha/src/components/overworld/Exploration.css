@@ -76,15 +76,74 @@
 .field-chart .route-map b { width: 11px; height: 11px; border-width: 2px; }
 .field-chart .route-map i { width: 3px; height: 3px; }
 .field-status {
-  display: grid; gap: 4px; left: 50%; bottom: 12px; transform: translateX(-50%); pointer-events: none;
-  width: max-content; max-width: min(92%,520px); font-size: 13px; font-weight: 700; text-align: center;
+  display: grid; gap: 5px; justify-items: center; left: 50%; bottom: 12px; transform: translateX(-50%); pointer-events: none;
+  width: max-content; max-width: min(92%,640px); font-size: 12.5px; font-weight: 700; text-align: center;
 }
-.field-status > * { border-radius: var(--r-md); padding: 8px 13px; box-shadow: var(--shadow); }
-.field-status > span { color: white; background: var(--panel); }
+.field-status .field-toast {
+  color: #fff; background: var(--panel); border: 1px solid color-mix(in srgb, var(--mint) 48%, transparent);
+  border-radius: var(--r-md); padding: 7px 13px; box-shadow: var(--shadow);
+}
+.field-status .field-chips {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 5px;
+}
+.field-status .field-chips:empty { display: none; }
+.field-status .field-chip,
+.field-status .field-chips > button.field-repair {
+  border-radius: 999px; padding: 5px 11px; font-size: 12px; box-shadow: var(--shadow);
+}
+.field-status .field-chip { color: #fff; background: var(--panel); border: 1px solid var(--edge); }
+.field-status > span { color: white; background: var(--panel); border-radius: var(--r-md); padding: 8px 13px; box-shadow: var(--shadow); }
+.field-status button.field-repair {
+  color: #fff9e9;
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--gold) 62%, transparent);
+  cursor: pointer;
+  transition: filter var(--fast) var(--ease), transform var(--fast) var(--ease);
+}
+.field-status button.field-repair:hover { filter: brightness(1.12); }
+.field-status button.field-repair:active { transform: scale(.985); }
+.field-status button.field-repair:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.field-status button.field-repair[data-outbreak-banner] {
+  background: linear-gradient(115deg, #2d1710, #121f35);
+  border-color: color-mix(in srgb, #fb923c 72%, var(--gold));
+}
+.field-status button.field-repair[data-roaming-banner] {
+  background: linear-gradient(115deg, #1f163b, #121f35);
+  border-color: color-mix(in srgb, #c084fc 70%, #67e8f9);
+}
+.field-status button.field-repair:is([data-hatch-banner], [data-secret-shrine-claim]) {
+  background: linear-gradient(115deg, #292010, #121f35);
+  border-color: color-mix(in srgb, var(--gold) 78%, transparent);
+}
 .field-status button { pointer-events: auto; }
+.menu-group-title {
+  margin-top: 8px;
+  padding: 2px 12px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.field-chart .route-map button[data-pin=fishing] { background: #0e7490; color: #ecfeff; }
+.field-chart .route-map button[data-pin=berry] { background: #15803d; color: #f0fdf4; }
+.dialogue-advice {
+  margin: 0 14px 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--warn-soft);
+  border: 1px solid var(--warn-line);
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+}
 .world-main:has(.interact-hint) .field-status { bottom: 66px; }
 .world-main .map-window .interact-hint { top: auto; bottom: 12px; }
+.world-main .map-window[data-south=true] .interact-hint { top: 10px; bottom: auto; }
+.world-main .map-window[data-south=true] .map-event-banner ~ .interact-hint { top: 52px; bottom: auto; }
 .world-main .map-window:has([data-joystick]) .interact-hint { top: auto; bottom: 110px; }
+.world-main .map-window:has([data-joystick]) .map-event-banner ~ .interact-hint { top: auto; bottom: 110px; }
 .world-main:has([data-joystick]) .field-status { bottom: 106px; }
 .world-main:has([data-joystick]):has(.interact-hint) .field-status { bottom: 164px; }
 .world-main .map-event-banner { max-width: min(48%,540px); }
@@ -110,7 +169,12 @@
 .field-dock :is(.map-tool[aria-pressed=true],.field-tool:hover,.map-tool:hover) { background: #45e0bb33; }
 .field-dock .short-search { display: none; }
 .field-dock .wild-search svg { display: block; }
-.field-chart .route-map [data-pin=portal] { margin-top: -5px; }
+.field-chart .route-map [data-pin=portal] { margin-top: -2px; }
+.field-chart .route-map [data-gate-neighbor=below] { margin-top: 10px; }
+.field-chart .route-map [data-gate-neighbor=side] { margin-left: -12px; }
+.world-main:has(.field-chart[data-folded=false]) .hud-actions-raised {
+  right: calc(clamp(118px,10vw,154px) + var(--rim-end) + 10px);
+}
 .field-tip { font-size: 12px; font-weight: 700; gap: 7px; margin-inline: auto; text-align: left; color: #daedf1; }
 .field-tip span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .field-tip svg { flex: none; color: var(--mint); }
@@ -136,6 +200,11 @@
 .field-member em {
   position: absolute; bottom: 1px; left: 2px; font-size: 10px; font-style: normal; font-weight: 800;
   padding: 0 3px; border-radius: 4px; background: #8d233d; color: white;
+}
+.field-member em.field-evo-badge {
+  background: linear-gradient(120deg, #b45309, #f59e0b);
+  color: #fffbeb;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.7);
 }
 .world-layout :is(.field-member,.field-tool,.field-tip,.field-chart button,.quest-tracker button,.map-tool):focus-visible { outline-color: var(--gold); }
 .world-layout .world-drawer { max-height: calc(100dvh - 12px); width: min(405px,96vw); }
@@ -181,6 +250,9 @@
   .field-region .region-menu { position: fixed; top: 51px; left: var(--rim); }
   .field-region .region-level { display: none; }
   .field-chart { width: 103px; padding: 0 3px 3px; }
+  .field-chart .route-map button { width: 15px; height: 15px; }
+  .world-main:has(.field-chart[data-folded=false]) .region-arrival { right: 111px; left: 5px; text-align: center; }
+  .world-main .region-arrival > div { font-size: 14px; padding: 8px; }
   .field-dock { padding-block: 2px max(2px,env(safe-area-inset-bottom)); }
   .field-dock :is(.field-tool,.map-tool,.wild-search) { padding-inline: 2px; }
   .field-party { flex: 0 1 auto; }
@@ -190,6 +262,9 @@
 }
 @media (max-width: 759px) {
   .world-layout .game-bar { flex-wrap: wrap; gap: 3px; }
+  .world-layout .game-bar .field-region { flex: 1 1 0; }
+  .world-layout .game-bar .region-name { width: 100%; }
+  .world-layout .game-bar .region-name > .min-w-0 { max-width: 100%; }
   .world-layout .game-bar .quest-tracker, .world-layout .game-bar .quest-tracker[data-folded=true] {
     order: 1; flex: 1 0 100%; width: 100%;
   }
@@ -208,6 +283,7 @@
 }
 @media (max-width: 375px) {
   .world-layout.game-layout { --tap: 37px; }
+  .world-layout .game-bar .region-name .font-display { white-space: normal; font-size: 12px; }
   .world-layout .game-bar .trainer-profile :is(button,button > *) { width: 32px; height: 32px; }
   .world-layout .game-nav button[data-label] { min-width: var(--tap); }
   .field-member > span small { font-size: 9px; }
@@ -215,9 +291,19 @@
 @media (max-height: 500px) {
   .world-layout.game-layout { --tap: 36px; }
   .world-main .map-window:has([data-joystick]) .interact-hint { bottom: 10px; max-width: 48%; }
-  .world-main:has([data-joystick]) .field-status { bottom: 60px; max-width: 48%; }
+  .world-main:has([data-joystick]) .field-status,
+  .world-main:has([data-joystick]):has(.interact-hint) .field-status { bottom: 60px; max-width: 48%; }
   .world-main .map-event-banner { top: 8px; }
   .world-main .map-window [data-joystick] { width: 78px; height: 78px; }
+}
+@media (max-height: 390px) and (orientation: landscape) {
+  .world-main .field-chart { top: 3px; }
+  .world-main:has(.field-chart[data-folded=false]) .hud-actions { right: 117px; }
+  .world-main:has(.field-chart[data-folded=false]) .hud-actions-raised { top: 10px; }
+  .world-main:has(.field-chart[data-folded=false]):has([data-joystick]) .field-status,
+  .world-main:has(.field-chart[data-folded=false]) .map-window:has([data-joystick]) .interact-hint {
+    left: calc(50% - 66px); max-width: calc(100% - 344px); white-space: normal;
+  }
 }
 
 .world-layout .game-bar .field-wallet .daylight-clock { display: none; }

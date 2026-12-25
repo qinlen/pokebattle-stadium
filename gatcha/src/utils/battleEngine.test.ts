@@ -1,17 +1,94 @@
 import { describe, expect, it } from 'vitest'
-import { createPokemonAtLevel } from '../data/fullPokedexDb'
+import { createPokemonAtLevel, getMoveById } from '../data/fullPokedexDb'
 import {
-  applyShieldDamage,
+  awakenFoe,
+  calculateDamage, applyShieldDamage,
+  resolveShieldHit,
+  guardRecipient, guardTransfer, switchPreview,
   calculateCatchChance,
   computeTimelineSlots,
   getEffectiveStat,
   pickBotMove,
+  pickBotReplacement,
   playerActsFirst,
   previewMoveOutcome,
+  shouldBotSwitch,
   statusVfxKind,
-  turnOrder,
+  turnOrder, compareOrder,
 } from './battleEngine'
 import type { MoveInstance } from '../types/battle'
+
+import { moveUnavailable, rankedMove, rankBonusText } from './moveRules'
+
+it('kırık yedek tam kalkana ulaştığında ceza biter', () => {
+  const hurt = { ...mon(), shield: 0, maxShield: 3, brokenTurns: 1 }
+  const partial = guardTransfer(guardTransfer(hurt))
+  expect(partial.brokenTurns).toBe(1)
+  expect(guardTransfer(partial)).toMatchObject({ shield: 3, brokenTurns: 0 })
+})
+
+it.each(['fakeout', 'firstimpression'])('%s sahaya her girişte yalnız ilk hamlede kullanılabilir', id => {
+  const move = { ...tackle, id }
+  expect(moveUnavailable(move, false)).toBe('')
+  expect(moveUnavailable(move, true)).toBeTruthy()
+  expect(pickBotMove({ ...mon(), moves: [move], hasActed: true }, mon(), 'Pro', false).id).toBe('struggle')
+})
+
+it.each(['Easy', 'Pro', 'Master'] as const)('durum bağışıklığını önizleme ve rakip birlikte görür (%s)', difficulty => {
+  const wave = rankedMove(getMoveById('thunderwave')!)
+  const bot = { ...mon('pikachu'), moves: [wave, tackle] }
+  const foe = mon('diglett')
+  const mods = { tacticalMode: true, weather: 'clear' as const, lastFieldType: null }
+  expect(previewMoveOutcome(bot, foe, wave, mods).immuneReason).toBe('Yer bağışık')
+  expect(calculateDamage(bot, foe, { ...wave, alwaysHits: true }).effectiveness).toBe(0)
+  expect(pickBotMove(bot, foe, difficulty, false)).toBe(tackle)
+})
+
+it('durum hamlesi birleşik etkilerden biri çalışıyorsa kullanılabilir', () => {
+  const user = mon()
+  const target = mon('bulbasaur')
+  const preview = (id: string) => previewMoveOutcome(user, target, rankedMove(getMoveById(id)!),
+    { tacticalMode: true, weather: 'clear', lastFieldType: null })
+  expect(preview('spore').effectiveness).toBe(0)
+  expect(preview('strengthsap').effectiveness).toBe(1)
+  target.stages.atk = -4
+  expect(preview('strengthsap').effectiveness).toBe(0)
+  user.currentHp--
+  expect(preview('strengthsap').effectiveness).toBe(1)
+  target.types = ['Water']
+  target.seeded = true
+  expect(preview('leechseed').effectiveness).toBe(0)
+})
+
+it.each([1, 2, 3] as const)('Endeavor R%i can farkını aşmaz', rank => {
+  const move = rankedMove(getMoveById('endeavor')!, rank)
+  const user = { ...mon(), currentHp: 10, skillRanks: { endeavor: rank } }
+  const target = { ...mon('pikachu'), currentHp: 80, maxHp: 100 }
+  expect(calculateDamage(user, target, move).damage).toBe(70)
+  expect(rankBonusText(getMoveById('guillotine')!, rank)).not.toContain('güç')
+})
+
+it.each([['oddish', 'sun'], ['magikarp', 'rain']] as const)('%s hız bonusu sırayı etkiler ve Air Lock durdurur', (id, weather) => {
+  const user = mon(id)
+  const target = mon()
+  user.stats = { ...user.stats, spe: 20 }
+  target.stats = { ...target.stats, spe: 25 }
+  const order = () => compareOrder(user, target, tackle, tackle, 'assault', true, false, weather)
+  expect(compareOrder(user, target, tackle, tackle, 'assault', true, false)).toBe('foe')
+  expect(order()).toBe('player')
+  expect(turnOrder(user, target, tackle, { ...tackle, priority: 1 }, 'assault', true, false, false, weather)).toBe('foe')
+  expect(getEffectiveStat({ ...user, status: 'PAR', brokenTurns: 1 }, 'spe', undefined, false, true, weather)).toBe(9)
+  target.ability = { ...target.ability, id: 'airlock' }
+  expect(order()).toBe('foe')
+})
+
+it('değişim bedeli ve tuzak önizlemesi', () => {
+  const user = { ...mon(), currentHp: 1, maxHp: 80, item: { ...mon().item, id: 'berry' } }
+  expect(switchPreview(user, true, true, false, 1)).toMatchObject({ assist: true, loss: 1, hp: 0 })
+  expect(switchPreview(user, true, true, true, 3).assist).toBe(false)
+  expect(switchPreview(user, false, true, false, 0).assist).toBe(false)
+  expect(switchPreview({ ...user, item: { ...user.item, id: 'boots' } }, true, false, false, 3)).toMatchObject({ loss: 0, assist: false })
+})
 
 function mon(speciesId = 'charmander', level = 20) {
   return createPokemonAtLevel(speciesId, level)
@@ -28,6 +105,35 @@ const tackle: MoveInstance = {
   pp: 40,
   description: 'Tackle',
 }
+
+it('önizlemede isabet, kaçınma ve garanti isabet bayıltma bilgisini günceller', () => {
+  const user = mon()
+  const foe = { ...mon('pikachu'), currentHp: 1 }
+  const preview = (move = tackle) => previewMoveOutcome(user, foe, move, { tacticalMode: true, weather: 'clear', lastFieldType: null })
+  expect(preview()).toMatchObject({ accuracy: 100, isLethal: true })
+  user.stages.accuracy = -1
+  expect(preview().accuracy).toBeCloseTo(76.92)
+  expect(preview().isLethal).toBe(false)
+  foe.stages.evasion = 1
+  expect(preview().accuracy).toBeCloseTo(62.5)
+  expect(preview({ ...tackle, alwaysHits: true })).toMatchObject({ accuracy: 100, isLethal: true })
+})
+
+it('Custap Berry yalnız %25 altında ve aynı öncelikte sıra kazandırır', () => {
+  const slow = createPokemonAtLevel('squirtle', 5, { isPlayerOwned: true })
+  const fast = mon('charmander', 5)
+  slow.currentHp = 1
+  const order = () => compareOrder(slow, fast, tackle, tackle, 'assault', true, false)
+  expect(order()).toBe('player')
+  expect(slow.itemConsumed).toBe(false)
+  expect(turnOrder(slow, fast, tackle, { ...tackle, priority: 1 }, 'assault', true, false)).toBe('foe')
+  slow.itemConsumed = true
+  expect(order()).toBe('foe')
+  slow.itemConsumed = false
+  slow.currentHp = slow.maxHp / 4
+  expect(order()).toBe('foe')
+  expect(compareOrder(slow, slow, tackle, tackle, 'assault', false, false)).toBe('tie')
+})
 
 describe('computeTimelineSlots', () => {
   it('hızlı taraf önce görünür', () => {
@@ -208,6 +314,37 @@ describe('calculateCatchChance', () => {
 })
 
 describe('pickBotMove', () => {
+  it.each(['Easy', 'Pro', 'Master'] as const)('skips capped Harden without changing learnsets (%s)', difficulty => {
+    const bot = createPokemonAtLevel('metapod', 5)
+    const foe = createPokemonAtLevel('ditto', 5)
+    const pick = () => pickBotMove(bot, foe, difficulty, false).id
+    expect(pick()).toBe('harden')
+    bot.stages.def = 4
+    expect(pick()).toBe('struggle')
+    expect(bot.moves[0].pp).toBe(40)
+    const mirror = createPokemonAtLevel('metapod', 5)
+    mirror.stages.def = 4
+    expect(pickBotMove(bot, mirror, difficulty, false).id).toBe('struggle')
+    expect(pickBotMove(mirror, bot, difficulty, false).id).toBe('struggle')
+    expect(pickBotMove(foe, bot, difficulty, false).id).toBe('transform')
+    const hit = createPokemonAtLevel('charmander', 5).moves.find(m => m.category !== 'Status')!
+    bot.moves.push(hit)
+    expect(pick()).toBe(hit.id)
+  })
+  it('yalnız açığa çıkan bağışıklığı öğrenir, ikinci seçimde de boşa vurmaz', () => {
+    const bot = mon('charizard', 45)
+    const target = mon('heatran', 45)
+    const fire: MoveInstance = { ...tackle, id: 'flamethrower', power: 90, type: 'Fire', category: 'Special' }
+    bot.moves = [fire, tackle]
+    expect(target.ability.id).toBe('flashfire')
+    expect(pickBotMove(bot, target, 'Pro', false).id).toBe(fire.id)
+    for (let i = 0; i < 30; i++) expect(pickBotMove(bot, target, 'Master', false, undefined, true)).toBe(tackle)
+    bot.ability = { ...bot.ability, id: 'moldbreaker' }
+    expect(pickBotMove(bot, target, 'Pro', false, undefined, true)).toBe(fire)
+    bot.moves = [fire]
+    expect(pickBotMove(bot, target, 'Master', false, undefined, true)).toBe(fire)
+  })
+
   it('her zaman kullanılabilir bir hamle seçer', () => {
     const bot = mon('pikachu')
     const move = pickBotMove(bot, mon('charmander'), 'Easy', false)
@@ -275,6 +412,26 @@ describe('previewMoveOutcome kalkan kırma önizlemesi', () => {
     description: 'Ember',
   }
   const mods = { tacticalMode: true, weather: 'clear' as const, lastFieldType: null }
+
+  it('usta ilk kalkandaki fazla puanı ikinci kalkana taşımaz', () => {
+    const master = { ...mon('steelix', 45), masterPhase: 1 as const, maxShield: 2, shield: 2 }
+    expect(resolveShieldHit(master, 0)).toMatchObject({ shield: 2, opensSecondShield: false })
+    expect(resolveShieldHit(master, 1)).toEqual({ shield: 1, opensSecondShield: true, broke: false })
+    expect(resolveShieldHit(master, 3, 1)).toEqual({ shield: 1, opensSecondShield: true, broke: false })
+    const preview = previewMoveOutcome(mon(), master, ember, mods)
+    expect(preview).toMatchObject({ shieldBreak: 1, breaksShield: false, opensSecondShield: true })
+    const second = { ...master, masterPhase: 2 as const, shield: 1 }
+    expect(resolveShieldHit(second, 2)).toEqual({ shield: 0, opensSecondShield: false, broke: true })
+    expect(previewMoveOutcome(mon(), second, ember, mods)).toMatchObject({ shieldBreak: 1, breaksShield: true })
+    expect(resolveShieldHit({ ...second, shield: 2 }, 2).broke).toBe(true)
+    expect(resolveShieldHit({ ...master, masterPhase: undefined }, 2).broke).toBe(true)
+  })
+
+  it('kesin bayılacak veya kırılma penceresi süren hedefe kırma rozeti vermez', () => {
+    const foe = { ...mon('bulbasaur'), shield: 1 }
+    expect(previewMoveOutcome(mon(), { ...foe, currentHp: 1 }, ember, mods).shieldBreak).toBe(0)
+    expect(previewMoveOutcome(mon(), { ...foe, brokenTurns: 1 }, ember, mods).shieldBreak).toBe(0)
+  })
 
   it('süper etkili hamle iki kalkan puanı kırar', () => {
     const preview = previewMoveOutcome(mon('charmander'), { ...mon('bulbasaur'), shield: 3, maxShield: 3 }, ember, mods)
@@ -374,5 +531,115 @@ describe('statusVfxKind', () => {
 
   it('nötr durum hamlesi buff çizer', () => {
     expect(statusVfxKind(status)).toBe('buff')
+  })
+})
+
+it('savunma önce aktifi, ardından ilk uygun yedeği seçer', () => {
+  const active = mon()
+  const hurt = { ...mon(), shield: 1 }
+  const broken = { ...mon(), shield: 0, brokenTurns: 1 }
+  expect(guardRecipient([active], 0)).toBe(-1)
+  expect(guardRecipient([hurt, broken], 0)).toBe(0)
+  expect(guardRecipient([active, { ...hurt, fainted: true }, broken, hurt], 0)).toBe(2)
+  expect(guardRecipient([broken, hurt], 0)).toBe(-1)
+})
+
+describe('Faz 1 · Akıllı Savaş AI ve Dinamik Arena Zemini', () => {
+  it('steam zemini Su/Ateş, charged zemini Elektrik/Çelik hasarını artırır; frozen + Elektrik +1 kalkan kırar', () => {
+    const user = mon('charizard', 30)
+    const foe = { ...mon('snorlax', 30), shield: 3, maxShield: 3 }
+    const water: MoveInstance = { ...tackle, id: 'surf', name: 'Surf', type: 'Water', category: 'Special', power: 90 }
+    const elec: MoveInstance = { ...tackle, id: 'thunderbolt', name: 'Thunderbolt', type: 'Electric', category: 'Special', power: 90 }
+    const steel: MoveInstance = { ...tackle, id: 'flashcannon', name: 'Flash Cannon', type: 'Steel', category: 'Special', power: 80 }
+
+    const baseWater = previewMoveOutcome(user, foe, water, { tacticalMode: true, weather: 'clear', lastFieldType: null, arenaTerrain: null })
+    const steamWater = previewMoveOutcome(user, foe, water, { tacticalMode: true, weather: 'clear', lastFieldType: null, arenaTerrain: 'steam' })
+    expect(steamWater.maxDamage).toBeGreaterThan(baseWater.maxDamage)
+
+    const baseElec = previewMoveOutcome(user, foe, elec, { tacticalMode: true, weather: 'clear', lastFieldType: null, arenaTerrain: null })
+    const chargedElec = previewMoveOutcome(user, foe, elec, { tacticalMode: true, weather: 'clear', lastFieldType: null, arenaTerrain: 'charged' })
+    expect(chargedElec.maxDamage).toBeGreaterThan(baseElec.maxDamage)
+
+    const baseSteel = previewMoveOutcome(user, foe, steel, { tacticalMode: true, weather: 'clear', lastFieldType: null, arenaTerrain: null })
+    const chargedSteel = previewMoveOutcome(user, foe, steel, { tacticalMode: true, weather: 'clear', lastFieldType: null, arenaTerrain: 'charged' })
+    expect(chargedSteel.maxDamage).toBeGreaterThan(baseSteel.maxDamage)
+
+    const frozenElec = previewMoveOutcome(user, foe, elec, { tacticalMode: true, weather: 'clear', lastFieldType: null, arenaTerrain: 'frozen' })
+    expect(frozenElec.shieldDamage).toBe(baseElec.shieldDamage + 1)
+  })
+
+  it('pickBotReplacement Pro/Master zorlukta avantajlı yedeği seçer, Easy sıradakini seçer', () => {
+    const player = mon('charizard', 30)
+    const weakGrass = mon('bulbasaur', 30)
+    const strongWater = mon('blastoise', 30)
+    expect(pickBotReplacement([weakGrass, strongWater], player, 'Easy', false)).toBe(0)
+    expect(pickBotReplacement([weakGrass, strongWater], player, 'Pro', false)).toBe(1)
+    expect(pickBotReplacement([weakGrass, strongWater], player, 'Master', false)).toBe(1)
+  })
+
+  it('pickBotReplacement kaya tuzağından ölecek yedeği atlar', () => {
+    const player = mon('charizard', 30)
+    const dyingWater = { ...mon('blastoise', 30), currentHp: 1, maxHp: 100 }
+    const healthyRock = mon('golem', 30)
+    expect(pickBotReplacement([dyingWater, healthyRock], player, 'Master', true)).toBe(1)
+  })
+
+  it('shouldBotSwitch ağır dezavantajda değişir ve döngü korumasını uygular', () => {
+    const player = mon('charizard', 35)
+    const trapped = mon('paras', 25)
+    const counter = mon('blastoise', 35)
+    const mods = { tacticalMode: true, weather: 'clear' as const, lastFieldType: null }
+    expect(shouldBotSwitch([trapped, counter], 0, player, 'Easy', false, mods, -10, 1)).toBeNull()
+    expect(shouldBotSwitch([trapped, counter], 0, player, 'Master', false, mods, -10, 1)).toBe(1)
+    expect(shouldBotSwitch([trapped, counter], 0, player, 'Master', false, mods, 1, 2)).toBeNull()
+  })
+
+  it('pickBotMove bitirici hamle varken gereksiz durum hamlesi yerine saldırıyı, yavaş ve düşük candayken öncelikli bitirişi seçer', () => {
+    const bot = { ...mon('scizor', 30), currentHp: 10, maxHp: 100 }
+    const player = { ...mon('pikachu', 30), currentHp: 8, maxHp: 100 }
+    const qa: MoveInstance = { ...tackle, id: 'bulletpunch', name: 'Bullet Punch', type: 'Steel', power: 40, priority: 1 }
+    const heavy: MoveInstance = { ...tackle, id: 'ironhead', name: 'Iron Head', type: 'Steel', power: 80, priority: 0 }
+    const rocks: MoveInstance = { ...tackle, id: 'stealthrock', name: 'Stealth Rock', type: 'Rock', category: 'Status', power: 0, setsHazard: 'Stealth Rock' }
+    bot.moves = [rocks, heavy, qa]
+    let qaCount = 0
+    for (let i = 0; i < 50; i++) {
+      if (pickBotMove(bot, player, 'Master', false).id === 'bulletpunch') qaCount++
+    }
+    expect(qaCount).toBeGreaterThanOrEqual(30)
+  })
+
+  it('pickBotMove kendi sahasında kaya tuzağı varken Defog ve durum sorunu varken temizlemeyi tercih eder', () => {
+    const bot = mon('corviknight', 30)
+    const player = mon('snorlax', 30)
+    const defog = rankedMove(getMoveById('defog')!)
+    const peck: MoveInstance = { ...tackle, id: 'peck', name: 'Peck', type: 'Flying', power: 35 }
+    bot.moves = [peck, defog]
+    expect(pickBotMove(bot, player, 'Pro', false, undefined, false, true).id).toBe('defog')
+
+    const healer = { ...mon('blissey', 30), status: 'BRN' as const }
+    const aroma = rankedMove(getMoveById('aromatherapy')!)
+    healer.moves = [tackle, aroma]
+    expect(pickBotMove(healer, player, 'Pro', false).id).toBe('aromatherapy')
+  })
+
+  it('awakenFoe çift Mega formda hamle setine göre X veya Y seçer', () => {
+    const physChar = {
+      ...mon('charizard', 50),
+      moves: [
+        { ...tackle, id: 'flareblitz', type: 'Fire' as const, category: 'Physical' as const, power: 120 },
+        { ...tackle, id: 'dragonclaw', type: 'Dragon' as const, category: 'Physical' as const, power: 80 },
+      ],
+    }
+    expect(awakenFoe(physChar)?.speciesId).toBe('charizardmegax')
+
+    const specChar = {
+      ...mon('charizard', 50),
+      moves: [
+        { ...tackle, id: 'flamethrower', type: 'Fire' as const, category: 'Special' as const, power: 90 },
+        { ...tackle, id: 'airslash', type: 'Flying' as const, category: 'Special' as const, power: 75 },
+      ],
+    }
+    expect(awakenFoe(specChar)?.speciesId).toBe('charizardmegay')
+    expect(awakenFoe(physChar, () => 0.99)?.speciesId).toBe('charizardmegay')
   })
 })

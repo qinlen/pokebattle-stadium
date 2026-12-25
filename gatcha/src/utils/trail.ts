@@ -1,3 +1,5 @@
+import type { BaseStats } from '../types/battle'
+import type { TraceCost } from './traceHunt'
 import { isWalkableTile } from '../data/worldMaps'
 import type { MapTileType, WorldRegion } from '../types/rpg'
 
@@ -15,6 +17,8 @@ export interface TrailRoute {
   sourceId: string
   uid: string
   speciesId: string
+  trace?: TraceCost
+  individual?: { level: number; ivs: BaseStats; shiny: boolean }
   kind: TrailKind
   steps: GridPoint[]
   stepIndex: number
@@ -57,6 +61,7 @@ function isTrailEnd(region: WorldRegion, p: GridPoint): boolean {
 }
 
 export interface PlanTrailOptions {
+  avoid?: GridPoint[]
   rand?: () => number
   now?: number
   kind?: TrailKind
@@ -77,12 +82,16 @@ export function planTrail(region: WorldRegion, from: GridPoint, options: PlanTra
   const target = Math.max(TRAIL_MIN_STEPS, Math.min(TRAIL_MAX_STEPS, options.length ?? TRAIL_MIN_STEPS + Math.floor(rand() * 3)))
   const steps: GridPoint[] = []
   const used = new Set<string>([key(from)])
+  options.avoid?.forEach(point => used.add(key(point)))
   let cursor = from
+  const open = (p: GridPoint) => !used.has(key(p)) && isSafeTrailTile(region, p)
 
   for (let i = 0; i < target; i++) {
     const candidates = DIRS
       .map((d) => ({ x: cursor.x + d.x, y: cursor.y + d.y }))
-      .filter((p) => !used.has(key(p)) && isSafeTrailTile(region, p))
+      .filter(open)
+      // Seçilen hedefin izi çıkmaz sokağa ilk adımda sapmasın.
+      .filter(p => i > 0 || !options.avoid || DIRS.some(d => open({ x: p.x + d.x, y: p.y + d.y })))
     if (!candidates.length) break
     const next = candidates[Math.floor(rand() * candidates.length) % candidates.length]
     steps.push(next)

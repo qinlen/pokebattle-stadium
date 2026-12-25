@@ -1,3 +1,8 @@
+import { useI18n } from '../i18n'
+import { BattleOutcomeSummary } from './BattleOutcomeSummary'
+import type { BattleOutcomeReport } from '../utils/battleOutcome'
+import { ItemIcon } from './ItemIcon'
+import { TypeIcon } from './TypeIcons'
 import { IndividualSummary } from './IndividualSummary'
 import { MechanicHint } from './MechanicHint'
 import React, { useRef } from 'react'
@@ -5,11 +10,12 @@ import {
   Compass,
   Flag,
   Info,
-  Package,
   Play,
   RefreshCw,
   RotateCcw,
+  Shield,
   Sparkles,
+  Swords,
   Zap,
 } from 'lucide-react'
 import { getEffectivenessBadge, typeNames, TYPE_STYLES } from '../data/typeChart'
@@ -24,7 +30,7 @@ import {
   ThemeMode,
 } from '../types/battle'
 import { boostForMoveset, damageRange, powerLabel, statNames, statusNames } from '../utils/moveRules'
-import { TypeIcon } from './TypeIcons'
+import { MoveIcon, MoveText } from './MoveIcon'
 
 export interface MegaStatPreview {
   name: string
@@ -60,6 +66,8 @@ interface MoveDeckProps {
   onPreviewStart?: () => void
   onPreviewEnd?: () => void
   canCatchWild?: boolean
+  quickBall?: { ball: 'pokeball' | 'greatball' | 'ultraball'; count: number; chance: number } | null
+  onQuickThrowBall?: () => void
   isRpgBattle?: boolean
   mirrorEligibleIds?: Set<string>
   mirrorActive?: boolean
@@ -69,12 +77,17 @@ interface MoveDeckProps {
   onToggleSwitch: () => void
   onOpenBattleBag?: () => void
   catchResult?: { mon: PokemonInstance; pcIndex: number; summary: string }
+  battleOutcome?: BattleOutcomeReport | null
   onInspectCatch: () => void
   onCompareCatch?: () => void
   onRun: () => void
   onEndAction?: () => void
   onReplay?: () => void
   onTriggerOverdrive: () => void
+  bondComboReady?: boolean
+  bondComboArmed?: boolean
+  bondPartnerName?: string
+  onToggleBondCombo?: () => void
 }
 
 function ShieldPips({ points }: { points: number }) {
@@ -131,6 +144,8 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
   onPreviewStart,
   onPreviewEnd,
   canCatchWild,
+  quickBall = null,
+  onQuickThrowBall,
   isRpgBattle,
   mirrorEligibleIds,
   mirrorActive = false,
@@ -140,13 +155,19 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
   onToggleSwitch,
   onOpenBattleBag,
   catchResult,
+  battleOutcome = null,
   onInspectCatch,
   onCompareCatch,
   onRun,
   onEndAction,
   onReplay,
   onTriggerOverdrive,
+  bondComboReady = false,
+  bondComboArmed = false,
+  bondPartnerName,
+  onToggleBondCombo,
 }) => {
+  const { t } = useI18n()
   const canOverdrive = overdriveCharge >= 3 && !overdriveActive && !disabled
   const isCyber = themeMode === 'cyber'
   const isFinished = phase === 'VICTORY' || phase === 'DEFEAT'
@@ -180,15 +201,75 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
     onPreviewEnd?.()
   }
 
+  const endActions = isFinished ? (
+    <>
+      {catchResult && <button data-inspect-catch type="button" onClick={onInspectCatch}
+        className="rounded-xl px-3 py-1.5 text-xs font-bold bg-[var(--accent)] text-white">
+        {catchResult.pcIndex < 0 ? 'İncele' : 'PC’de incele'}
+      </button>}
+      {onCompareCatch && (
+        <button type="button" onClick={onCompareCatch}
+          className="px-3 py-1.5 rounded-xl font-bold text-xs bg-[var(--accent)] text-[var(--paper)]">
+          Karşılaştır
+        </button>
+      )}
+      {onReplay && (
+        <button type="button" onClick={onReplay} data-replay-open
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--rule)] bg-[var(--soft)] text-[var(--ink)] text-xs font-extrabold hover:underline">
+          <Play size={14} /> Savaşı tekrar izle
+        </button>
+      )}
+      {onEndAction && (
+        <button
+          type="button"
+          onClick={onEndAction}
+          className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#1D243B] hover:bg-slate-800 text-white text-xs font-extrabold shadow-sm"
+        >
+          {isRpgBattle ? (
+            <>
+              <Compass className="w-3.5 h-3.5" /> Haritaya Dön
+            </>
+          ) : (
+            <>
+              <RotateCcw className="w-3.5 h-3.5" /> Tekrar Oyna
+            </>
+          )}
+        </button>
+      )}
+    </>
+  ) : null
+
   return (
     <div className="move-deck game-panel">
       <div className="move-head" data-idle={phase === 'IDLE'} data-finished={isFinished}>
+        {isFinished && battleOutcome ? (
+          <>
+            <div className="outcome-desktop-bar" data-outcome-desktop-bar>
+              <div className="outcome-desktop-summary">
+                <span className="outcome-desktop-dot" data-outcome={battleOutcome.outcome} aria-hidden="true" />
+                <strong className="outcome-desktop-title">{battleOutcome.title}</strong>
+                {battleOutcome.subtitle && (
+                  <span className="outcome-desktop-sub">· {battleOutcome.subtitle}</span>
+                )}
+              </div>
+              <div className="outcome-actions">{endActions}</div>
+            </div>
+            <div className="outcome-mobile-only">
+              <BattleOutcomeSummary report={battleOutcome} catchMon={catchResult?.mon}>
+                {endActions}
+              </BattleOutcomeSummary>
+            </div>
+          </>
+        ) : (
+        <>
         {catchResult ? (
           <div role="status" className="catch-summary">
-            <strong>{catchResult.mon.shiny && '✦ Shiny '}{catchResult.mon.name} yakalandı!</strong>
+            <div className="catch-head">
+              <strong>{catchResult.mon.shiny && '✦ Shiny '}{catchResult.mon.name} yakalandı!</strong>
+              <span className="catch-where">{catchResult.pcIndex < 0 ? 'Takıma eklendi' : `PC ${catchResult.pcIndex + 1} konumuna gönderildi`}</span>
+            </div>
             <IndividualSummary mon={catchResult.mon} />
-            <b>{catchResult.pcIndex < 0 ? 'Takıma eklendi' : `PC ${catchResult.pcIndex + 1} konumuna gönderildi`}</b>
-            <small>{catchResult.summary}</small>
+            <small><MoveText text={catchResult.summary} /></small>
           </div>
         ) : (
         <div className="flex items-center gap-2 min-w-0">
@@ -207,6 +288,23 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
 
         {!isFinished && timeline && <div className="chrono-slot">{timeline}</div>}
         <div className="stance-controls relative">
+          {!isFinished && bondComboReady && onToggleBondCombo && (
+            <button
+              type="button"
+              onClick={onToggleBondCombo}
+              disabled={disabled}
+              data-bond-combo-btn
+              title={`Yoldaşın ${bondPartnerName ?? ''} sonraki saldırıya katılır: ekstra hasar + 1 kalkan kırma!`}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold transition-all cursor-pointer ${
+                bondComboArmed
+                  ? 'bg-gradient-to-r from-cyan-400 via-violet-500 to-amber-400 text-white border-amber-300 shadow-md scale-[1.03]'
+                  : 'bg-gradient-to-r from-teal-500/20 to-violet-500/20 border-teal-400/60 text-teal-700 dark:text-cyan-200 animate-pulse'
+              }`}
+            >
+              <Sparkles className="w-3 h-3" />
+              {bondComboArmed ? 'Yankı Hazır!' : 'Can Dostu Yankısı'}
+            </button>
+          )}
           {/* Awaken / Overdrive Charge Pill */}
           {!isFinished && (
             <button
@@ -309,41 +407,10 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
             </div>
           )}
 
-          {isFinished && catchResult && <button data-inspect-catch type="button" onClick={onInspectCatch}
-            className="rounded-xl px-3 py-2 text-xs font-bold bg-[var(--accent)] text-white">
-            {catchResult.pcIndex < 0 ? 'İncele' : 'PC’de incele'}
-          </button>}
-          {isFinished && onCompareCatch && (
-            <button type="button" onClick={onCompareCatch}
-              className="px-3 py-2 rounded-xl font-bold text-sm bg-[var(--accent)] text-[var(--paper)]">
-              Karşılaştır
-            </button>
-          )}
-          {isFinished && onReplay && (
-            <button type="button" onClick={onReplay} data-replay-open
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[var(--rule)] bg-[var(--soft)] text-[var(--ink)] text-xs font-extrabold hover:underline">
-              <Play size={14} /> Savaşı tekrar izle
-            </button>
-          )}
-          {/* Victory / Defeat Action */}
-          {isFinished && onEndAction && (
-            <button
-              type="button"
-              onClick={onEndAction}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#1D243B] hover:bg-slate-800 text-white text-xs font-extrabold shadow-sm"
-            >
-              {isRpgBattle ? (
-                <>
-                  <Compass className="w-3.5 h-3.5" /> Haritaya Dön
-                </>
-              ) : (
-                <>
-                  <RotateCcw className="w-3.5 h-3.5" /> Tekrar Oyna
-                </>
-              )}
-            </button>
-          )}
+          {endActions}
         </div>
+        </>
+        )}
       </div>
 
       {!isFinished && <div className="move-cards" role="group" aria-label="Hamleler" data-count={moves.length}>
@@ -376,6 +443,7 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
             <div key={move.id} className={`move-card${rank >= 3 ? ' is-rank-3' : ''}`} data-rank={rank}
               data-availability={reason ? 'unavailable' : immune ? 'immune' : badge.kind}
               data-casting={casting === move.id || undefined}
+              data-bond-armed={bondComboArmed && !status && !reason ? 'true' : undefined}
               data-mirror-eligible={mirrorOk === null ? undefined : String(mirrorOk)}
               style={{ '--type-color': style.iconColor } as React.CSSProperties}>
               <button type="button" className="move-action" disabled={unavailable}
@@ -385,7 +453,7 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
                 onMouseEnter={() => !unavailable && onHoverMove(idx)} onMouseLeave={() => onHoverMove(null)}
                 onClick={() => onUseMove(idx)}>
                 <span className="skill-orb">
-                  <TypeIcon type={move.type} />
+                  <MoveIcon move={move} />
                   <kbd title="Klavye kısayolu">{idx + 1}</kbd>
                 </span>
                 <span className="skill-title">
@@ -395,7 +463,14 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
                   </span>
                 </span>
                 <span className="skill-spec">
-                  <span className="skill-type">{typeNames[move.type]}</span>
+                  <span className="skill-type inline-flex items-center gap-1"><TypeIcon type={move.type} className="w-3 h-3" />{typeNames[move.type]}</span>
+                  <span
+                    className="move-cat-chip"
+                    data-move-cat={move.category}
+                    title={move.category === 'Physical' ? 'Fiziksel saldırı (ATK vs DEF)' : move.category === 'Special' ? 'Özel saldırı (SPA vs SPD)' : 'Durum / destek hamlesi'}
+                  >
+                    {move.category === 'Physical' ? <><Swords size={10} aria-hidden="true" />Fiz</> : move.category === 'Special' ? <><Sparkles size={10} aria-hidden="true" />Özl</> : <><Shield size={10} aria-hidden="true" />Drm</>}
+                  </span>
                   {move.id !== 'struggle' && <span className="move-pp" data-low={move.pp <= 3} title="Kalan kullanım hakkı">PP {move.pp}/{move.maxPp}</span>}
                   {accuracy && <span className="skill-accuracy" title="Güncel isabet">◎%{Math.round(preview.accuracy)}</span>}
                   {(shieldBreak > 0 || (showPreview && preview.opensSecondShield)) && (
@@ -437,18 +512,36 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
       </div>}
 
       {!isFinished && <div className="move-dock">
+        {isRpgBattle && canCatchWild && quickBall && onQuickThrowBall ? (
+          <button
+            type="button"
+            disabled={disabled}
+            data-quick-ball={quickBall.ball}
+            onClick={onQuickThrowBall}
+            aria-label={`Hızlı top at · %${quickBall.chance} yakalama [C]`}
+            title={`Hızlı top at · %${quickBall.chance} yakalama · Kalan ${quickBall.count} [C]`}
+            className={`dock-quick-ball h-10 rounded-xl px-2.5 bg-gradient-to-r from-rose-500 to-amber-500 hover:brightness-105 text-white border border-rose-300 font-extrabold text-xs flex items-center justify-center gap-1 shadow-xs transition-all ${
+              disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+            }`}
+          >
+            <ItemIcon item={quickBall.ball} className="size-5 shrink-0" />
+            <span className="tabular-nums">%{quickBall.chance}</span>
+            <span className="opacity-85 tabular-nums">×{quickBall.count}</span>
+            <kbd className="px-1 py-0.5 rounded bg-black/25 text-[10px] font-mono">C</kbd>
+          </button>
+        ) : null}
         {isRpgBattle && onOpenBattleBag ? (
           <button
             type="button"
             disabled={disabled}
             onClick={onOpenBattleBag}
             aria-label={canCatchWild ? 'Çanta ve Toplar · Poké Ball Fırlat [B]' : 'Savaş Çantası [B]'}
-            className={`h-10 rounded-xl px-3 bg-gradient-to-r from-amber-400 to-orange-400 hover:brightness-105 text-amber-950 border border-amber-500 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-xs transition-all ${
+            className={`dock-bag h-10 rounded-xl px-3 bg-gradient-to-r from-amber-400 to-orange-400 hover:brightness-105 text-amber-950 border border-amber-500 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-xs transition-all ${
               disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
             }`}
           >
-            <Package className="w-4 h-4" />
-            <span>{canCatchWild ? 'Çanta ve Toplar' : 'Savaş Çantası'}</span>
+            <ItemIcon item="bag" className="size-5 shrink-0" />
+            <span>{canCatchWild ? t('battle.bagAndBalls') : t('battle.battleBag')}</span>
             <kbd className="px-1.5 py-0.5 rounded bg-white/60 text-[10px] font-mono">B</kbd>
           </button>
         ) : null}
@@ -459,14 +552,14 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
           aria-pressed={switchMode}
           disabled={disabled || !canSwitch}
           title={canSwitch ? 'Pokémon değiştir [S]' : 'Savaşa girebilecek yedek yok'}
-          className={`h-10 rounded-xl px-3 font-extrabold text-xs flex items-center justify-center gap-1.5 border transition-all ${
+          className={`dock-switch h-10 rounded-xl px-3 font-extrabold text-xs flex items-center justify-center gap-1.5 border transition-all ${
             switchMode
               ? 'bg-[var(--accent)] text-[var(--paper)] border-[var(--accent-line)] ring-2 ring-[var(--accent-line)]'
               : 'bg-[var(--accent-soft)] hover:brightness-95 text-[var(--accent)] border-[var(--accent-line)]'
           } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
         >
           <RefreshCw className={`w-3.5 h-3.5 ${switchMode ? 'animate-spin' : ''}`} />
-          <span>Değiştir</span>
+          <span>{t('battle.switch')}</span>
           <kbd className="px-1.5 py-0.5 rounded bg-white/80 text-teal-900 text-[10px] font-mono">S</kbd>
         </button>
 
@@ -474,7 +567,7 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
           type="button"
           onClick={onRun}
           disabled={phase === 'ANIMATING'}
-          className={`h-10 rounded-xl px-3 border font-bold text-xs flex items-center justify-center gap-1.5 transition-colors ${
+          className={`dock-run h-10 rounded-xl px-3 border font-bold text-xs flex items-center justify-center gap-1.5 transition-colors ${
             isCyber
               ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-rose-950/50'
               : 'bg-slate-50 hover:bg-rose-50 text-slate-700 border-slate-200'

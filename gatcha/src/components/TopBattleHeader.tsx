@@ -19,10 +19,11 @@ import {
   MovePreview,
   OpponentPreset,
   PokemonInstance,
+  StageKey,
   ThemeMode,
 } from '../types/battle'
 import { ItemBadgeIcon, PokeballIcon, TrainerAvatar, TypeIcon } from './TypeIcons'
-import { damageRange, statusNames } from '../utils/moveRules'
+import { damageRange, getStageMultiplier, statNames, statusNames } from '../utils/moveRules'
 import { TYPE_STYLES, typeNames } from '../data/typeChart'
 import { ShinyBadge } from './PokemonSprite'
 import { chanceLabel, SHINY_ODDS, tierLabel } from '../data/encounters'
@@ -107,11 +108,25 @@ interface MatchupHeaderBarProps {
   opponent: OpponentPreset
   difficulty: BotDifficulty
   rating: number
+  isRpgBattle?: boolean
+  battleKindLabel?: string
+  campBuffLabel?: string
   onOpenAvatarPicker?: () => void
 }
 
+const STAGE_SHORT: Record<StageKey, string> = {
+  atk: 'ATK',
+  def: 'DEF',
+  spa: 'SPA',
+  spd: 'SPD',
+  spe: 'SPE',
+  accuracy: 'İSB',
+  evasion: 'KAÇ',
+}
+
 export const MatchupHeaderBar: React.FC<MatchupHeaderBarProps> = ({
-  trainerName, playerAvatarSpeciesId, playerTeam, foeTeam, opponent, difficulty, rating, onOpenAvatarPicker,
+  trainerName, playerAvatarSpeciesId, playerTeam, foeTeam, opponent, difficulty, rating,
+  isRpgBattle = false, battleKindLabel, campBuffLabel, onOpenAvatarPicker,
 }) => (
   <div className="matchup">
     <button
@@ -129,9 +144,17 @@ export const MatchupHeaderBar: React.FC<MatchupHeaderBarProps> = ({
       <strong className="block truncate" title={trainerName}>{trainerName}</strong>
       <div className="matchup-row" title="Takımındaki toplar sahaya çıkabilen ve bayılan Pokémon’ları gösterir">
         {playerTeam.map(m => (
-          <PokeballIcon key={m.uid} state={m.fainted ? 'fainted' : 'healthy'} className="w-3 h-3" />
+          <PokeballIcon key={m.uid} ball={m.caughtBall} state={m.fainted ? 'fainted' : 'healthy'} className="w-3 h-3" />
         ))}
-        <Trophy size={12} className="ml-1" aria-label="Puan" /> <span title="Eğitmen puanı">{rating}</span>
+        {!isRpgBattle ? (
+          <>
+            <Trophy size={12} className="ml-1" aria-label="Puan" /> <span title="Eğitmen puanı">{rating}</span>
+          </>
+        ) : campBuffLabel ? (
+          <span className="ml-1 text-[10px] font-bold text-amber-300 truncate" title={`Aktif yemek: ${campBuffLabel}`}>
+            🍲 {campBuffLabel}
+          </span>
+        ) : null}
       </div>
     </div>
     <span className="matchup-vs">VS</span>
@@ -139,9 +162,11 @@ export const MatchupHeaderBar: React.FC<MatchupHeaderBarProps> = ({
       <strong className="block truncate" title={opponent.name}>{opponent.name}</strong>
       <div className="matchup-row" title="Rakip takımı · Soru işareti henüz sahaya çıkmamış Pokémon’u gösterir">
         {foeTeam.map(m => (
-          <PokeballIcon key={m.uid} state={!m.revealed ? 'unknown' : m.fainted ? 'fainted' : 'healthy'} className="w-3 h-3" />
+          <PokeballIcon key={m.uid} ball={m.caughtBall} state={!m.revealed ? 'unknown' : m.fainted ? 'fainted' : 'healthy'} className="w-3 h-3" />
         ))}
-        <span className="ml-1">{opponent.id.startsWith('wild-') ? 'Vahşi' : `Rakip · ${{ Easy: 'Kolay', Pro: 'Pro', Master: 'Usta' }[difficulty]}`}</span>
+        <span className="ml-1">
+          {battleKindLabel ?? (opponent.id.startsWith('wild-') ? 'Vahşi' : `Rakip · ${{ Easy: 'Kolay', Pro: 'Pro', Master: 'Usta' }[difficulty]}`)}
+        </span>
       </div>
     </div>
   </div>
@@ -295,7 +320,24 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
             </span>
           )}
           {mon.status !== 'none' && <span className="rounded bg-amber-100 text-amber-800 px-1 font-bold">{statusNames[mon.status]}</span>}
-          {foe && mon.encounterTier && mon.encounterChance !== undefined && (
+          {(Object.entries(mon.stages) as [StageKey, number][])
+            .filter(([, value]) => value !== 0)
+            .map(([key, value]) => {
+              const mult = getStageMultiplier(value)
+              const pct = Math.round((mult - 1) * 100)
+              return (
+                <span
+                  key={key}
+                  className="hud-stage-chip"
+                  data-stage-chip={key}
+                  data-stage-dir={value > 0 ? 'up' : 'down'}
+                  title={`${statNames[key]}: ${value > 0 ? '+' : ''}${value} kademe (${pct > 0 ? '+' : ''}${pct}%)`}
+                >
+                  {STAGE_SHORT[key]} {value > 0 ? `+${value}` : value}
+                </span>
+              )
+            })}
+          {foe && mon.encounterTier && mon.encounterChance !== undefined && (mon.shiny || ['Rare', 'Epic', 'Legendary'].includes(mon.encounterTier)) && (
             <span className="encounter-info" title={`Türün görülme oranı ${chanceLabel(mon.encounterChance)}`}>
               {mon.shiny ? `Shiny 1/${SHINY_ODDS}` : `${tierLabel[mon.encounterTier]} · ${chanceLabel(mon.encounterChance)}`}
             </span>
@@ -305,6 +347,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
               data-side={foe ? 'foe' : 'player'} data-shield={mon.shield} data-shield-max={mon.maxShield}
               data-hp={mon.currentHp} data-hp-max={mon.maxHp}
               data-break-peak={breakPeak}
+              aria-label={mon.brokenTurns > 0 ? `Kalkan kırık, ${mon.brokenTurns} tur` : `Kalkan ${mon.shield}/${mon.maxShield}`}
               title={mon.brokenTurns > 0
                 ? `Kalkan ${mon.brokenTurns} tur daha kırık kalacak: alınan hasar %35 artar, hız %35 azalır.`
                 : mon.masterPhase === 1 ? 'İlk kalkan kırıldığında ikinci kalkan açılır. Faz geçişi tur harcamaz.'

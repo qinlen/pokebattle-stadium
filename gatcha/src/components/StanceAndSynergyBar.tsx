@@ -1,5 +1,8 @@
 import React from 'react'
-import { typeNames, TYPE_STYLES } from '../data/typeChart'
+import { useI18n } from '../i18n'
+import { STANCE_LABELS_EN } from '../i18n/enContent'
+import { TYPE_STYLES } from '../data/typeChart'
+import { TypeIcon } from './TypeIcons'
 import { STANCE_DEFS } from '../data/stances'
 import type { EncounterPeriod } from '../utils/dayNight'
 import { WEATHER_DEFS } from '../data/weather'
@@ -32,6 +35,7 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
   resonance,
   onChangeStance,
 }) => {
+  const { lang, t, typeName } = useI18n()
   if (!tacticalMode) return null
   const isCyber = themeMode === 'cyber'
   const wMeta = WEATHER_META[weather]
@@ -48,11 +52,13 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
       {/* Tactical Stance Selector */}
       <div className="flex items-center gap-1.5 flex-wrap">
         <span className="text-[10px] font-extrabold uppercase tracking-wider opacity-60 mr-0.5 stance-label">
-          Duruş [Q]
+          {t('battle.stanceKey')}
         </span>
         {STANCES.map((st) => {
           const Icon = st.icon
           const active = stance === st.id
+          const stLabel = lang === 'en' ? STANCE_LABELS_EN[st.id].label : st.label
+          const stHint = lang === 'en' ? STANCE_LABELS_EN[st.id].hint : st.hint
           return (
             <button
               key={st.id}
@@ -61,8 +67,8 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
               onClick={() => onChangeStance(st.id)}
               aria-pressed={active}
               data-stance-btn={st.id}
-              title={`${st.hint} [Q]`}
-              aria-label={`${st.label} · ${st.hint}`}
+              title={`${stHint} [Q]`}
+              aria-label={`${stLabel} · ${stHint}`}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold transition-all ${
                 active
                   ? st.activeClass
@@ -72,7 +78,7 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
               }`}
             >
               <Icon className="w-3 h-3" />
-              <span>{st.label}{st.id === 'guard' && transferred && <span role="status" className="block text-[10px]">Kalkan aktarıldı</span>}</span>
+              <span>{stLabel}{st.id === 'guard' && transferred && <span role="status" className="block text-[10px]">{t('battle.shieldTransferred')}</span>}</span>
             </button>
           )
         })}
@@ -87,16 +93,17 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
           data-active={!!resonance.lastType}
           title="Alan, son hamlenin türünü gösterir. Uyumlu bir sonraki hamle rezonans oluşturur."
         >
-          <span className="opacity-65">Alan:</span>
+          <span className="opacity-65">{t('battle.field')}</span>
           {resonance.lastType ? (
             <span
-              className="px-1.5 py-0.2 rounded text-[10px] font-extrabold"
+              className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-extrabold"
               style={{
                 background: TYPE_STYLES[resonance.lastType].cardBg,
                 color: TYPE_STYLES[resonance.lastType].text,
               }}
             >
-              {typeNames[resonance.lastType]}
+              <TypeIcon type={resonance.lastType} className="w-3 h-3" />
+              {typeName(resonance.lastType)}
             </span>
           ) : (
             <span className="opacity-50">Nötr</span>

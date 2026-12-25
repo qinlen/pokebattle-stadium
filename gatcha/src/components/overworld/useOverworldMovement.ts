@@ -1,122 +1,173 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { isWalkableTile } from '../../data/worldMaps'
-import { MapNpc, WorldRegion } from '../../types/rpg'
-import { explorationPercent, explorationProgress, loadExploration, tileKey, walkableTileKeys, type ExplorationMap } from '../../utils/exploration'
-import { findPath, GridPoint } from './pathfinding'
-
-export type FacingDir = 'down' | 'up' | 'left' | 'right'
-
-const DIR_DELTA: Record<FacingDir, GridPoint> = {
-  up: { x: 0, y: -1 },
-  down: { x: 0, y: 1 },
-  left: { x: -1, y: 0 },
-  right: { x: 1, y: 0 },
-}
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { marginApproach, movementCell, slide, steeringPath } from './fieldMotion'
+import type { StoryLog } from '../../data/fieldStories'
+import type { WorldRegion } from '../../types/rpg'
+import { explorationPercent, explorationProgress, tileKey, walkableTileKeys, type ExplorationMap } from '../../utils/exploration'
+import type { GridPoint } from './pathfinding'
+import { DELTA, direction, distance, mapInteractions, nearbyTarget, routeTo, withinReach, type FacingDir, type Interaction } from './interactions'
+export type { FacingDir } from './interactions'
 
 const WALK_STEP_MS = 200
 const RUN_STEP_MS = 120
 
+export interface MapStride {
+  position: GridPoint
+  partner?: GridPoint
+  travelled: number
+  moving: boolean
+  pin?: HTMLElement | null
+  draw?: () => void
+}
+
 interface UseOverworldMovementOptions {
   playerPos: GridPoint
   region: WorldRegion
-  npcs: MapNpc[]
-  defeatedNpcIds?: string[]
+  iceTiles?: Set<string>
+  stories: StoryLog
+  collectedLoot?: string[]
+  harvestedBerries?: string[]
+  partnerPoint?: Interaction
   locked: boolean
   onMoveStep: (dx: number, dy: number) => void
-  onChallengeNpc: (npc: MapNpc) => void
+  onInteract: (target: Interaction) => void
   onRegionExplored?: (regionId: string) => void
+  readExploration: () => ExplorationMap | null
   onSaveExploration: (map: ExplorationMap) => boolean
 }
 
 export function useOverworldMovement({
   playerPos,
   region,
-  npcs,
-  defeatedNpcIds = [],
+  iceTiles,
+  stories,
+  collectedLoot = [],
+  harvestedBerries = [],
+  partnerPoint,
   locked,
   onMoveStep,
-  onChallengeNpc,
+  onInteract,
   onRegionExplored,
+  readExploration,
   onSaveExploration,
 }: UseOverworldMovementOptions) {
   const [facing, setFacing] = useState<FacingDir>('down')
+  const [contact, setContact] = useState<GridPoint | null>(null)
   const [shiftHeld, setShiftHeld] = useState(false)
   const [runToggle, setRunToggle] = useState(false)
-  const [activeStepMs, setActiveStepMs] = useState<number | null>(null)
+  const [isMoving, setIsMoving] = useState(false)
   const [pathPreview, setPathPreview] = useState<GridPoint[]>([])
   const [visited, setVisited] = useState<Set<string>>(
-    () => new Set(loadExploration()?.[region.id]?.tiles ?? []),
+    () => new Set(readExploration()?.[region.id]?.tiles ?? []),
   )
   const [visitedRegion, setVisitedRegion] = useState(region.id)
   const [exploredPercent, setExploredPercent] = useState(() =>
     explorationPercent(region, visited),
   )
 
-  const requestedStepMs = shiftHeld || runToggle ? RUN_STEP_MS : WALK_STEP_MS
-  const stepMs = activeStepMs ?? requestedStepMs
+  const stepMs = shiftHeld || runToggle ? RUN_STEP_MS : WALK_STEP_MS
 
-  // An active step keeps its duration even if Shift changes before landing.
   const playerPosRef = useRef(playerPos)
   playerPosRef.current = playerPos
   const regionRef = useRef(region)
   regionRef.current = region
-  const npcsRef = useRef(npcs)
-  npcsRef.current = npcs
-  const defeatedRef = useRef(defeatedNpcIds)
-  defeatedRef.current = defeatedNpcIds
+  const targets = useMemo(() => {
+    const points = mapInteractions(region, stories, collectedLoot, harvestedBerries)
+    if (partnerPoint) points.push(partnerPoint)
+    return points
+  }, [region, stories, collectedLoot, harvestedBerries, partnerPoint])
+  const targetsRef = useRef(targets)
+  targetsRef.current = targets
+  const [nearby, setNearby] = useState<Interaction>()
+  const nearbyRef = useRef<Interaction | undefined>(undefined)
+  const updateNearby = useCallback((next: Interaction | undefined) => {
+    if (nearbyRef.current === next) return
+    nearbyRef.current = next
+    setNearby(next)
+  }, [])
+  const iceRef = useRef(iceTiles)
+  iceRef.current = iceTiles
   const lockedRef = useRef(locked)
   lockedRef.current = locked
-  const stepMsRef = useRef(requestedStepMs)
-  stepMsRef.current = requestedStepMs
+  const stepMsRef = useRef(stepMs)
+  stepMsRef.current = stepMs
   const onMoveStepRef = useRef(onMoveStep)
   onMoveStepRef.current = onMoveStep
-  const onChallengeNpcRef = useRef(onChallengeNpc)
-  onChallengeNpcRef.current = onChallengeNpc
+  const onInteractRef = useRef(onInteract)
+  onInteractRef.current = onInteract
+  const [routeName, setRouteName] = useState('')
+  const [notice, setNotice] = useState('')
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 1800)
+    return () => window.clearTimeout(timer)
+  }, [notice])
   const onRegionExploredRef = useRef(onRegionExplored)
   onRegionExploredRef.current = onRegionExplored
 
-  const heldDirsRef = useRef<FacingDir[]>([])
+  const keys = useRef(new Map<string, FacingDir>())
+  const input = useRef<GridPoint | null>(null)
   const pathQueueRef = useRef<GridPoint[]>([])
-  const pendingNpcRef = useRef<MapNpc | null>(null)
-  const expectedPosRef = useRef<GridPoint | null>(null)
-  const bufferedDirRef = useRef<FacingDir | null>(null)
-  const stepTimerRef = useRef<number | null>(null)
+  const routeDots = useRef<(GridPoint & { at: number })[]>([])
+  const pendingRef = useRef<Interaction | null>(null)
+  const frameRef = useRef<number | null>(null)
+  const stride = useRef<MapStride>({ position: playerPos, travelled: 0, moving: false })
+  const activeRegion = useRef(region.id)
 
-  const clearAllInput = useCallback(() => {
-    if (stepTimerRef.current !== null) window.clearTimeout(stepTimerRef.current)
-    stepTimerRef.current = null
-    bufferedDirRef.current = null
-    heldDirsRef.current = []
+  const clearRoute = useCallback(() => {
     pathQueueRef.current = []
-    pendingNpcRef.current = null
-    expectedPosRef.current = null
-    setShiftHeld(false)
+    routeDots.current = []
+    pendingRef.current = null
     setPathPreview([])
-    setActiveStepMs(null)
   }, [])
 
-  // Reset on lock or region transition
-  useEffect(() => {
-    if (locked) {
-      clearAllInput()
-    }
+  const stop = useCallback(() => {
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+    frameRef.current = null
+    keys.current.clear()
+    input.current = null
+    stride.current.moving = false
+    setIsMoving(false)
+    clearRoute()
+    setNotice('')
+  }, [clearRoute])
+
+  const clearAllInput = useCallback(() => {
+    stop()
+    setShiftHeld(false)
+  }, [stop])
+
+  useLayoutEffect(() => {
+    if (locked) clearAllInput()
   }, [locked, clearAllInput])
 
-  useEffect(() => {
+  // Menus keep the exact position. Only a teleport, a region change or an ice rescue resets it.
+  useLayoutEffect(() => {
+    const body = stride.current
+    if (activeRegion.current === region.id && !distance(movementCell(region, body.position, playerPos), playerPos)) return
     clearAllInput()
-    return () => {
-      if (stepTimerRef.current !== null) window.clearTimeout(stepTimerRef.current)
-    }
-  }, [region.id, clearAllInput])
+    activeRegion.current = region.id
+    body.position = playerPos
+    body.partner = undefined
+    body.travelled = 0
+    body.draw?.()
+  }, [playerPos, region, clearAllInput])
+
+  useLayoutEffect(() => {
+    updateNearby(nearbyTarget(targets, playerPos, facing, stride.current.position))
+  }, [targets, playerPos, facing, updateNearby])
+
+  useEffect(() => () => {
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+  }, [])
 
   // Bölge keşfi: ziyaret edilen karolar kalıcı, %100'de tek seferlik kristal ödülü.
   useEffect(() => {
-    const stored = loadExploration()?.[region.id]
+    const stored = readExploration()?.[region.id]
     const next = new Set(stored?.tiles ?? [])
     setVisitedRegion(region.id)
     setVisited(next)
     setExploredPercent(explorationPercent(region, next))
-  }, [region])
+  }, [region, readExploration])
 
   useEffect(() => {
     const key = tileKey(playerPos.x, playerPos.y)
@@ -128,166 +179,206 @@ export function useOverworldMovement({
     if (visitedRegion !== region.id) return
     const { percent, complete } = explorationProgress(region, visited)
     setExploredPercent(percent)
-    const map = loadExploration()
-    if (!map) return
-    const entry = map[region.id] ?? { tiles: [], rewarded: false }
-    const tiles = [...visited]
-    const completed = complete && !entry.rewarded
-    if (entry.tiles.length !== tiles.length || completed) {
-      map[region.id] = { tiles, rewarded: entry.rewarded || completed }
-      if (onSaveExploration(map) && completed) onRegionExploredRef.current?.(region.id)
-    }
-  }, [visited, visitedRegion, region, onSaveExploration])
-
-  const advance = useCallback(function advance() {
-    if (lockedRef.current || stepTimerRef.current !== null) return
-    const pos = playerPosRef.current
-    const stack = heldDirsRef.current
-    let dir: FacingDir | undefined = bufferedDirRef.current ?? stack[stack.length - 1]
-    bufferedDirRef.current = null
-
-    if (!dir) {
-      const expected = expectedPosRef.current
-      if (expected && (pos.x !== expected.x || pos.y !== expected.y)) {
-        clearAllInput()
-        return
+    const flush = () => {
+      const map = readExploration()
+      if (!map) return
+      const entry = map[region.id] ?? { tiles: [], rewarded: false }
+      const tiles = [...visited]
+      const completed = complete && !entry.rewarded
+      if (entry.tiles.length !== tiles.length || completed) {
+        const next = { ...map, [region.id]: { tiles, rewarded: entry.rewarded || completed } }
+        if (onSaveExploration(next) && completed) onRegionExploredRef.current?.(region.id)
       }
-      const [next, ...remaining] = pathQueueRef.current
-      if (!next) {
-        setActiveStepMs(null)
-        const npc = pendingNpcRef.current
-        pendingNpcRef.current = null
-        expectedPosRef.current = null
-        if (npc && Math.abs(npc.x - pos.x) + Math.abs(npc.y - pos.y) <= 2) {
-          onChallengeNpcRef.current(npc)
+    }
+    if (complete) {
+      flush()
+      return
+    }
+    const timer = window.setTimeout(flush, 350)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [visited, visitedRegion, region, readExploration, onSaveExploration])
+
+  const wake = useCallback(() => {
+    if (lockedRef.current || frameRef.current !== null) return
+    const body = stride.current
+    let last = performance.now()
+    let firstInput = input.current
+    let velocity = { x: 0, y: 0 }
+    let lastFacing: FacingDir | undefined
+    const finish = () => {
+      frameRef.current = null
+      body.moving = false
+      setIsMoving(false)
+      const target = pendingRef.current
+      pendingRef.current = null
+      const pos = playerPosRef.current
+      if (target && (target.kind === 'sign' || target.kind === 'npc'
+        ? withinReach(body.position, target, target.kind)
+        : distance(pos, target) <= 1)) {
+        const heading = distance(pos, target) ? direction(body.position, target) : lastFacing ?? 'down'
+        if (distance(pos, target)) setFacing(heading)
+        updateNearby(nearbyTarget(targetsRef.current, pos, heading, body.position))
+        onInteractRef.current(target)
+      } else {
+        updateNearby(nearbyTarget(targetsRef.current, pos, lastFacing ?? 'down', body.position))
+      }
+    }
+    const tick = (now: number) => {
+      if (lockedRef.current) return clearAllInput()
+      const dt = Math.min(40, Math.max(1, now - last))
+      last = now
+      const reg = regionRef.current
+      const pos = body.position
+      const cell = playerPosRef.current
+      const goal = pathQueueRef.current[0]
+      const tap = !goal && !input.current && firstInput
+      const control = input.current ?? firstInput
+      firstInput = null
+      if (!goal && !control) return finish()
+
+      const dx = goal ? goal.x - pos.x : control!.x
+      const dy = goal ? goal.y - pos.y : control!.y
+      const length = Math.hypot(dx, dy)
+      const speed = 1 / stepMsRef.current
+      const gain = 1 - Math.exp(-dt / 36)
+      const scale = speed / Math.max(1, length)
+      if (goal) {
+        const cruise = Math.hypot(velocity.x, velocity.y)
+        const brake = pathQueueRef.current.length === 1 ? Math.min(1, Math.sqrt(length / .32)) : 1
+        const amount = Math.min(length, dt * (cruise + (speed - cruise) * gain), dt * speed * Math.max(.22, brake))
+        const ratio = length > 0 ? amount / (dt * length) : 0
+        velocity = { x: dx * ratio, y: dy * ratio }
+      } else {
+        velocity.x += (dx * scale - velocity.x) * gain
+        velocity.y += (dy * scale - velocity.y) * gain
+      }
+      // Even a tap shorter than one display frame is a small nudge, never a whole tile.
+      const delta = tap ? { x: dx * scale * 18, y: dy * scale * 18 } : { x: velocity.x * dt, y: velocity.y * dt }
+      const { point, hit } = slide(reg, pos, delta, iceRef.current)
+      const mx = point.x - pos.x, my = point.y - pos.y
+      const travel = Math.hypot(mx, my)
+      // Bias a diagonal toward its profile so tiny rounding changes never flip the sprite.
+      const hx = travel > .00001 ? mx : dx
+      const hy = travel > .00001 ? my : dy
+      const heading = Math.abs(hx) >= Math.abs(hy) * .88
+        ? hx < 0 ? 'left' : 'right'
+        : hy < 0 ? 'up' : 'down'
+      if (heading !== lastFacing) {
+        lastFacing = heading
+        setFacing(heading)
+      }
+      if (travel < .000001 && hit) {
+        setContact(hit)
+        if (goal) {
+          stop()
+          setNotice('Geçiş kapandı')
+          return
         }
-        return
+        return finish()
       }
-      dir = next.x > pos.x ? 'right' : next.x < pos.x ? 'left' : next.y < pos.y ? 'up' : 'down'
-      pathQueueRef.current = remaining
-      expectedPosRef.current = next
-      setPathPreview(remaining)
-    }
+      if (!body.moving) {
+        body.moving = true
+        setIsMoving(true)
+      }
+      body.position = point
+      body.travelled += travel
+      body.draw?.()
+      if (goal) {
+        if (Math.hypot(goal.x - point.x, goal.y - point.y) < .00001) pathQueueRef.current.shift()
+        const dots = routeDots.current
+        if (!pathQueueRef.current.length || (dots.length && body.travelled >= dots[0].at - .01)) {
+          routeDots.current = pathQueueRef.current.length ? dots.filter(p => p.at > body.travelled + .01) : []
+          setPathPreview(routeDots.current)
+        }
+      }
 
-    setFacing(dir)
-    const { x, y } = DIR_DELTA[dir]
-    const tile = regionRef.current.tiles[pos.y + y]?.[pos.x + x]
-    if (!tile || !isWalkableTile(tile)) {
-      setActiveStepMs(null)
-      return
+      // Only entering a different cell advances encounters, exploration and the saved position.
+      const next = movementCell(reg, point, cell)
+      updateNearby(nearbyTarget(targetsRef.current, next, heading, point))
+      if (next.x !== cell.x || next.y !== cell.y) {
+        const place = targetsRef.current.find(t => t.x === next.x && t.y === next.y)
+        if (place && (place.kind === 'shrine' || place.kind === 'portal' ||
+            ((place.kind === 'clue' || place.kind === 'loot' || place.kind === 'berry' || place.kind === 'fishing' || place.kind === 'backPortal') &&
+              (!goal || place === pendingRef.current || !pathQueueRef.current.length)))) {
+          clearRoute()
+          keys.current.clear()
+          input.current = null
+          pendingRef.current = place
+        }
+        onMoveStepRef.current(next.x - cell.x, next.y - cell.y)
+      }
+      frameRef.current = requestAnimationFrame(tick)
     }
-    const blockingNpc = npcsRef.current.find((n) => n.x === pos.x + x && n.y === pos.y + y)
-    if (blockingNpc) {
-      setActiveStepMs(null)
-      onChallengeNpcRef.current(blockingNpc)
-      return
-    }
+    frameRef.current = requestAnimationFrame(tick)
+  }, [clearAllInput, clearRoute, stop, updateNearby])
 
-    const duration = stepMsRef.current
-    setActiveStepMs(duration)
-    stepTimerRef.current = window.setTimeout(() => {
-      stepTimerRef.current = null
-      advance()
-    }, duration)
-    onMoveStepRef.current(x, y)
-  }, [clearAllInput])
-
-  const interact = useCallback(() => {
+  const steer = useCallback((vector: GridPoint | null) => {
     if (lockedRef.current) return
-    const pos = playerPosRef.current
-    const fDelta = DIR_DELTA[facing]
-    const frontNpc = npcsRef.current.find(
-      (n) => n.x === pos.x + fDelta.x && n.y === pos.y + fDelta.y,
-    )
-    if (frontNpc) {
-      onChallengeNpcRef.current(frontNpc)
-      return
+    if (vector) {
+      if (pathQueueRef.current.length || pendingRef.current) clearRoute()
+      setNotice('')
     }
-    const adjNpc = npcsRef.current.find(
-      (n) => Math.abs(n.x - pos.x) + Math.abs(n.y - pos.y) === 1,
-    )
-    if (adjNpc) {
-      onChallengeNpcRef.current(adjNpc)
-    }
-  }, [facing])
+    input.current = vector
+    if (vector) wake()
+  }, [clearRoute, wake])
 
-  const pressDir = useCallback((dir: FacingDir) => {
-    if (lockedRef.current) return
-    // Cancel any click-to-move queue on manual input
-    if (pathQueueRef.current.length > 0 || pendingNpcRef.current || expectedPosRef.current) {
-      pathQueueRef.current = []
-      pendingNpcRef.current = null
-      expectedPosRef.current = null
-      setPathPreview([])
-    }
-    const stack = heldDirsRef.current
-    if (!stack.includes(dir)) {
-      heldDirsRef.current = [...stack, dir]
-      // A quick tap during a step turns at the next tile, never mid-transition.
-      bufferedDirRef.current = dir
-      advance()
-    }
-  }, [advance])
-
-  const releaseDir = useCallback((dir: FacingDir) => {
-    heldDirsRef.current = heldDirsRef.current.filter((d) => d !== dir)
-    if (heldDirsRef.current.length) advance()
-  }, [advance])
-
-  const walkTo = useCallback((tx: number, ty: number) => {
+  const walkTo = useCallback((tx: number, ty: number, aim?: GridPoint) => {
     if (lockedRef.current) return
     const pos = playerPosRef.current
     const reg = regionRef.current
-    const currentNpcs = npcsRef.current
-    const clickedNpc = currentNpcs.find((n) => n.x === tx && n.y === ty)
-    const dist = Math.abs(tx - pos.x) + Math.abs(ty - pos.y)
-
-    if (clickedNpc && dist <= 2) {
-      const dx = clickedNpc.x - pos.x
-      const dy = clickedNpc.y - pos.y
-      if (Math.abs(dx) >= Math.abs(dy)) setFacing(dx > 0 ? 'right' : 'left')
-      else setFacing(dy > 0 ? 'down' : 'up')
-      onChallengeNpcRef.current(clickedNpc)
+    stop()
+    const target = targets.find(t => t.x === tx && t.y === ty)
+    const talk = target?.kind === 'npc' || target?.kind === 'sign' ? target.kind : null
+    const point = stride.current.position
+    if (target && (talk ? withinReach(point, target, talk) : !distance(pos, target))) {
+      if (distance(pos, target)) setFacing(direction(point, target))
+      onInteractRef.current(target)
       return
     }
-
-    const blocked = new Set<string>(currentNpcs.map((n) => `${n.x},${n.y}`))
-    const queuePath = (path: GridPoint[], npc: MapNpc | null) => {
-      if (!path.length) return
-      heldDirsRef.current = []
-      bufferedDirRef.current = null
-      pathQueueRef.current = path
-      pendingNpcRef.current = npc
-      expectedPosRef.current = null
-      setPathPreview(path)
-      advance()
-    }
-
-    if (clickedNpc) {
-      // Find shortest path to any walkable adjacent tile of the NPC
-      const adjCandidates = [
-        { x: tx, y: ty + 1 },
-        { x: tx - 1, y: ty },
-        { x: tx + 1, y: ty },
-        { x: tx, y: ty - 1 },
-      ]
-      let bestPath: GridPoint[] = []
-      for (const cand of adjCandidates) {
-        const candidatePath = findPath(reg.tiles, pos, cand, blocked)
-        if (
-          candidatePath.length > 0 &&
-          (bestPath.length === 0 || candidatePath.length < bestPath.length)
-        ) {
-          bestPath = candidatePath
-        }
-      }
-      queuePath(bestPath, clickedNpc)
+    const margin = aim && !target && reg.tiles[ty]?.[tx] === 'wall'
+      ? marginApproach(reg, aim, pos, iceRef.current) : undefined
+    const path = routeTo(reg, pos, margin ?? { x: tx, y: ty }, iceRef.current)
+    if (!path) {
+      if (distance(pos, { x: tx, y: ty }) === 1) {
+        setFacing(direction(pos, { x: tx, y: ty }))
+        setContact({ x: tx, y: ty })
+      } else setNotice('Buraya yürüyemezsin')
       return
     }
+    let end = target ? undefined : aim
+    if (talk) {
+      const side = path[path.length - 1] ?? pos
+      const gap = talk === 'npc' ? .65 : .46
+      end = { x: tx + (side.x - tx) * gap, y: ty + (side.y - ty) * gap }
+    }
+    const route = steeringPath(reg, point, path, end, iceRef.current, pos)
+    if (!route.length) return
+    pathQueueRef.current = route
+    pendingRef.current = target && (talk || target.kind === 'clue' || target.kind === 'partner' || target.kind === 'loot' || target.kind === 'berry' || target.kind === 'fishing' || target.kind === 'backPortal') ? target : null
+    setRouteName(target?.name ?? '')
+    let start = stride.current.position
+    let at = stride.current.travelled
+    routeDots.current = route.flatMap(end => {
+      const dx = end.x - start.x, dy = end.y - start.y
+      const length = Math.hypot(dx, dy)
+      const count = Math.max(1, Math.round(length))
+      const dots = Array.from({ length: count }, (_, i) => {
+        const t = (i + 1) / count
+        return { x: start.x + dx * t, y: start.y + dy * t, at: at + length * t }
+      })
+      start = end
+      at += length
+      return dots
+    })
+    setPathPreview(routeDots.current)
+    wake()
+  }, [stop, targets, wake])
 
-    if (tx === pos.x && ty === pos.y) return
-    queuePath(findPath(reg.tiles, pos, { x: tx, y: ty }, blocked), null)
-  }, [advance])
+  const interact = useCallback(() => {
+    if (nearby) walkTo(nearby.x, nearby.y)
+  }, [nearby, walkTo])
 
   // Keyboard listeners
   useEffect(() => {
@@ -300,9 +391,20 @@ export function useOverworldMovement({
       return null
     }
 
+    const steerKeys = () => {
+      const held = new Set(keys.current.values())
+      let x = 0, y = 0
+      for (const dir of held) {
+        x += DELTA[dir].x
+        y += DELTA[dir].y
+      }
+      steer(x || y ? { x, y } : null)
+    }
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (lockedRef.current) return
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
       if (e.key === 'Shift') {
         setShiftHeld(true)
         return
@@ -311,7 +413,16 @@ export function useOverworldMovement({
       if (dir) {
         e.preventDefault()
         if (e.repeat) return
-        pressDir(dir)
+        keys.current.set(e.code || e.key, dir)
+        steerKeys()
+        return
+      }
+      if (e.key === 'Escape') {
+        stop()
+        return
+      }
+      if (e.key.toLowerCase() === 'e') {
+        if (!e.repeat) interact()
         return
       }
       if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) {
@@ -328,8 +439,7 @@ export function useOverworldMovement({
         setShiftHeld(false)
         return
       }
-      const dir = keyToDir(e)
-      if (dir) releaseDir(dir)
+      if (keys.current.delete(e.code || e.key)) steerKeys()
     }
 
     const onBlur = () => clearAllInput()
@@ -342,24 +452,26 @@ export function useOverworldMovement({
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [clearAllInput, interact, pressDir, releaseDir])
-
-  // Unused ref check silence for defeatedRef (kept for future interaction filters)
-  void defeatedRef
+  }, [clearAllInput, interact, steer, stop])
 
   return {
+    nearby,
+    routeName,
+    notice,
+    stop,
+    contact,
     facing,
-    isMoving: activeStepMs !== null,
+    isMoving,
     isRunning: stepMs === RUN_STEP_MS,
     stepMs,
+    stride,
     runToggle,
     setRunToggle,
     pathPreview,
     exploredPercent,
     visitedCount: visited.size,
     walkableCount: walkableTileKeys(region).length,
-    pressDir,
-    releaseDir,
+    steer,
     walkTo,
     interact,
   }

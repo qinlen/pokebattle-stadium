@@ -1,6 +1,6 @@
+import { ItemIcon } from './ItemIcon'
 import React, { useMemo, useState } from 'react'
 import {
-  Award,
   BookOpen,
   Compass,
   Gauge,
@@ -15,13 +15,19 @@ import {
   X,
   Zap,
 } from 'lucide-react'
-import { getTypeEffectiveness, TYPE_STYLES } from '../data/typeChart'
+import { getTypeEffectiveness, TYPE_STYLES, typeNames } from '../data/typeChart'
 import { WEATHER_DEFS } from '../data/weather'
 import { PokemonType, StanceType } from '../types/battle'
-import { getElementalReaction, TACTICAL_RELICS } from '../utils/battleEngine'
+import { WORLD_REGIONS } from '../data/worldMaps'
+import { SHRINE_SHINY_ODDS, tierLabel } from '../data/encounters'
+import { ballPower } from '../data/shop'
+import type { PokemonInstance, BallType, EncounterTier } from '../types/battle'
+import { REMATCH_XP, REMATCH_GOLD, trainerRewards } from '../utils/progression'
+import { calculateCatchChance, getElementalReaction } from '../utils/battleEngine'
 import { TypeIcon } from './TypeIcons'
 
 interface GameGuideModalProps {
+  wild?: PokemonInstance
   open: boolean
   onClose: () => void
 }
@@ -73,8 +79,8 @@ const STANCE_DETAILS: Record<
     defMod: 'Normal Savunma',
     speMod: 'Normal Hız',
     critMod: 'Standart',
-    summary: 'Rakibin kalkanı kırıldığında veya tek vuruşta nakavt (KO!) alacakken maksimum yıkım üretir.',
-    tip: 'Hamle kartlarında "KO!" rozetini gördüğünde Saldırı duruşuyla kesin bitiriş yap.',
+    summary: 'Rakibin kalkanı kırıldığında veya tek vuruşta nakavt alacakken maksimum yıkım üretir.',
+    tip: 'Hamle kartlarında "Bayıltır" rozetini gördüğünde Saldırı duruşuyla kesin bitiriş yap.',
   },
   guard: {
     name: 'Savunma Duruşu',
@@ -112,7 +118,7 @@ const RESONANCE_COMBOS: { t1: PokemonType; t2: PokemonType }[] = [
   { t1: 'Grass', t2: 'Fire' },
 ]
 
-export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose }) => {
+export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose, wild }) => {
   const [tab, setTab] = useState<GuideTab>('start')
 
   // Interactive Aegis Shield simulator
@@ -131,8 +137,13 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
   const [defType2, setDefType2] = useState<PokemonType | null>('Flying')
 
   // Interactive Wild Catch Probability Estimator
-  const [catchHpPct, setCatchHpPct] = useState(25)
-  const [catchBallMult, setCatchBallMult] = useState<1 | 1.5 | 2.2 | 99>(1.5)
+  const [editedHp, setCatchHpPct] = useState<number>()
+  const catchHpPct = editedHp ?? (wild ? 100 * wild.currentHp / wild.maxHp : 100)
+  const [ball, setBall] = useState<BallType>('pokeball')
+  const [tier, setTier] = useState<EncounterTier | undefined>(wild ? wild.encounterTier : 'Common')
+  const [status, setStatus] = useState(!!wild && wild.status !== 'none')
+  const [broken, setBroken] = useState(!!wild && wild.brokenTurns > 0)
+  const rewards = trainerRewards(WORLD_REGIONS[0].npcs.find(n => n.role === 'boss')!, false)
 
   const activeReaction = useMemo(() => {
     const combo = RESONANCE_COMBOS[resComboIdx]
@@ -160,11 +171,11 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
     return groups
   }, [defType1, defType2])
 
-  const estimatedCatchChance = useMemo(() => {
-    if (catchBallMult >= 99) return 100
-    const hpFactor = (100 - catchHpPct * 0.72) / 100
-    return Math.min(96, Math.max(8, Math.round(hpFactor * 48 * catchBallMult)))
-  }, [catchHpPct, catchBallMult])
+  const estimatedCatchChance = calculateCatchChance({
+    currentHp: editedHp ?? wild?.currentHp ?? 100, maxHp: editedHp === undefined && wild ? wild.maxHp : 100,
+    encounterTier: tier, rarity: wild?.rarity,
+    status: status ? 'BRN' : 'none', brokenTurns: broken ? 1 : 0,
+  }, ball)
 
   if (!open) return null
 
@@ -194,25 +205,25 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
       onClick={onClose}
     >
       <div
-        className="w-full max-w-5xl rounded-3xl bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)] shadow-[var(--shadow-2)] overflow-hidden flex flex-col max-h-[92vh]"
+        className="w-full max-w-5xl rounded-3xl bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)] shadow-[var(--shadow-2)] overflow-hidden flex flex-col max-h-full"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Hero Header */}
-        <div className="px-5 py-4 bg-gradient-to-r from-[#1D243B] via-[#273255] to-[#1A3540] text-[var(--on-dark)] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[var(--cta-from)] to-[var(--cta-to)] text-[var(--paper)] flex items-center justify-center shadow-[var(--shadow-2)]">
+        <div className="shrink-0 px-3 py-2 md:px-5 md:py-4 bg-gradient-to-r from-[#1D243B] via-[#273255] to-[#1A3540] text-[var(--on-dark)] flex items-center justify-between gap-3">
+          <div className="min-w-0 flex items-center gap-3">
+            <div className="hidden sm:flex shrink-0 w-10 h-10 rounded-2xl bg-gradient-to-br from-[var(--cta-from)] to-[var(--cta-to)] text-[var(--paper)] items-center justify-center shadow-[var(--shadow-2)]">
               <BookOpen className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-lg sm:text-xl font-black tracking-tight">
+                <h2 className="text-sm leading-tight sm:text-lg md:text-xl font-black tracking-tight">
                   Eğitmen El Kitabı & Savaş Akademisi
                 </h2>
-                <span className="px-2 py-0.5 rounded-full bg-[var(--success-soft)] border border-[var(--success-line)] text-[var(--success)] text-[10px] font-extrabold uppercase tracking-wider">
+                <span className="hidden md:inline px-2 py-0.5 rounded-full bg-[var(--success-soft)] border border-[var(--success-line)] text-[var(--success)] text-[10px] font-extrabold uppercase tracking-wider">
                   Tactical 2.0 + RPG
                 </span>
               </div>
-              <p className="text-xs text-[var(--muted)] mt-0.5">
+              <p className="hidden md:block text-xs text-[var(--muted)] mt-0.5">
                 Aegis Kalkan kırma, Elemental Rezonans komboları, Duruşlar, Tür Matrisi ve Biyom keşfi rehberi
               </p>
             </div>
@@ -222,20 +233,20 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
             type="button"
             onClick={onClose}
             aria-label="Rehberi Kapat"
-            className="w-8 h-8 rounded-full bg-[var(--elev-1)] hover:bg-[var(--elev-1)] border border-[var(--rule)] text-[var(--paper)] flex items-center justify-center transition-colors"
+            className="shrink-0 w-8 h-8 rounded-full bg-[var(--elev-1)] hover:bg-[var(--elev-1)] border border-[var(--rule)] text-[var(--paper)] flex items-center justify-center transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="px-5 py-2.5 bg-[var(--soft)] border-b border-[var(--rule)] flex items-center gap-2 overflow-x-auto">
+        <div className="shrink-0 px-2 py-2 md:px-5 bg-[var(--soft)] border-b border-[var(--rule)] flex items-center gap-2 overflow-x-auto">
           {[
             { id: 'start' as const, label: 'İlk 5 Dakika', icon: Sparkles },
             { id: 'battle' as const, label: 'Savaş Mekanikleri', icon: Swords },
             { id: 'types' as const, label: 'Tür & Hasar Matrisi', icon: Layers },
             { id: 'rpg' as const, label: 'RPG, Yakalama & Evrim', icon: Compass },
-            { id: 'controls' as const, label: 'Kısayollar & Relic’ler', icon: Keyboard },
+            { id: 'controls' as const, label: 'Kısayollar & İpuçları', icon: Keyboard },
           ].map((item) => {
             const Icon = item.icon
             const active = tab === item.id
@@ -258,7 +269,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
         </div>
 
         {/* Body Content */}
-        <div className="p-5 overflow-y-auto space-y-5 battle-scroll bg-gradient-to-b from-[var(--paper)] to-[var(--soft)]">
+        <div key={tab} className="min-h-0 p-3 md:p-5 overflow-y-auto space-y-5 battle-scroll bg-gradient-to-b from-[var(--paper)] to-[var(--soft)]">
           {/* TAB 0: FIRST FIVE MINUTES */}
           {tab === 'start' && (
             <div className="space-y-3">
@@ -414,7 +425,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-2">
                     {(['assault', 'guard', 'overclock'] as StanceType[]).map((s) => {
                       const info = STANCE_DETAILS[s]
                       const active = selectedStance === s
@@ -491,10 +502,10 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                         }`}
                       >
                         <TypeIcon type={combo.t1} className="w-3.5 h-3.5" />
-                        <span>{combo.t1}</span>
+                        <span>{typeNames[combo.t1]}</span>
                         <span className="opacity-60">+</span>
                         <TypeIcon type={combo.t2} className="w-3.5 h-3.5" />
-                        <span>{combo.t2}</span>
+                        <span>{typeNames[combo.t2]}</span>
                       </button>
                     )
                   })}
@@ -545,7 +556,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                   <div className="space-y-2 text-xs text-[var(--ink)]">
                     <div className="rounded-xl bg-[var(--paper)] border border-[var(--warn-line)] p-2.5">
                       <div className="font-extrabold text-[var(--ink)]">• Overdrive Yükü (●●● 3/3)</div>
-                      Her tur sonunda sayacın <strong>+1</strong> dolar. 3/3 olduğunda hamle menüsündeki altın düğme açılır.
+                      Hamle seçtiğin tur sonunda sayaç <strong>+1</strong> dolar. Patlama, top, iksir ve değişim yük kazandırmaz. Pokémon değiştirince etkin Patlama biter. 3/3 olduğunda hamle menüsündeki altın düğme açılır.
                     </div>
                     <div className="rounded-xl bg-[var(--paper)] border border-[var(--warn-line)] p-2.5">
                       <div className="font-extrabold text-[var(--warn)]">• Mega / Apex Uyanış ([E])</div>
@@ -554,7 +565,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                     </div>
                     <div className="rounded-xl bg-[var(--paper)] border border-[var(--warn-line)] p-2.5">
                       <div className="font-extrabold text-[var(--accent)]">• Tag-Switch Asist ([S])</div>
-                      En az <strong>1/3</strong> yük varken Pokémon değiştirirsen 1 yük harcanır ve sahaya giren Pokémon <strong>+1 Speed</strong> ve <strong>Tam Aegis Kalkanı</strong> kazanır!
+                      Taktik modda en az <strong>1/3</strong> yükle isteğe bağlı değişim yaparsan 1 yük harcanır ve sahaya giren Pokémon <strong>+1 Speed</strong> ve <strong>Tam Aegis Kalkanı</strong> kazanır!
                     </div>
                   </div>
                 </div>
@@ -594,6 +605,30 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                   </p>
                 </div>
               </div>
+
+              {/* 6. Bond Combo & Dynamic Arena Terrain */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="rounded-2xl border border-[var(--accent-line)] bg-[var(--accent-soft)] p-4 space-y-1.5 text-xs">
+                  <div className="flex items-center gap-2 font-black text-sm text-[var(--ink)]">
+                    <Sparkles className="w-4 h-4 text-[var(--accent)]" /> 6. Can Dostu Yankısı ([R])
+                  </div>
+                  <p className="text-[var(--ink)] leading-relaxed">
+                    Yoldaş Pokémon’un sahada değilken ve hayattayken Rezonans biriktiğinde, canın %35 altına düştüğünde veya bağ seviyen yükseldiğinde açılır.
+                    Kurduğunda sonraki saldırına yoldaşın eşlik eder: bağ derecesine göre <strong>+%22–%46 ekstra hasar</strong> ve <strong>+1 kalkan kırma</strong> sağlar.
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-[var(--special-line)] bg-[var(--special-soft)] p-4 space-y-1.5 text-xs">
+                  <div className="flex items-center gap-2 font-black text-sm text-[var(--ink)]">
+                    <Layers className="w-4 h-4 text-[var(--special)]" /> 7. Dinamik Arena Zemini
+                  </div>
+                  <p className="text-[var(--ink)] leading-relaxed">
+                    Art arda 2 Ateş, Buz, Elektrik veya Çimen hamlesi arenayı 3 tur dönüştürür:
+                    <strong> Kavrulmuş Zemin</strong> (tur sonu %5 hasar), <strong>Donmuş Zemin</strong> (Elektrik +1 kalkan kırar),
+                    <strong> Yüklü Zemin</strong> (Elektrik/Çelik +%12), <strong>Yeşil Örtü</strong> (tur sonu +%6 HP).
+                    Kavrulmuş Zemin + Su hamlesi <strong>Buhar Perdesi</strong> (Su/Ateş +%10) açar!
+                  </p>
+                </div>
+              </div>
             </div>
           )}
 
@@ -615,14 +650,14 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold"
                       style={{ background: TYPE_STYLES[defType1].cardBg, color: TYPE_STYLES[defType1].text }}
                     >
-                      <TypeIcon type={defType1} className="w-3.5 h-3.5" /> {defType1}
+                      <TypeIcon type={defType1} className="w-3.5 h-3.5" /> {typeNames[defType1]}
                     </span>
                     {defType2 && defType2 !== defType1 && (
                       <span
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold"
                         style={{ background: TYPE_STYLES[defType2].cardBg, color: TYPE_STYLES[defType2].text }}
                       >
-                        <TypeIcon type={defType2} className="w-3.5 h-3.5" /> {defType2}
+                        <TypeIcon type={defType2} className="w-3.5 h-3.5" /> {typeNames[defType2]}
                       </span>
                     )}
                   </div>
@@ -646,7 +681,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                             color: TYPE_STYLES[t].text,
                           }}
                         >
-                          <TypeIcon type={t} className="w-3 h-3" /> {t}
+                          <TypeIcon type={t} className="w-3 h-3" /> {typeNames[t]}
                         </button>
                       ))}
                     </div>
@@ -678,7 +713,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                             color: TYPE_STYLES[t].text,
                           }}
                         >
-                          <TypeIcon type={t} className="w-3 h-3" /> {t}
+                          <TypeIcon type={t} className="w-3 h-3" /> {typeNames[t]}
                         </button>
                       ))}
                     </div>
@@ -705,7 +740,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold shadow-2xs"
                               style={{ background: TYPE_STYLES[t].cardBg, color: TYPE_STYLES[t].text }}
                             >
-                              <TypeIcon type={t} className="w-2.5 h-2.5" /> {t}
+                              <TypeIcon type={t} className="w-2.5 h-2.5" /> {typeNames[t]}
                             </span>
                           ))}
                         </div>
@@ -724,15 +759,15 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                   </p>
                 </div>
                 <div className="rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-3.5 space-y-1">
-                  <div className="font-black text-[var(--ink)]">Physical vs Special</div>
+                  <div className="font-black text-[var(--ink)]">Fiziksel ve Özel Saldırılar</div>
                   <p className="text-[var(--muted)]">
-                    <strong>Physical</strong> hamleler <code className="font-bold">ATK vs DEF</code>, <strong>Special</strong> hamleler <code className="font-bold">SPA vs SPD</code> statlarını kullanır.
+                    <strong>Fiziksel</strong> hamleler <code className="font-bold">Saldırı vs Savunma</code>, <strong>Özel</strong> hamleler <code className="font-bold">Özel Saldırı vs Özel Savunma</code> statlarını kullanır.
                   </p>
                 </div>
                 <div className="rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-3.5 space-y-1">
                   <div className="font-black text-[var(--ink)]">Stat Kademeleri & Durumlar</div>
                   <p className="text-[var(--muted)]">
-                    <code className="font-bold">Dragon Dance</code> veya <code className="font-bold">Calm Mind</code> statları +6’ya kadar güçlendirir. <strong>BRN (Yanma)</strong> Physical saldırıyı yarıya düşürür, <strong>PAR (Felç)</strong> hızı %50 keser.
+                    <code className="font-bold">Dragon Dance</code> veya <code className="font-bold">Calm Mind</code> statları <strong>±4 kademeye</strong> kadar değiştirir. <strong>Yanık</strong> fiziksel saldırıyı yarıya düşürür, <strong>Felç</strong> hızı %50 keser.
                   </p>
                 </div>
               </div>
@@ -755,12 +790,13 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                   <div className="rounded-xl bg-[var(--paper)] border border-[var(--success-line)] p-3 space-y-3">
                     <div>
                       <div className="flex justify-between text-xs font-bold text-[var(--ink)] mb-1">
-                        <span>Hedef Vahşi Pokémon HP’si</span>
-                        <span className="font-mono text-[var(--success)]">%{catchHpPct} HP</span>
+                        <span>{wild?.name ?? 'Vahşi Pokémon'} · HP</span>
+                        <span className="font-mono text-[var(--success)]">%{Math.max(1, Math.round(catchHpPct))} HP</span>
                       </div>
                       <input
                         type="range"
-                        min={5}
+                        aria-label="Hedef HP"
+                        min={1}
                         max={100}
                         value={catchHpPct}
                         onChange={(e) => setCatchHpPct(Number(e.target.value))}
@@ -768,31 +804,35 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                       />
                     </div>
 
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {[
-                        { label: 'Poké Ball', mult: 1 as const },
-                        { label: 'Great Ball', mult: 1.5 as const },
-                        { label: 'Ultra Ball', mult: 2.2 as const },
-                        { label: 'Master Ball', mult: 99 as const },
-                      ].map((b) => (
+                    <div className="flex flex-wrap gap-3 text-xs">
+                      <select aria-label="Nadirlik" className="bg-[var(--paper)]" value={tier ?? ''} onChange={e => setTier(e.target.value as EncounterTier || undefined)}>
+                        {wild && !wild.encounterTier && <option value="">Hedefin nadirliği</option>}
+                        {Object.entries(tierLabel).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                      </select>
+                      <label><input type="checkbox" checked={status} onChange={e => setStatus(e.target.checked)} /> Durum etkisi</label>
+                      <label><input type="checkbox" checked={broken} onChange={e => setBroken(e.target.checked)} /> Kırık kalkan</label>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      {(['pokeball', 'greatball', 'ultraball', 'masterball'] as const).map((key, i) => (
                         <button
-                          key={b.label}
+                          key={key}
                           type="button"
-                          onClick={() => setCatchBallMult(b.mult)}
+                          data-guide-ball={key}
+                          onClick={() => setBall(key)}
                           className={`py-1.5 px-2 rounded-lg text-[11px] font-extrabold border transition-all ${
-                            catchBallMult === b.mult
+                            ball === key
                               ? 'bg-[var(--success)] border-[var(--success-line)] text-[var(--paper)]'
                               : 'bg-[var(--soft)] border-[var(--rule)] text-[var(--ink)]'
                           }`}
                         >
-                          {b.label}
+                          <ItemIcon item={key} /> {['Poké Ball', 'Great Ball', 'Ultra Ball', 'Master Ball'][i]} {key === 'masterball' ? '%100' : ballPower[key] + '×'}
                         </button>
                       ))}
                     </div>
 
                     <div className="flex items-center justify-between rounded-xl bg-[var(--ink)] text-[var(--paper)] px-3.5 py-2.5">
                       <span className="text-xs font-bold text-[var(--muted)]">Tahmini Yakalama Oranı</span>
-                      <span className="text-lg font-black text-[var(--success)]">%{estimatedCatchChance}</span>
+                      <span className="text-lg font-black text-[var(--success)]"><span data-guide-chance={estimatedCatchChance}>%{estimatedCatchChance}</span></span>
                     </div>
                   </div>
                 </div>
@@ -807,8 +847,8 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                   </div>
                   <div className="space-y-2 text-xs text-[var(--ink)]">
                     <div className="rounded-xl bg-[var(--paper)] border border-[var(--warn-line)] p-2.5">
-                      <div className="font-extrabold text-[var(--ink)]">• Pokémon Evrimi</div>
-                      XP rakibin türüne ve seviye farkına bağlıdır. Savaşa katılanlar tam, yedekler yarım XP alır. Bayılanlar XP almaz. Yakalama yarım XP verir. Evrim seviyesine ulaşınca Pokémon otomatik evrimleşir. <strong>Evrim Kristali</strong> ile en fazla 5 seviye erken evrimleşebilir.
+                      <div className="font-extrabold text-[var(--ink)]">• Pokémon Evrimi & XP Dengesi</div>
+                      XP rakibin türüne ve seviye farkına bağlıdır. Savaşa katılanlar tam, yedekler <strong>%45</strong> (3+ rozette <strong>%65</strong>) XP alır. Bayılanlar XP almaz. <strong>İlk kez yakalanan türler tam %100 XP ve keşif altını</strong> verir. <strong>Rozet Seviye Eşiği</strong> rozetlere göre <strong>14 → 22 → 32 → 44 → 56 → 74 → 100</strong> şeklinde yükselir; eşik üstünde XP %15’e iner ve XP Şekeri eşiği aşamaz. Evrim seviyesine ulaşınca Pokémon otomatik evrimleşir; <strong>Evrim Kristali</strong> ile en fazla 5 seviye erken evrimleşebilir.
                     </div>
                     <div className="rounded-xl bg-[var(--paper)] border border-[var(--warn-line)] p-2.5">
                       <div className="font-extrabold text-[var(--warn)]">• Hamle rütbeleri</div>
@@ -834,24 +874,46 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                   6 Bölge Haritası, Tapınaklar ve Rozet Yolu
                 </h3>
                 <p className="text-xs text-[var(--muted)]">
-                  Her bölgenin farklı bir Pokémon havuzu vardır. Bölge panelinde gündüz ve gece karşılaşmalarının normal ve sunak oranlarını inceleyebilirsin. Sunaklarda nadir türlerin şansı artar. Bölge liderini ilk kez yendiğinde rozet, 2 Beceri Parçası ve 1 Evrim Kristali kazanırsın. Rövanşlar %55 XP ve %20 altın verir.
+                  Her bölgenin farklı bir Pokémon havuzu vardır. Bölge panelinde gündüz ve gece karşılaşmalarının normal ve sunak oranlarını inceleyebilirsin. Sunaklarda nadir türlerin şansı artar. Bölge liderini ilk kez yendiğinde rozet, {rewards.rewardShards} Beceri Parçası, {rewards.rewardCrystals} Evrim Kristali ve {rewards.rewardMasterball} Master Ball kazanırsın. Rövanşlarda XP çarpanı %{Math.round(REMATCH_XP * 100)}, altın ise temel ödülün yuvarlanmış %{Math.round(REMATCH_GOLD * 100)}’idir.
                 </p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 text-[11px]">
-                  {[
-                    { name: 'Verdant Meadow', lv: 'Lv. 3–9', badge: 'Meadow Badge', cls: 'bg-[var(--success-soft)] border-[var(--success-line)] text-[var(--success)]' },
-                    { name: 'Azure Coast', lv: 'Lv. 10–18', badge: 'Tidal Badge', cls: 'bg-[var(--info-soft)] border-[var(--info-line)] text-[var(--info)]' },
-                    { name: 'Obsidian Mines', lv: 'Lv. 18–26', badge: 'Granite Badge', cls: 'bg-[var(--special-soft)] border-[var(--special-line)] text-[var(--special)]' },
-                    { name: 'Crimson Caldera', lv: 'Lv. 26–36', badge: 'Magma Badge', cls: 'bg-[var(--warn-soft)] border-[var(--warn-line)] text-[var(--warn)]' },
-                    { name: 'Aether Ruins', lv: 'Lv. 36–46', badge: 'Aether Badge', cls: 'bg-[var(--indigo-soft)] border-[var(--indigo-line)] text-[var(--indigo)]' },
-                    { name: 'Apex Sanctum', lv: 'Lv. 48–62', badge: 'Apex Crown', cls: 'bg-[var(--warn-soft)] border-[var(--warn-line)] text-[var(--cta-ink)]' },
-                  ].map((r) => (
-                    <div key={r.name} className={`rounded-xl border p-2.5 ${r.cls}`}>
-                      <div className="font-black">{r.name}</div>
-                      <div className="opacity-75 font-mono">{r.lv}</div>
-                      <div className="mt-1 font-bold text-[10px]">{r.badge}</div>
-                    </div>
-                  ))}
+                  {WORLD_REGIONS.map((r, i) => {
+                    const styles = [
+                      'bg-[var(--success-soft)] border-[var(--success-line)] text-[var(--success)]',
+                      'bg-[var(--info-soft)] border-[var(--info-line)] text-[var(--info)]',
+                      'bg-[var(--special-soft)] border-[var(--special-line)] text-[var(--special)]',
+                      'bg-[var(--warn-soft)] border-[var(--warn-line)] text-[var(--warn)]',
+                      'bg-[var(--indigo-soft)] border-[var(--indigo-line)] text-[var(--indigo)]',
+                      'bg-[var(--warn-soft)] border-[var(--warn-line)] text-[var(--cta-ink)]',
+                    ]
+                    return (
+                      <div key={r.id} className={`rounded-xl border p-2.5 ${styles[i % styles.length]}`}>
+                        <div className="font-black">{r.name}</div>
+                        <div className="opacity-75 font-mono">Lv. {r.levelRange.join('–')}</div>
+                        <div className="mt-1 font-bold text-[10px]">{r.badgeName}</div>
+                      </div>
+                    )
+                  })}
                 </div>
+              </div>
+
+              {/* New RPG Systems Overview */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                {[
+                  { title: 'Ritmik Balıkçılık Zinciri', body: 'Su kenarındaki iskelede doğru anda çekerek Av Zinciri (×N) kur; zincir büyüdükçe yüksek IV, nadir havuz ve Shiny şansı artar.' },
+                  { title: 'Kamp Mutfağı & Meyveler', body: 'Meyve çalılarından topladığın bölge meyvelerini Şifa Kampı’nda pişirerek yakalama, hız, saldırı, kalkan veya Shiny buff’ı kazan.' },
+                  { title: 'Gizemli Yumurta Kuluçkası', body: 'Kampta 3 yuvaya yumurta bırak; haritada yürüyünce çatlar, yüksek IV ve özel Yumurta Hamlesiyle doğar.' },
+                  { title: 'Sürü Akını & Gezgin Efsanevi', body: 'Her 30 dakikada bir bölgede Sürü Akını (×3 Shiny) açılır. 4+ rozette Gezgin Efsanevi bölgeler arası dolaşır; hasarı kalıcıdır.' },
+                  { title: 'Özel Çağırma Küresi & 4 Kademeli Havuz', body: 'Altın çağrısı 1.800 G (10’lu paket 16.500 G) ve Kader İpliği (pity) 60’tır. Havuz rozet sayısına göre 4 kademede açılır. 15 Çağırma Parçası = 1 Özel Çağırma Küresi.' },
+                  { title: 'Salon Lideri Kilidi & Yol Haritası', body: 'Salon liderine meydan okumadan önce bölgede en az 3 normal eğitmen yenmelisin. Macera Günlüğü’ndeki Yol Haritası sekmesinde 7 Eğitmen Rütbesi ve 10 Kilometre Taşı Ödülü yer alır.' },
+                  { title: 'Eğitmen Seviyesi (Lv.1–50) & 8 Pasif', body: 'Rozet, eğitmen, görev, Pokédex, keşif ve kule ilerlemesi Eğitmen XP’si verir. Market -%5, yumurta adımı -%15, yakalama +%3, kamp +1 hak, 4. takım reçetesi, onarım -%20 ve ganimet +%5 pasifleri açılır.' },
+                  { title: 'Apex Kulesi & Fener Nöbeti', body: '4+ rozette açılan Apex Kulesi’nde sonsuz kat tırmanıp BP ile Shiny Tılsımı/nadir eşya al (yenilgide koşu sıfırlanır). Kapanış sonrası Fener Nöbeti’nde özel kurallarla liderlere meydan oku.' },
+                ].map((card) => (
+                  <div key={card.title} className="rounded-2xl border border-[var(--rule)] bg-[var(--paper)] p-3.5 space-y-1">
+                    <div className="font-black text-[var(--ink)]">{card.title}</div>
+                    <p className="text-[var(--muted)] leading-relaxed">{card.body}</p>
+                  </div>
+                ))}
               </div>
             </div>
           )}
@@ -867,8 +929,18 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                   <div className="space-y-1.5 text-xs">
                     {[
                       ['WASD / Ok Tuşları / Tıkla', 'Karakteri haritada yürüt (tıklanan kareye otomatik yol bulur)'],
-                      ['Shift', 'Koşu modunu aç/kapa (daha hızlı hareket)'],
-                      ['E', 'Yakındaki Eğitmen, Boss, Kamp Ateşi, PokéMart veya Portal ile etkileşim'],
+                      ['Shift', 'Basılı tutarak koş. Dokunmatik ekranda ayak izi düğmesini kullan.'],
+                      ['E / Etkileşim düğmesi', 'Yakındaki kişiyle konuş, tabelayı oku veya işaretli yere git. Önündeki hedef önceliklidir.'],
+                      ['Pati simgesi', 'Vahşi savaşlarından kalan iz iki dakika sürer. İşaretli kareye basınca karşılaşma şansı %42 olur. Ayrıntılar için patiye dokun.'],
+                      ['Günlük · J', 'Yedinci Fener için ilk bölgede Scout Leo ile konuş. Görevleri kabul ettikten sonra ilerlemeni günlükten izle. Sonucu eğitmene anlatıp ödülünü istediğin zaman al.'],
+                      ['İlk yoldaş', 'Günlükte Yoldaş sekmesini aç. Her bölgede ilk yoldaşına özel bir bilmece var. Yoldaşın takımdayken işaretli noktada birlikte çözün. Kampa bir kestirme açılır. Birlikte kazandığınız savaşlar ve görevler bağı güçlendirir.'],
+                      ['Tanıklar', 'Bazı mektuplar için eğitmenlere soru sormalısın. Günlükteki isimlerine dokunup yanlarına git. “Sor” ile başlayan konuyu seç. Cevapları daha sonra da okuyabilirsin.'],
+                      ['Yan görevler', 'En fazla üç yan görevi birlikte takip edebilirsin. Teklifler konuma, günün saatine ve takımına göre değişir. Bir görevi bırakırsan o görevdeki ilerlemen sıfırlanır.'],
+                      ['Nadir sunak', `Aynı bölgede 8 farklı kare gez ve 2 vahşi Pokémon yen veya yakala. Sunak savaşları sayılmaz. Her çağrıda %65 yanıt şansı vardır ve sonuç ne olursa olsun hakkın harcanır. Sunaktan gelen Pokémon'larda Shiny şansı 1/${SHRINE_SHINY_ODDS} ve yüksek IV bonusu daha sıktır.`],
+                      ['Büyüteç', 'Eğitmene soru sor, ipucunu takip et ve bulduğunu ona anlat. İlerlemen macerayla birlikte kaydedilir.'],
+                      ['Yol tabelası', 'Kamp, mağaza, sunak veya lidere yürümek için bir hedef seç. Yolda vahşi karşılaşma olabilir.'],
+                      ['Esc / Rotayı durdur', 'Otomatik yürüyüşü kes. Yön tuşlarıyla veya parmağını kumandada kaydırarak yön değiştir.'],
+                      ['T / M / J', 'Takım yönetimini, tam haritayı veya macera günlüğünü aç'],
                       ['B', 'Eğitmen Çantası & PokéMart Mağazasını aç'],
                       ['P', 'Ulusal Pokédex veritabanını aç'],
                       ['H', 'Bu Oyun & Savaş Rehberini aç / kapat'],
@@ -892,8 +964,13 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                       ['1 – 4', 'İlgili slotun hamlesini (veya Değişim modundaysa Pokémon’u) seç'],
                       ['Q', 'Taktiksel Duruş değiştir (Saldırı / Savunma / Hız)'],
                       ['E', 'Overdrive 3/3 olduğunda Mega / Apex Uyanış veya Patlama tetikle'],
+                      ['R', 'Can Dostu Yankısı hazırsa sonraki saldırıya bağla / iptal et'],
                       ['S', 'Pokémon Değiştir menüsünü aç/kapat (Tag-Switch Asist)'],
                       ['B', 'Vahşi savaşta hızlıca Poké Ball çantasını aç'],
+                      ['C', 'Vahşi savaşta tek tıkla hızlı top at (Master Ball hariç)'],
+                      ['F', 'Savaş hızını çevir (Normal / Hızlı / Çok hızlı)'],
+                      ['L', 'Savaş günlüğünü aç / kapat'],
+                      ['Enter / Boşluk', 'Savaş bitince haritaya dön veya tekrar oyna'],
                     ].map(([k, v]) => (
                       <div key={k} className="flex items-center justify-between gap-2 rounded-lg bg-[var(--soft)] px-2.5 py-1.5">
                         <span className="font-mono font-extrabold text-[var(--ink)] bg-[var(--paper)] border border-[var(--rule)] px-2 py-0.5 rounded">
@@ -905,45 +982,19 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose })
                   </div>
                 </div>
               </div>
-
-              {/* Gauntlet & Relics */}
-              <div className="rounded-2xl border border-[var(--warn-line)] bg-gradient-to-br from-[var(--warn-soft)] to-[var(--paper)] p-4 space-y-3">
-                <div className="flex items-center gap-2">
-                  <Award className="w-4 h-4 text-[var(--warn)]" />
-                  <h3 className="font-black text-sm text-[var(--ink)]">
-                    Kapalı: Serbest Arena, Gauntlet Modu & Tactical Relic'ler
-                  </h3>
-                </div>
-                <p className="text-xs text-[var(--muted)]">
-                  <strong>Serbest Savaş Arenası kapatıldı.</strong> Tüm savaşlar macera haritasındaki vahşi karşılaşmalardan, eğitmen düellolarından ve bölge patronlarından başlar; Gauntlet ve Tactical Relic akışı da bu girişle birlikte devre dışı. Aşağıdaki Relic'ler yalnız kayıt dosyalarında kalmış eski Gauntlet verisi için listeleniyor:
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                  {TACTICAL_RELICS.map((r) => (
-                    <div key={r.id} className="rounded-xl bg-[var(--paper)] border border-[var(--warn-line)] p-3">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-extrabold text-xs text-[var(--ink)]">{r.name}</span>
-                        <span className="px-2 py-0.5 rounded-full bg-[var(--warn-soft)] text-[var(--warn)] text-[10px] font-extrabold">
-                          {r.badge}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[var(--muted)] mt-1">{r.description}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
             </div>
           )}
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 bg-[var(--paper)] border-t border-[var(--rule)] flex items-center justify-between gap-2">
-          <span className="text-[11px] text-[var(--muted)]">
+        <div className="shrink-0 px-3 py-2 md:px-5 md:py-3 bg-[var(--paper)] border-t border-[var(--rule)] flex items-center justify-center md:justify-between gap-2">
+          <span className="hidden md:inline text-[11px] text-[var(--muted)]">
             İpucu: Oyunun herhangi bir anında <strong>H</strong> veya <strong>?</strong> tuşuna basarak bu rehberi açabilirsin.
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2 rounded-xl bg-[var(--ink)] hover:bg-[var(--ink)] text-[var(--paper)] font-extrabold text-xs transition-colors"
+            className="shrink-0 px-5 py-2 rounded-xl bg-[var(--ink)] hover:bg-[var(--ink)] text-[var(--paper)] font-extrabold text-xs transition-colors"
           >
             Anlaşıldı, Maceraya Dön!
           </button>

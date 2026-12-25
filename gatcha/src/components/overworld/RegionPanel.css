@@ -1,0 +1,1020 @@
+/* Bölge Paneli (Eğitmenler, Vahşi Türler, Ganimet) — Pastel ve Cyber uyumlu RPG görünümü */
+
+.region-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--ink);
+  font-family: var(--font-body);
+}
+
+/* ---------- Üst Bölge Kartı + Keşif ---------- */
+.region-hero {
+  position: relative;
+  border: 2px solid var(--frame-gold-lo, var(--rule));
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: linear-gradient(180deg, var(--parchment-hi), var(--soft));
+  box-shadow: inset 0 1px 0 #ffffff99, 0 2px 0 color-mix(in srgb, var(--frame-gold-lo, #a37c3d) 55%, transparent);
+}
+
+.region-hero-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 40px; /* Sağ üst X kapatma düğmesine yer bırak */
+}
+
+.region-hero-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1.5px solid var(--frame-gold-lo, var(--rule));
+  background: radial-gradient(circle at 35% 30%, var(--parchment-hi), var(--accent-soft));
+  box-shadow: inset 0 1px 0 #ffffffb0;
+}
+
+.region-hero-badge img,
+.region-hero-badge svg {
+  width: 28px;
+  height: 28px;
+}
+
+.region-hero-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.region-hero-title {
+  margin: 0 !important;
+  padding-right: 0 !important;
+  min-height: 0 !important;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--ink);
+  text-shadow: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.region-hero-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.region-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.25;
+  background: var(--paper);
+  color: var(--muted);
+  border: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums;
+}
+
+.region-chip-accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.region-exploration {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--rule);
+}
+
+.region-exploration-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.region-exploration-reward {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.region-exploration-reward .item-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.region-exploration-reward.is-complete {
+  color: var(--success);
+}
+
+.region-exploration-bar {
+  margin-top: 5px;
+  height: 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--rule) 75%, transparent);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--rule) 85%, transparent);
+}
+
+.region-exploration-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #5eead4));
+  transition: width 240ms ease;
+}
+
+/* ---------- 3 Sekme Çubuğu ---------- */
+.region-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1.5px solid var(--rule);
+  background: var(--soft);
+}
+
+.region-tab {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 50px;
+  padding: 6px 4px;
+  border: 1.5px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.1;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, transform 100ms ease;
+}
+
+.region-tab:hover:not([aria-selected=true]) {
+  background: color-mix(in srgb, var(--parchment-hi) 80%, transparent);
+  color: var(--ink);
+}
+
+.region-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.region-tab[aria-selected=true] {
+  background: var(--accent);
+  color: #f6fffc;
+  border-color: color-mix(in srgb, var(--accent) 75%, #000);
+  box-shadow: inset 0 1px 0 #ffffff40, 0 2px 0 color-mix(in srgb, var(--accent) 60%, #000);
+}
+
+.region-tab-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.region-tab-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+
+.region-tab[aria-selected=true] .region-tab-pill {
+  background: #ffffff2e;
+  color: #ffffff;
+}
+
+.region-tab-pill.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+}
+
+.region-tab[aria-selected=true] .region-tab-pill.is-warn {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #f59e0b;
+}
+
+/* ---------- Ortak Bölüm Başlığı ---------- */
+.region-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.region-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ---------- Sekme 1: Salon Lideri & Eğitmen Kartları ---------- */
+.region-boss-card {
+  position: relative;
+  border: 2px solid var(--frame-gold, #c9973e);
+  border-radius: 12px;
+  padding: 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--warn-soft) 92%, var(--parchment-hi)), var(--parchment-hi));
+  box-shadow: inset 0 1px 0 #ffffffa8, 0 2px 0 color-mix(in srgb, var(--frame-gold-lo, #a37c3d) 65%, transparent);
+}
+
+.region-boss-card.is-defeated {
+  border-color: color-mix(in srgb, var(--success) 55%, var(--rule));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--success-soft) 72%, var(--parchment-hi)), var(--parchment-hi));
+}
+
+.region-boss-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--warn);
+  margin-bottom: 6px;
+}
+
+.region-boss-card.is-defeated .region-boss-kicker {
+  color: var(--success);
+}
+
+.region-defeated-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-transform: none;
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid color-mix(in srgb, var(--success) 35%, transparent);
+}
+
+.region-npc-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.region-npc-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.region-npc-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.region-npc-name {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.region-npc-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.region-npc-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.region-go-btn {
+  appearance: none;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1.5px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--accent) 32%, transparent);
+  transition: transform 100ms ease, filter 120ms ease;
+}
+
+.region-go-btn:hover {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+
+.region-go-btn:active {
+  transform: translateY(1px);
+}
+
+.region-go-btn.is-boss {
+  background: var(--accent);
+  color: #f6fffc;
+  border-color: color-mix(in srgb, var(--accent) 70%, #000);
+  box-shadow: inset 0 1px 0 #ffffff40, 0 2px 0 color-mix(in srgb, var(--accent) 55%, #000);
+}
+
+.region-go-btn.is-defeated {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 45%, transparent);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--success) 25%, transparent);
+}
+
+.region-gold-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--warn);
+  font-variant-numeric: tabular-nums;
+}
+
+.region-gold-tag .item-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.region-boss-prep {
+  margin-top: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+}
+
+.region-prep-pill {
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.region-prep-pill.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+}
+
+.region-prep-pill.is-ready {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid color-mix(in srgb, var(--success) 35%, transparent);
+}
+
+.region-boss-rewards {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, var(--frame-gold, #c9973e) 55%, var(--rule));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.region-reward-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.region-reward-chip .item-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.region-reward-chip.is-badge {
+  border-color: color-mix(in srgb, var(--frame-gold, #c9973e) 65%, var(--rule));
+  color: var(--warn);
+}
+
+.region-mastery-box {
+  margin-top: 9px;
+  padding: 8px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--paper) 85%, transparent);
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.region-trainer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.region-trainer-card {
+  border: 1.5px solid var(--rule);
+  border-radius: 10px;
+  padding: 9px 10px;
+  background: linear-gradient(180deg, var(--parchment-hi), color-mix(in srgb, var(--soft) 80%, var(--parchment-hi)));
+  transition: border-color 140ms ease;
+}
+
+.region-trainer-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--rule));
+}
+
+.region-trainer-card.is-defeated {
+  border-color: color-mix(in srgb, var(--success) 35%, var(--rule));
+  background: color-mix(in srgb, var(--success-soft) 35%, var(--parchment-hi));
+}
+
+.region-story-hint {
+  margin: 5px 0 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* ---------- Sekme 2: Vahşi Türler ---------- */
+.region-wild-intro {
+  border: 1.5px solid var(--rule);
+  border-radius: 11px;
+  padding: 10px 11px;
+  background: linear-gradient(180deg, var(--parchment-hi), var(--soft));
+}
+
+.region-wild-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.region-type-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.region-type-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.region-period-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.region-period-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1.5px solid var(--rule);
+  background: var(--soft);
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.region-period-btn[aria-pressed=true].is-day {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 60%, transparent);
+}
+
+.region-period-btn[aria-pressed=true].is-night {
+  background: var(--indigo-soft);
+  color: var(--indigo);
+  border-color: color-mix(in srgb, var(--indigo) 60%, transparent);
+}
+
+.region-shiny-banner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--frame-gold, #c9973e) 50%, var(--rule));
+  background: color-mix(in srgb, var(--warn-soft) 55%, var(--paper));
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.region-shiny-banner .item-icon {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.region-encounter-scroll {
+  max-height: 310px;
+  overflow-y: auto;
+  border: 1.5px solid var(--rule);
+  border-radius: 10px;
+  background: var(--paper);
+}
+
+.region-encounter-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.region-encounter-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 6px 8px;
+  background: var(--soft);
+  border-bottom: 1px solid var(--rule);
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--muted);
+  text-align: right;
+}
+
+.region-encounter-table thead th:first-child,
+.region-encounter-table thead th:nth-child(2) {
+  text-align: left;
+}
+
+.region-encounter-tier th {
+  padding: 6px 8px 3px;
+  text-align: left;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--paper));
+  border-top: 1px solid var(--rule);
+}
+
+.region-encounter-table tbody td {
+  padding: 4px 8px;
+  border-top: 1px solid color-mix(in srgb, var(--rule) 55%, transparent);
+  text-align: right;
+  color: var(--ink);
+}
+
+.region-encounter-mon {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  font-weight: 700;
+}
+
+.region-encounter-sprite {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+}
+
+.region-time-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  background: var(--soft);
+  color: var(--muted);
+}
+
+.region-time-badge.is-day {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.region-time-badge.is-night {
+  background: var(--indigo-soft);
+  color: var(--indigo);
+}
+
+/* ---------- Sekme 3: Ganimet ---------- */
+.region-loot-status {
+  border: 1.5px solid var(--rule);
+  border-radius: 11px;
+  padding: 10px 11px;
+  background: linear-gradient(180deg, var(--parchment-hi), var(--soft));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.region-loot-tier-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.region-tier-badge {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.region-level-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+.region-level-banner.is-ok {
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid color-mix(in srgb, var(--success) 35%, transparent);
+}
+
+.region-level-banner.is-penalty {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border: 1px solid color-mix(in srgb, var(--warn) 48%, transparent);
+}
+
+.region-level-mult {
+  flex-shrink: 0;
+  min-width: 44px;
+  text-align: center;
+  padding: 3px 6px;
+  border-radius: 7px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  background: var(--paper);
+  border: 1px solid currentColor;
+}
+
+.region-loot-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.region-loot-mode {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--rule);
+  background: var(--soft);
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.region-loot-mode:hover:not([aria-pressed=true]) {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--rule));
+}
+
+.region-loot-mode[aria-pressed=true] {
+  background: var(--accent);
+  color: #f6fffc;
+  border-color: color-mix(in srgb, var(--accent) 72%, #000);
+  box-shadow: inset 0 1px 0 #ffffff38, 0 2px 0 color-mix(in srgb, var(--accent) 55%, #000);
+}
+
+.region-loot-mode-total {
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.region-loot-mode[aria-pressed=true] .region-loot-mode-total {
+  color: #ffffff;
+}
+
+.region-loot-card {
+  border: 1.5px solid var(--rule);
+  border-radius: 11px;
+  padding: 10px;
+  background: var(--paper);
+}
+
+.region-loot-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 7px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.region-loot-card-title {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.region-loot-card-sum {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.region-loot-card-sum small {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--warn);
+}
+
+.region-loot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.region-loot-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 7px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--rule) 75%, transparent);
+  background: linear-gradient(180deg, var(--parchment-hi), color-mix(in srgb, var(--soft) 55%, var(--paper)));
+  overflow: hidden;
+}
+
+.region-loot-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.region-loot-icon .item-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.region-loot-name {
+  min-width: 0;
+  flex: 1;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.region-loot-name small {
+  display: inline-block;
+  margin-left: 5px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--warn);
+}
+
+.region-loot-chance {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.region-loot-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: color-mix(in srgb, var(--rule) 55%, transparent);
+}
+
+.region-loot-bar > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 65%, #38bdf8));
+}
+
+/* ---------- Kilitli Eşya Önizleme ---------- */
+.region-locked-box {
+  border: 1.5px dashed var(--rule);
+  border-radius: 10px;
+  padding: 9px 10px;
+  background: color-mix(in srgb, var(--soft) 65%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.region-locked-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.region-locked-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.region-locked-label {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.region-locked-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.region-locked-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.region-locked-chip .item-icon {
+  width: 14px;
+  height: 14px;
+  filter: grayscale(0.45);
+  opacity: 0.8;
+}
+
+/* ---------- Cyber Tema Uyum ve Kontrast İnce Ayarları ---------- */
+[data-theme=cyber] .region-hero {
+  background: linear-gradient(180deg, #1b2f49, #112036);
+  box-shadow: inset 0 1px 0 #ffffff1a, 0 2px 0 #040914;
+}
+
+[data-theme=cyber] .region-hero-badge {
+  background: radial-gradient(circle at 35% 30%, #24405f, #12253b);
+  border-color: var(--frame-gold-lo);
+}
+
+[data-theme=cyber] .region-boss-card {
+  background: linear-gradient(180deg, #2d2614, #172438);
+  border-color: #d4a64a;
+  box-shadow: inset 0 1px 0 #ffe9a822, 0 2px 0 #050a14;
+}
+
+[data-theme=cyber] .region-boss-card.is-defeated {
+  background: linear-gradient(180deg, #12312a, #132235);
+  border-color: #34d39988;
+}
+
+[data-theme=cyber] .region-trainer-card {
+  background: linear-gradient(180deg, #182b44, #122236);
+}
+
+[data-theme=cyber] .region-trainer-card.is-defeated {
+  background: linear-gradient(180deg, #132c28, #122236);
+}
+
+[data-theme=cyber] .region-tab[aria-selected=true],
+[data-theme=cyber] .region-go-btn.is-boss,
+[data-theme=cyber] .region-loot-mode[aria-pressed=true] {
+  color: #f4fffb;
+  background: linear-gradient(180deg, #16948a, #0e6f68);
+  border-color: #2dd4bf;
+  box-shadow: inset 0 1px 0 #99f6e444, 0 2px 0 #042826;
+}
+
+[data-theme=cyber] .region-tab[aria-selected=true] .region-tab-pill.is-warn {
+  background: #452e06;
+  color: #fde68a;
+  border-color: #f59e0b;
+}
+
+[data-theme=cyber] .region-loot-row {
+  background: linear-gradient(180deg, #182a42, #122034);
+}
+
+[data-theme=cyber] .region-loot-icon {
+  background: #0d192b;
+  border-color: #2b4566;
+}
+
+[data-theme=cyber] .region-level-mult {
+  background: #0d192b;
+}

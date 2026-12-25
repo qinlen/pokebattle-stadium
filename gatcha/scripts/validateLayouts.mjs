@@ -2,10 +2,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const LAYOUTS_PATH = path.resolve(process.cwd(), 'src/data/mapLayouts.json')
-const VALID_CHARS = new Set(['#', 'R', '~', 'h', 'H', 'm', 'M', ',', '.', '=', '^', 'g', 'w', 'c', 's', 'P'])
-const WALL_CHARS = new Set(['#', 'R', '~', 'h', 'm', 'w'])
+const VALID_CHARS = new Set(['#', 'R', 'X', '~', 'h', 'H', 'm', 'M', ',', '.', '=', '^', 'g', 'w', 'c', 's', 'P'])
+const WALL_CHARS = new Set(['#', 'R', 'X', '~', 'h', 'm', 'w'])
 const PLAIN_WALKABLE = new Set([',', '.', '=', '^', 'g', 'c'])
-const REQUIRED_SPECIAL = new Set(['H', 'M', 'P', 's'])
+const STOPS_WALK = new Set(['M', 'P', 's'])
 
 const raw = fs.readFileSync(LAYOUTS_PATH, 'utf8')
 const layouts = JSON.parse(raw)
@@ -15,15 +15,17 @@ let hasError = false
 for (const [regionId, data] of Object.entries(layouts)) {
   const errs = []
   const { spawn, npcs, rows } = data
+  const height = Array.isArray(rows) ? rows.length : 0
+  const width = height > 0 && typeof rows[0] === 'string' ? rows[0].length : 0
 
-  if (!Array.isArray(rows) || rows.length !== 15) {
-    errs.push(`Expected 15 rows, got ${Array.isArray(rows) ? rows.length : typeof rows}`)
+  if (!Array.isArray(rows) || height < 15 || width < 12) {
+    errs.push(`Expected at least 12x15 grid, got ${width}x${height}`)
   } else {
     rows.forEach((row, y) => {
-      if (typeof row !== 'string' || row.length !== 12) {
-        errs.push(`Row ${y} length is ${row?.length}, expected 12`)
+      if (typeof row !== 'string' || row.length !== width) {
+        errs.push(`Row ${y} length is ${row?.length}, expected ${width}`)
       } else {
-        for (let x = 0; x < 12; x++) {
+        for (let x = 0; x < width; x++) {
           if (!VALID_CHARS.has(row[x])) {
             errs.push(`Invalid char '${row[x]}' at (${x},${y})`)
           }
@@ -71,10 +73,11 @@ for (const [regionId, data] of Object.entries(layouts)) {
 
     while (queue.length > 0) {
       const [cx, cy] = queue.shift()
+      if (STOPS_WALK.has(at(cx, cy))) continue
       for (const [dx, dy] of dirs) {
         const nx = cx + dx
         const ny = cy + dy
-        if (nx < 0 || ny < 0 || nx >= 12 || ny >= 15) continue
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
         const key = `${nx},${ny}`
         if (visited.has(key)) continue
         const ch = at(nx, ny)
@@ -85,17 +88,26 @@ for (const [regionId, data] of Object.entries(layouts)) {
       }
     }
 
-    for (let y = 0; y < 15; y++) {
-      for (let x = 0; x < 12; x++) {
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
         const ch = at(x, y)
-        if (REQUIRED_SPECIAL.has(ch) && !visited.has(`${x},${y}`)) {
-          errs.push(`Unreachable special tile '${ch}' at (${x},${y})`)
+        const key = `${x},${y}`
+        if (!WALL_CHARS.has(ch) && !npcSet.has(key) && !visited.has(key)) {
+          errs.push(`Unreachable tile '${ch}' at (${x},${y})`)
+        }
+        if (regionId === 'crimson-caldera' && ch === '~') {
+          for (const [dx, dy] of dirs) {
+            if (at(x + dx, y + dy) === 'w') {
+              errs.push(`Lava '~' at (${x},${y}) directly touches water 'w' at (${x + dx},${y + dy})`)
+            }
+          }
         }
       }
     }
 
     for (const [npcId, [nx, ny]] of Object.entries(npcs || {})) {
-      const adjReachable = dirs.some(([dx, dy]) => visited.has(`${nx + dx},${ny + dy}`))
+      const adjReachable = dirs.some(([dx, dy]) =>
+        !STOPS_WALK.has(at(nx + dx, ny + dy)) && visited.has(`${nx + dx},${ny + dy}`))
       if (!adjReachable) {
         errs.push(`NPC ${npcId} at (${nx},${ny}) has no reachable adjacent tile`)
       }

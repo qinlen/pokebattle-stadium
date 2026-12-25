@@ -108,27 +108,13 @@ export function markClosing(mark: WorldMark, now: number): boolean {
 }
 
 export const MARK_LABEL: Record<MarkKind, string> = {
-  fire: 'Közlenen çim · ateş türleri',
-  water: 'Sığ yansıma · su türleri',
-  electric: 'Kesik akım · elektrik türleri',
-  ice: 'Kırağı · buz türleri',
-  poison: 'Spor kümesi · zehir türleri',
-  grass: 'Filizlenme · böcek türleri',
-  psychic: 'Havalanan çakıl · psişik türler',
-  mist: 'Alçak sis · hayalet ve buz türleri',
+  fire: 'Ateş', water: 'Su', electric: 'Elektrik', ice: 'Buz',
+  poison: 'Zehir', grass: 'Çimen', psychic: 'Psişik', mist: 'Sis',
 }
 
-/** İz türüne göre av artışı uygulanacak PokemonType kümesi. */
-export const MARK_TYPES: Record<MarkKind, PokemonType[]> = {
-  fire: ['Fire'],
-  water: ['Water'],
-  electric: ['Electric'],
-  ice: ['Ice'],
-  poison: ['Poison'],
-  grass: ['Bug'],
-  psychic: ['Psychic'],
-  mist: ['Ghost', 'Ice'],
-}
+export const MARK_ENCOUNTER_MULTIPLIER = 1.5
+export const WILD_STEP_CHANCE = 0.28
+export const MARK_STEP_PERCENT = Math.round(WILD_STEP_CHANCE * MARK_ENCOUNTER_MULTIPLIER * 100)
 
 export interface IceBridge {
   regionId: string
@@ -194,18 +180,25 @@ export function iceBridges(region: WorldRegion): IceBridge[] {
   return bridges
 }
 
+export function iceCrossingEndsAt(marks: WorldMark[], regionId: string): number {
+  let end = 0
+  for (const mark of marks) {
+    if (mark.regionId === regionId && (mark.kind === 'ice' || mark.kind === 'mist')) {
+      end = Math.max(end, mark.expiresAt)
+    }
+  }
+  return end
+}
+
 /** Buz izi etkinse geçilebilir kare kümesi; değilse boş. */
 export function iceCrossing(region: WorldRegion, marks: WorldMark[], now: number): Set<string> {
-  const hasIce = activeMarks(marks, now, region.id).some((m) => m.kind === 'ice' || m.kind === 'mist')
-  if (!hasIce) return new Set()
+  if (now >= iceCrossingEndsAt(marks, region.id)) return new Set()
   const out = new Set<string>()
   for (const bridge of iceBridges(region)) {
     for (const tile of bridge.tiles) out.add(`${tile.x},${tile.y}`)
   }
   return out
 }
-
-export const MARK_ENCOUNTER_MULTIPLIER = 1.5
 
 /** Buz köprüsü etkinse su karesi geçilebilir sayılır; diğer kurallar değişmez. */
 export function stepAllowed(tile: MapTileType | undefined, onIce: boolean): boolean {

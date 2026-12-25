@@ -1,199 +1,286 @@
-import React, { useEffect, useMemo } from 'react'
-import { Gem, Sparkles, X } from 'lucide-react'
+import { useI18n } from '../i18n'
+import shrineScene from '../assets/maps/summon-shrine.webp'
+import { Altar } from './AdventureArt'
+import { ItemIcon } from './ItemIcon'
+import React, { useState } from 'react'
+import type { DailySummonStatus } from '../hooks/useDailySummon'
+import { Check, Clock3, Combine, Sparkles, X } from 'lucide-react'
 import { typeNames } from '../data/typeChart'
 import type { PokemonInstance, PokemonType } from '../types/battle'
 import {
   GACHA_PITY_LIMIT,
+  GACHA_CRYSTAL_COST,
+  GACHA_ORB_COST,
   gachaCost,
+  gachaGoldPrice,
   rarityOdds,
   rarityStyle,
   threadFill,
-  threadLabel,
   type GachaState,
 } from '../utils/gacha'
-import { buildGachaPool } from '../utils/gachaPool'
+import { CRYSTAL_SHINY_ODDS } from '../data/encounters'
+import { gachaTierForBadges, speciesTier, type SummonPull, type SummonResult } from '../utils/gachaPool'
+import { SUMMON_SHARDS_PER_ORB, canCraftSummonOrb, maxCraftableOrbs } from '../utils/summonShards'
+import { SummonReveal, SummonSummary } from './SummonReveal'
+import { SummonOdds } from './SummonOdds'
+import { IndividualOdds } from './RarityBadge'
+import { IndividualSummary } from './IndividualSummary'
+import { SummonFocus } from './SummonFocus'
+import './SummonModal.css'
 import { PokemonSprite } from './PokemonSprite'
 
 interface SummonModalProps {
   open: boolean
+  dailySummon: DailySummonStatus
   crystals: number
   gold: number
+  summonShards?: number
+  summonOrbs?: number
   gacha: GachaState
   poolSize: number
-  lastResult: { mon: PokemonInstance; guaranteed: boolean; placedInParty: boolean } | null
-  onPull: () => void
+  badgeCount?: number
+  lastResult: SummonResult | null
+  party: PokemonInstance[]
+  pcBox: PokemonInstance[]
+  onInspect: (uid: string) => void
+  onPull: SummonPull
+  onCraftOrb?: (amount?: number) => void
   onPinType: (type: PokemonType | null) => void
   onClose: () => void
 }
 
 export const SummonModal: React.FC<SummonModalProps> = ({
   open,
+  dailySummon,
   crystals,
   gold,
+  summonShards = 0,
+  summonOrbs = 0,
   gacha,
   poolSize,
+  badgeCount = 0,
   lastResult,
+  party,
+  pcBox,
+  onInspect,
   onPull,
+  onCraftOrb,
   onPinType,
   onClose,
 }) => {
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, onClose])
-
-  const odds = useMemo(() => rarityOdds(), [])
-  const rarityCounts = useMemo(() => {
-    const counts: Record<string, number> = {}
-    for (const entry of buildGachaPool()) counts[entry.rarity] = (counts[entry.rarity] ?? 0) + 1
-    return counts
-  }, [])
-
+  const { t } = useI18n()
+  const { available, pending, next, failed } = dailySummon
+  const [banner, setBanner] = useState<'daily' | 'gold' | 'crystal' | 'orb'>(() => available || !next ? 'daily' : 'gold')
+  const [count, setCount] = useState<1 | 10>(1)
+  const [batch, setBatch] = useState<{ results: SummonResult[]; trial: boolean }>()
+  const [index, setIndex] = useState(-1)
+  const [showResult, setShowResult] = useState(false)
+  const [showOdds, setShowOdds] = useState(false)
+  const [claimError, setClaimError] = useState(false)
   if (!open) return null
 
-  const cost = gachaCost({ evoCrystal: crystals, gold })
-  const costLabel = !cost
-    ? '1 Evrim Kristali veya 150 Altın gerekiyor'
-    : cost.kind === 'crystal'
-      ? `${cost.amount} Evrim Kristali`
-      : `${cost.amount} Altın`
-  const resultRarity = lastResult
-    ? buildGachaPool().find((entry) => entry.speciesId === lastResult.mon.speciesId)?.rarity
-    : undefined
-  const style = rarityStyle(resultRarity)
+  const daily = banner === 'daily'
+  const orb = banner === 'orb'
+  const payment = orb ? 'orb' : banner === 'crystal' ? 'crystal' : 'gold'
+  const oddsPayment: 'gold' | 'crystal' = payment === 'gold' ? 'gold' : 'crystal'
+  const special = payment !== 'gold'
+  const amount = daily ? 1 : count
+  const revealing = index >= 0
+  const current = batch?.results[index]
+  const trialPity = gacha.trialPity ?? 0
+  const guarantee = gacha.pity + 1 >= GACHA_PITY_LIMIT
+  const preview = batch?.trial ? batch.results[batch.results.length - 1] : undefined
+  const inParty = party.find(m => m.uid === lastResult?.mon.uid)
+  const pcIndex = !inParty && lastResult ? pcBox.findIndex(m => m.uid === lastResult.mon.uid) : -1
+  const individual = preview?.mon ?? inParty ?? pcBox[pcIndex]
+  const style = rarityStyle(individual && speciesTier(individual.speciesId))
+  const cost = gachaCost({ evoCrystal: crystals, gold, summonOrb: summonOrbs }, payment, amount)
+  const price = orb
+    ? amount * GACHA_ORB_COST + ' küre'
+    : payment === 'crystal'
+      ? amount * GACHA_CRYSTAL_COST + ' kristal'
+      : gachaGoldPrice(amount).toLocaleString('tr-TR') + ' altın'
+  const tierInfo = gachaTierForBadges(badgeCount)
+  const odds = rarityOdds(payment)
+  const legendaryChance = odds.find(row => row.rarity === 'Legendary')?.percent ?? 0
+  const epicChance = odds.find(row => row.rarity === 'Epic')?.percent ?? 0
+  const craftable = maxCraftableOrbs(summonShards)
+  const shardFill = Math.min(100, Math.round((summonShards / SUMMON_SHARDS_PER_ORB) * 100))
+  const orbReady = canCraftSummonOrb(summonShards) || summonOrbs > 0
 
-  return (
-    <div
-      role="dialog" aria-modal="true" aria-label="Çağırma"
-      className="fixed inset-0 z-50 bg-[var(--scrim)] backdrop-blur-[2px] flex items-center justify-center p-2 sm:p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-xl max-h-[94dvh] flex flex-col rounded-3xl bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)] shadow-[var(--shadow-2)] overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-4 sm:px-6 py-3 shrink-0 border-b border-[var(--rule)] flex items-center justify-between bg-gradient-to-r from-[var(--indigo-soft)] via-[var(--paper)] to-[var(--accent-soft)]">
-          <div className="flex items-center gap-2.5">
-            <Sparkles className="w-5 h-5 text-[var(--warn)]" />
-            <h3 className="font-extrabold text-lg text-[var(--ink)]">Çağırma Sunağı</h3>
-          </div>
-          <button
-            type="button"
-            data-back aria-label="Kapat"
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-[var(--paper)] border border-[var(--rule)] text-[var(--muted)] flex items-center justify-center hover:bg-[var(--soft)]"
-          >
-            <X className="w-4 h-4" />
-          </button>
+  const pull = async (trial: boolean) => {
+    if (pending || revealing || (!trial && (daily ? !available : !cost))) return
+    const results = await onPull(payment, trial, amount, daily && !trial)
+    if (!results) { setClaimError(daily && !trial); return }
+    setClaimError(false)
+    setShowResult(true)
+    setBatch({ results, trial })
+    setIndex(0)
+  }
+
+  return <div role="dialog" aria-modal="true" aria-label="Çağırma" className="summon-overlay" onClick={onClose}>
+    <div className="summon-hall" data-mode={banner} data-odds={showOdds} onClick={e => e.stopPropagation()}>
+      <header className="summon-header">
+        <h3><Altar gold={!special} size={38} />{t('summon.title')}</h3>
+        <div className="summon-wallet">
+          <span title="Altın"><ItemIcon item="gold" />{gold.toLocaleString('tr-TR')}<span className="sr-only"> altın</span></span>
+          <span title="Evrim Kristali"><ItemIcon item="evoCrystal" />{crystals}<span className="sr-only"> kristal</span></span>
+          <span title="Çağırma Parçası" data-wallet-shard={summonShards}><ItemIcon item="summonShard" />{summonShards}<span className="sr-only"> parça</span></span>
+          <span title="Özel Çağırma Küresi" data-wallet-orb={summonOrbs}><ItemIcon item="summonOrb" />{summonOrbs}<span className="sr-only"> küre</span></span>
         </div>
-
-        <div className="p-3 sm:p-5 space-y-4 min-h-0 overflow-y-auto">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[var(--muted)]">
-            <Gem className="w-3.5 h-3.5 text-[var(--warn)]" />
-            <span data-summon-cost={cost ? `${cost.amount} ${cost.kind}` : 'none'}>{costLabel}</span>
-            <span className="ml-auto">{crystals} kristal · {gold} altın</span>
+        <button data-back type="button" aria-label="Kapat" className="summon-close" disabled={pending} onClick={onClose}><X size={18}/></button>
+      </header>
+      {batch && current && <SummonReveal key={index} source={oddsPayment} variant={banner === 'daily' ? 'emerald' : orb ? 'violet' : undefined} mon={current.mon} trial={batch.trial} position={index + 1}
+        onSkip={batch.results.length > 1 ? () => setIndex(batch.results.length) : undefined}
+        onDone={() => setIndex(batch.results.length === 1 ? -1 : index + 1)} />}
+      {batch && index === batch.results.length &&
+        <SummonSummary results={batch.results} trial={batch.trial} onInspect={onInspect} onDone={() => setIndex(-1)} />}
+      <div className="summon-pages">
+        {[t('summon.tabSummon'), t('summon.tabOdds')].map((label, i) => <button key={i} type="button" aria-pressed={showOdds === !!i}
+          onClick={() => setShowOdds(!!i)}>{label}</button>)}
+      </div>
+      <div className="summon-content summon-scroll">
+        <section className="summon-main">
+          <div className="summon-banners">
+            {(['daily', 'gold', 'crystal', 'orb'] as const).map(kind =>
+              <button key={kind} data-banner={kind} aria-pressed={banner === kind} type="button" disabled={pending}
+                onClick={() => { setBanner(kind); setShowResult(false); setClaimError(false) }}>
+                <ItemIcon item={kind === 'daily' ? 'gift' : kind === 'gold' ? 'gold' : kind === 'crystal' ? 'evoCrystal' : 'summonOrb'} />
+                <span>{kind === 'daily' ? t('summon.bannerDaily') : kind === 'gold' ? t('summon.bannerGold') : kind === 'crystal' ? t('summon.bannerCrystal') : t('summon.bannerOrb')}</span>
+                {kind === 'crystal' && <em className="banner-tag">Özel</em>}
+                {kind === 'daily' && next && (available ? <i aria-label="Ücretsiz hak hazır" /> : <Check size={14}/>)}
+                {kind === 'orb' && orbReady && <i aria-label="Küre veya birleştirme hazır" />}
+              </button>)}
           </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[var(--muted)]">
-            <span data-gacha-pity={gacha.pity}>İplik {gacha.pity}/{GACHA_PITY_LIMIT}</span>
-            <span className="ml-auto">{poolSize} tür havuzda</span>
-          </div>
-          <div data-gacha-thread={gacha.pity}>
-            <div className="flex items-center gap-1" aria-hidden="true">
-              {Array.from({ length: GACHA_PITY_LIMIT }, (_, knot) => (
-                <span key={knot}
-                  className={`h-2 flex-1 rounded-full border transition-all ${knot < gacha.pity
-                    ? 'border-[var(--cta-to)] bg-gradient-to-r from-[var(--cta-from)] to-[var(--cta-to)]'
-                    : 'border-[var(--rule)] bg-[var(--soft)]'}`}
-                  style={knot < gacha.pity ? { height: `${2 + threadFill(gacha.pity) * 4}px` } : undefined} />
-              ))}
-            </div>
-            <p className="mt-1 text-[11px] font-bold text-[var(--muted)]">{threadLabel(gacha.pity, gacha.pinnedType)}</p>
-          </div>
-
-          <div data-gacha-odds className="rounded-2xl border border-[var(--rule)] bg-[var(--soft)] p-2.5">
-            <div className="text-[11px] font-extrabold uppercase text-[var(--muted)]">Nadirlik oranları</div>
-            <div className="mt-1.5 space-y-1">
-              {odds.map((entry) => (
-                <div key={entry.rarity} className="flex items-center gap-2 text-xs font-bold">
-                  <span
-                    className="px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase"
-                    style={{ background: rarityStyle(entry.rarity).border, color: '#fff' }}
-                  >
-                    {entry.label}
-                  </span>
-                  <span className="text-[var(--ink)]">%{entry.percent}</span>
-                  <span className="ml-auto text-[var(--muted)]">{rarityCounts[entry.rarity] ?? 0} tür</span>
+          <div className="summon-scene">
+            <img alt="" className="summon-landscape" src={shrineScene} />
+            {individual && showResult ? (
+              <div data-summon-result={individual.speciesId} className="summon-outcome">
+                <button type="button" aria-label="Sonucu gizle" className="summon-close" onClick={() => setShowResult(false)}><X size={16} /></button>
+                <div className="summon-portrait">
+                  <PokemonSprite speciesId={individual.speciesId} name={individual.name} shiny={individual.shiny}
+                    side="front" dexNumber={individual.dexNumber} still className="w-full h-full" />
+                  <span style={{ background: style.bg, color: style.color }}>{style.label}{(preview ?? lastResult)?.guaranteed && ' · Garanti'}</span>
                 </div>
-              ))}
-            </div>
-          </div>
-
-          <label className="flex flex-wrap items-center gap-2 text-xs font-bold text-[var(--muted)]">
-            Kader İpliği türü
-            <select
-              data-summon-pin={gacha.pinnedType ?? 'none'}
-              value={gacha.pinnedType ?? ''}
-              onChange={event => onPinType((event.target.value || null) as PokemonType | null)}
-              className="min-h-9 rounded-lg border border-[var(--rule)] bg-[var(--soft)] px-2 text-xs font-bold text-[var(--ink)]"
-            >
-              <option value="">Sabit yok</option>
-              {(Object.keys(typeNames) as PokemonType[]).map(type => (
-                <option key={type} value={type}>{typeNames[type]}</option>
-              ))}
-            </select>
-          </label>
-
-          <button
-            type="button"
-            data-summon-pull
-            onClick={onPull}
-            disabled={!cost}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-gradient-to-r from-[var(--cta-from)] to-[var(--cta-to)] text-[var(--cta-ink)] font-extrabold text-sm shadow-[var(--shadow-1)] hover:brightness-105 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Sparkles className="w-4 h-4" /> Çağır
-          </button>
-
-          {lastResult && (
-            <div
-              data-summon-result={lastResult.mon.speciesId}
-              className="flex items-center gap-3 rounded-2xl border p-2.5"
-              style={{ background: style.bg, borderColor: style.border }}
-            >
-              <PokemonSprite
-                speciesId={lastResult.mon.speciesId}
-                name={lastResult.mon.name}
-                side="front"
-                dexNumber={lastResult.mon.dexNumber}
-                className="w-14 h-14"
-              />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-extrabold text-sm" style={{ color: style.color }}>{lastResult.mon.name}</span>
-                  <span
-                    className="px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase"
-                    style={{ background: style.border, color: '#fff' }}
-                  >
-                    {style.label}
-                  </span>
-                  {lastResult.guaranteed && (
-                    <span className="px-1.5 py-0.5 rounded-md bg-[var(--ink)] text-[var(--paper)] text-[10px] font-black uppercase">
-                      Garanti
-                    </span>
-                  )}
-                </div>
-                <div className="text-[11px] font-bold" style={{ color: style.color }}>
-                  Lv. {lastResult.mon.level} · {lastResult.placedInParty ? 'Takıma eklendi' : 'PC kutusuna gönderildi'}
+                <div className="summon-details">
+                  <small>{preview ? 'Deneme · Kaydedilmedi' : inParty ? 'Takıma katıldı' : 'PC kutusu · ' + (pcIndex + 1)}</small>
+                  <h4>{individual.shiny && <ItemIcon item="shiny" />}{individual.name}</h4>
+                  <IndividualSummary mon={individual} />
+                  <IndividualOdds mon={individual} payment={oddsPayment} />
+                  <div>
+                    {!preview && <button type="button" data-inspect-summon onClick={() => onInspect(individual.uid)}>{inParty ? 'İncele' : 'PC’de incele'}</button>}
+                    {batch?.results.length === 10 && <button type="button" onClick={() => setIndex(batch.results.length)}>10 sonucu gör</button>}
+                  </div>
                 </div>
               </div>
+            ) : <>
+              <SummonFocus variant={banner === 'daily' ? 'emerald' : special ? 'violet' : 'gold'} paused={revealing} />
+              <span className="summon-mode-badge" data-mode-badge={banner}>
+                {daily ? 'Günlük çağırma' : orb ? 'Parça · Özel küre' : special ? 'Kristal · Özel çağırma' : 'Altın · Standart çağırma'}
+              </span>
+              <span className="summon-tier-badge" data-gacha-tier={tierInfo.tier}>
+                {tierInfo.label}{tierInfo.nextBadge ? ` · ${tierInfo.nextBadge} rozette genişler` : ''}
+              </span>
+              <div className="summon-title">
+                <small>{guarantee ? 'Efsanevi garantisi hazır' : daily ? 'Günde iki kez' : !tierInfo.allowLegendary ? tierInfo.label : special ? `Özel çağırma · Efsanevi %${legendaryChance}` : 'Tüm kademeler'}</small>
+                <h4>{daily ? 'Günlük çağırma' : orb ? 'Özel Küre çağırması' : special ? 'Kristalle çağırma' : 'Altınla çağırma'}</h4>
+                <p>{guarantee ? 'Bir sonraki çağırmada Efsanevi bir Pokémon gelecek.' :
+                  daily ? 'Bir Pokémon ' + (party.length < 4 ? 'takımına katılır.' : 'PC kutuna gider.') :
+                    !tierInfo.allowLegendary
+                      ? `${poolSize} Pokémon · ${tierInfo.desc}`
+                      : special ? `Efsanevi %${legendaryChance} · Destansı %${epicChance} · Shiny 1/${CRYSTAL_SHINY_ODDS} · Yüksek IV`
+                        : `${poolSize} Pokémon · Destansı %${epicChance} · Efsanevi %${legendaryChance}`}</p>
+              </div>
+            </>}
+          </div>
+          <div className="summon-controls">
+            {orb && (
+              <div className="shard-forge" data-shard-forge>
+                <div className="shard-forge-head">
+                  <span className="shard-forge-title">
+                    <ItemIcon item="summonShard" />
+                    <b>Parça Birleştirme Tezgâhı</b>
+                  </span>
+                  <span className="shard-forge-count" data-shard-progress>
+                    {summonShards}/{SUMMON_SHARDS_PER_ORB} parça
+                  </span>
+                </div>
+                <div className="shard-forge-bar">
+                  <i style={{ width: `${shardFill}%` }} />
+                </div>
+                <div className="shard-forge-actions">
+                  <button
+                    type="button"
+                    data-craft-orb
+                    disabled={!canCraftSummonOrb(summonShards) || pending || revealing}
+                    onClick={() => onCraftOrb?.(1)}
+                  >
+                    <Combine size={14} /> 1 Küre Birleştir ({SUMMON_SHARDS_PER_ORB} Parça)
+                  </button>
+                  {craftable >= 2 && (
+                    <button
+                      type="button"
+                      data-craft-orb-all
+                      disabled={pending || revealing}
+                      onClick={() => onCraftOrb?.(craftable)}
+                    >
+                      Tümünü Birleştir ({craftable} Küre)
+                    </button>
+                  )}
+                </div>
+                <small className="shard-forge-hint">Savaş ganimetleri ve görev ödüllerinden düşer · {SUMMON_SHARDS_PER_ORB} parça = 1 Özel Çağırma Küresi</small>
+              </div>
+            )}
+            <div className="summon-thread">
+              <div><b data-gacha-pity={gacha.pity}>Kader İpliği <em>{gacha.pity}/{GACHA_PITY_LIMIT}</em></b>
+                <span>{guarantee ? 'Sıradaki Efsanevi' : 'Efsanevi garantisine ' + (GACHA_PITY_LIMIT - gacha.pity) + ' çağırma'}</span></div>
+              <div data-gacha-thread={gacha.pity}><i style={{width: threadFill(gacha.pity) * 100 + '%'}} /></div>
             </div>
-          )}
-        </div>
+            <div className="summon-options">
+              <label>Garantide öncelikli tür
+                <select data-summon-pin={gacha.pinnedType ?? 'none'} value={gacha.pinnedType ?? ''} disabled={pending}
+                  onChange={event => onPinType((event.target.value || null) as PokemonType | null)}>
+                  <option value="">Tümü</option>
+                  {(Object.keys(typeNames) as PokemonType[]).map(type => <option key={type} value={type}>{typeNames[type]}</option>)}
+                </select>
+              </label>
+              {daily ? <span><Clock3 size={14}/> Yenilenme 00.00 ve 12.00 UTC</span> :
+                <div className="summon-count">
+                  {([1,10] as const).map(n => <button key={n} data-summon-count={n} aria-pressed={count === n}
+                    type="button" onClick={() => setCount(n)}>{n === 1 ? 'Tekli' : '10’lu'}</button>)}
+                </div>}
+            </div>
+            {daily && failed ? <button type="button" className="summon-action" onClick={() => { setClaimError(false); void dailySummon.refresh() }}>
+              Sunucu saatini tekrar doğrula
+            </button> : daily ? <button type="button" className="summon-action" data-summon-daily disabled={!available || pending || revealing} onClick={() => pull(false)}>
+              {pending || !next ? 'Sunucu doğrulanıyor…' : available ? <><ItemIcon item="gift" /> Ücretsiz çağır</> : <><Check size={20}/> Sonraki hak {next.getUTCHours() === 12 ? '12.00' : '00.00'} UTC</>}
+            </button> :
+              <button type="button" className="summon-action" data-summon-pull data-summon-cost={cost ? cost.amount + ' ' + cost.kind : 'none'}
+                disabled={!cost || revealing} onClick={() => pull(false)}>
+                <Sparkles size={18}/>{cost ? (amount === 10 ? '10 kez çağır' : 'Çağır') : orb ? 'Özel küre yetersiz' : payment === 'crystal' ? 'Kristal yetersiz' : 'Altın yetersiz'}
+                <span><ItemIcon item={orb ? 'summonOrb' : payment === 'crystal' ? 'evoCrystal' : 'gold'} />{price}</span>
+              </button>}
+            {daily && claimError && available && <p role="alert">Hak güncellendi. Kaydını kontrol edip tekrar dene.</p>}
+            <div className="summon-trial">
+              {daily ? <span>{failed ? 'Bağlantı gerekli.' : available || !next ? 'Garantiye sayılır.' : 'Hak kullanıldı.'}</span> :
+                <span data-after-payment>
+                  {cost
+                    ? 'Kalan ' + (orb
+                      ? summonOrbs - cost.amount + ' küre'
+                      : payment === 'crystal'
+                        ? crystals - cost.amount + ' kristal'
+                        : (gold - cost.amount).toLocaleString('tr-TR') + ' altın')
+                    : 'Bakiye yetersiz'}
+                </span>}
+              <button type="button" data-summon-trial disabled={revealing || pending} onClick={() => pull(true)}>
+                {amount === 10 ? '10 kez dene' : 'Deneme yap'} <span>· Kaydedilmez</span>
+                <b data-trial-pity={trialPity}>{trialPity + 1 >= GACHA_PITY_LIMIT ? 'Garanti' : trialPity + '/' + GACHA_PITY_LIMIT}</b>
+              </button>
+            </div>
+          </div>
+        </section>
+        <SummonOdds gacha={gacha} payment={oddsPayment} badgeCount={badgeCount} />
       </div>
     </div>
-  )
+  </div>
 }

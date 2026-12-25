@@ -23,7 +23,7 @@ export const STANCE_DEFS: StanceDefinition[] = [
   {
     id: 'guard',
     label: 'Savunma',
-    hint: 'Savunma +%30, tur sonunda +1 kalkan',
+    hint: 'Savunma +%30. Tur sonunda +1 kalkan. Kalkanın doluysa ilk uygun yedeğe aktarılır.',
     icon: Shield,
     activeClass: 'bg-teal-600 text-white border-teal-700 shadow-xs',
   },

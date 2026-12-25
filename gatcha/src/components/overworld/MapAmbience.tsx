@@ -21,7 +21,7 @@ interface Particle {
 export const MapAmbience: React.FC<{ biomeId: string; weather?: string }> = ({ biomeId, weather = 'clear' }) => {
   const particles = useMemo<Particle[]>(() => {
     const rng = seededRandom(biomeId.split('').reduce((a, c) => a + c.charCodeAt(0) * 31, 7))
-    return Array.from({ length: 14 }, (_, id) => ({
+    return Array.from({ length: 22 }, (_, id) => ({
       id,
       left: `${Math.round(rng() * 90 + 5)}%`,
       top: `${Math.round(rng() * 88 + 6)}%`,

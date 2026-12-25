@@ -87,7 +87,10 @@ export function announceMirror(state: MirrorState, turn: number): MirrorState {
 
 export function openWindow(state: MirrorState, turn: number): MirrorState {
   if (state.phase === 'copied' || state.phase === 'spent') return state
-  if (turn !== MIRROR_WINDOW_TURN && turn !== MIRROR_LAST_CHANCE_TURN) return state
+  if (turn !== MIRROR_WINDOW_TURN && turn !== MIRROR_LAST_CHANCE_TURN) {
+    if (state.phase !== 'window') return state
+    return { ...state, phase: turn > MIRROR_LAST_CHANCE_TURN ? 'idle' : 'announced', turn }
+  }
   return { ...state, phase: 'window', turn }
 }
 
@@ -125,8 +128,8 @@ export function mirrorActive(state: MirrorState): boolean {
 
 export const MIRROR_PHASE_LABEL: Record<MirrorPhase, string> = {
   idle: 'Sakin',
-  announced: 'Bu tur isabet eden uygun hamleyi öğrenecek',
+  announced: 'Sonraki tur hamle kopyalayabilir',
   window: 'Fırsat açık · uygun hamleyi isabet ettir',
-  copied: 'Hamleyi sakladı · sonraki tur sana karşı kullanacak',
+  copied: 'Hamleyi kopyaladı',
   spent: 'Yansıma kullanıldı',
 }

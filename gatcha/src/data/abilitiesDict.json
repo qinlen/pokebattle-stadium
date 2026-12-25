@@ -1,5 +1,11 @@
 {
-  "Air Lock": "Sahadayken hava koşullarının hasara etkisini kaldırır.",
+  "Inner Focus": "Rakibin hamlesiyle irkilmez.",
+  "Rock Head": "Struggle dışında geri tepme hasarı almaz.",
+  "Insomnia": "Uyku durumuna karşı bağışıktır.",
+  "Vital Spirit": "Uyku durumuna karşı bağışıktır.",
+  "Swift Swim": "Yağmurda hız %50 artar. Air Lock bu bonusu engeller.",
+  "Chlorophyll": "Güneşte hız %50 artar. Air Lock bu bonusu engeller.",
+  "Air Lock": "Sahadayken hava koşullarının hasar ve hız üzerindeki etkilerini kaldırır.",
   "Sturdy": "Canı tamken tek vuruşla bayılacağı durumda 1 canla hayatta kalır.",
   "Clear Body": "Rakibin hamleleri bu Pokémon’un özellik kademelerini düşüremez.",
   "Technician": "Taban gücü 60 veya altında olan saldırıların gücünü %50 artırır. Rütbe bonusu bu sınırı etkilemez.",

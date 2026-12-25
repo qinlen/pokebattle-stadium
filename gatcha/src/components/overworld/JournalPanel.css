@@ -119,3 +119,83 @@
   .journal-body header small { display: none; }
   .journal-body nav button { min-height: 32px; padding-block: 4px; }
 }
+
+.quest-archetype-chip {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 0.02em;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.quest-archetype-chip[data-archetype="battle"] {
+  background: color-mix(in srgb, var(--coral, #ef4444) 14%, transparent);
+  color: var(--danger, #b91c1c);
+  border-color: color-mix(in srgb, var(--coral, #ef4444) 36%, transparent);
+}
+.quest-archetype-chip[data-archetype="hunt"] {
+  background: color-mix(in srgb, var(--mint, #10b981) 16%, transparent);
+  color: var(--success, #047857);
+  border-color: color-mix(in srgb, var(--mint, #10b981) 36%, transparent);
+}
+.quest-archetype-chip[data-archetype="field"] {
+  background: color-mix(in srgb, var(--gold, #f59e0b) 20%, transparent);
+  color: var(--warn, #92400e);
+  border-color: color-mix(in srgb, var(--gold, #f59e0b) 42%, transparent);
+}
+
+.roadmap-panel { display: flex; flex-direction: column; gap: 10px; }
+.roadmap-rank-card { display: grid; gap: 7px; }
+.roadmap-rank-top { display: flex; align-items: center; gap: 9px; }
+.roadmap-rank-top h3 { margin: 0; font-size: 17px; }
+.roadmap-cap-pill {
+  margin-left: auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 850;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-line);
+  white-space: nowrap;
+}
+.roadmap-regions, .roadmap-milestones { display: grid; gap: 8px; }
+.roadmap-region.is-current { border-color: var(--accent); }
+.roadmap-region-head, .roadmap-milestone-head, .roadmap-milestone-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.roadmap-step-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 5px;
+  margin-top: 6px;
+}
+.roadmap-step {
+  display: grid;
+  gap: 1px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--soft);
+  border: 1px solid var(--rule);
+  color: var(--muted);
+}
+.roadmap-step small { font-size: 10px; font-weight: 700; color: var(--muted); padding: 0; }
+.roadmap-step.is-done {
+  background: color-mix(in srgb, var(--mint, #10b981) 14%, var(--paper));
+  border-color: color-mix(in srgb, var(--mint, #10b981) 42%, transparent);
+  color: var(--ink);
+}
+.roadmap-milestone.is-ready { border-color: var(--gold); }
+.roadmap-milestone.is-claimed { opacity: 0.78; }
+.roadmap-milestone-count { font-weight: 850; font-size: 12px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.roadmap-done-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 850; color: var(--success); }

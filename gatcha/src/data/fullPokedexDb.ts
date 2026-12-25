@@ -1,3 +1,4 @@
+import battleAbilities from './battleAbilities.json'
 import abilitiesDictJson from './abilitiesDict.json'
 import fullMovesJson from './fullMoves.json'
 import fullPokedexJson from './fullPokedex.json'
@@ -18,6 +19,7 @@ import {
 interface RawPokedexEntry {
   speciesId: string
   weightkg: number
+  heightm: number
   name: string
   dexNumber: number
   gen: number
@@ -46,6 +48,26 @@ const MOVES_DICT = Object.fromEntries(
 )
 const ABILITIES_DICT = abilitiesDictJson as Record<string, string>
 const RAW_POKEDEX = fullPokedexJson as RawPokedexEntry[]
+
+const alternatives: Record<string, string[]> = battleAbilities
+
+export function supportedAbility(name: string) {
+  return Object.prototype.hasOwnProperty.call(ABILITIES_DICT, name)
+}
+
+function canEquip(tpl: PokemonTemplate, name: string) {
+  return supportedAbility(name) && (tpl.ability.name === name || alternatives[tpl.speciesId]?.includes(name))
+}
+
+export function abilityPrice(mon: PokemonInstance, name: string, cost: number) {
+  const tpl = findPokedexTemplate(mon.speciesId)
+  if (!tpl || mon.ability.name === name || !canEquip(tpl, name)) return null
+  return name === tpl.ability.name && !supportedAbility(mon.ability.name) ? 0 : cost
+}
+
+export function evolvedAbility(mon: PokemonInstance, target: PokemonTemplate) {
+  return canEquip(target, mon.ability.name) ? getAbilityDefinition(mon.ability.name) : target.ability
+}
 
 export function getAbilityDefinition(name: string): AbilityDefinition {
   const id = name.toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -82,7 +104,7 @@ export function statsAtLevel(base: BaseStats, level: number, ivs = PERFECT_IVS) 
 
 // Seviye başına gereken XP eğrisi tek kaynakta tutulur; tablo testi progression.test.ts içinde.
 export const XP_CURVE: readonly number[] = Array.from({ length: 101 }, (_, level) =>
-  level >= 100 ? 0 : Math.round(40 + 8 * level + 0.25 * level ** 2),
+  level >= 100 ? 0 : Math.round(55 + 14 * level + 0.65 * level ** 2 + 0.012 * level ** 3),
 )
 
 export function xpNeededForLevel(level: number): number {
@@ -95,6 +117,10 @@ const entriesById = new Map(RAW_POKEDEX.map(p => [p.speciesId, p]))
 
 export function weightKg(mon: PokemonInstance) {
   return entriesById.get(mon.speciesId)?.weightkg ?? 1
+}
+
+export function heightMeters(mon: PokemonInstance) {
+  return entriesById.get(mon.speciesId)?.heightm ?? 1
 }
 
 function evolutionLevel(entry: RawPokedexEntry): number | undefined {
@@ -275,7 +301,7 @@ export function evolvePokemonInstance(mon: PokemonInstance, targetSpeciesId?: st
     stats: nextStats,
     baseStats: tpl.baseStats,
     bst: tpl.bst,
-    ability: tpl.ability,
+    ability: evolvedAbility(mon, tpl),
     evos: tpl.evos,
     prevo: tpl.prevo,
     evoLevel: tpl.evoLevel,

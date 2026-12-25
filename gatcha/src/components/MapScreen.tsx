@@ -32,16 +32,19 @@ export const MapScreen: React.FC<MapScreenProps> = ({ overworld, worldMarks, nat
   useEffect(() => {
     if (!naturalEvent) return
     if (eventPhaseAt(naturalEvent, now) !== 'closed') return
-    onEventClosed(now)
+    onEventClosed(naturalEvent.endsAt)
   }, [naturalEvent, now, onEventClosed])
 
+  const localEvent = naturalEvent?.regionId === overworld.region.id ? naturalEvent : null
+  const route = localEvent && now >= localEvent.omenUntil ? localEvent.route : overworld.trail
   return (
     <OverworldMapView
       {...overworld}
       marks={marks}
       iceTiles={iceTiles}
       now={now}
-      event={naturalEvent}
+      trail={route && route.regionId === overworld.region.id && route.expiresAt > now ? route : null}
+      event={localEvent}
       eventNow={now}
     />
   )

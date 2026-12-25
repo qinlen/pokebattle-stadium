@@ -129,3 +129,47 @@ export function importSavePackage(code: string): SavePackage | null {
 export function importSaveCode(code: string): string | null {
   return importSavePackage(code)?.save ?? null
 }
+
+export const MAX_SAVE_FILE_BYTES = 2 * 1024 * 1024
+
+export function exportSaveJson(raw: string, extras: SavePackageExtras = {}): string {
+  const payload: {
+    v: number
+    format: string
+    exportedAt: string
+    save: string
+    exploration?: unknown
+  } = {
+    v: 2,
+    format: 'pokebattle-save',
+    exportedAt: new Date().toISOString(),
+    save: raw,
+  }
+  if (extras.exploration !== undefined) payload.exploration = extras.exploration
+  return JSON.stringify(payload, null, 2)
+}
+
+export function importSaveJson(text: string): SavePackage | null {
+  if (!text || typeof text !== 'string') return null
+  if (new TextEncoder().encode(text).byteLength > MAX_SAVE_FILE_BYTES) return null
+  const trimmed = text.trim()
+  if (!trimmed) return null
+  try {
+    const parsed = JSON.parse(trimmed) as { save?: unknown; exploration?: unknown; party?: unknown }
+    if (typeof parsed.save === 'string') {
+      const saveObj = JSON.parse(parsed.save) as { party?: unknown }
+      if (!Array.isArray(saveObj.party) || !saveObj.party.length) return null
+      return parsed.exploration === undefined
+        ? { save: parsed.save }
+        : { save: parsed.save, exploration: parsed.exploration }
+    }
+    if (Array.isArray(parsed.party) && parsed.party.length > 0) {
+      return parsed.exploration === undefined
+        ? { save: trimmed }
+        : { save: trimmed, exploration: parsed.exploration }
+    }
+    return null
+  } catch {
+    return null
+  }
+}

@@ -1,3 +1,4 @@
+import { MoveIcon } from './MoveIcon'
 import React from 'react'
 import { ArrowRight, Sparkles, TrendingUp } from 'lucide-react'
 import { StatKey } from '../types/battle'
@@ -75,7 +76,7 @@ export const LevelUpSummary: React.FC<LevelUpSummaryProps> = ({ entries, onClose
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-xs font-bold tabular-nums">
+                    <div className="mt-0.5 flex items-center flex-wrap gap-1.5 text-xs font-bold tabular-nums">
                       <span className={leveled ? 'text-white/70' : 'text-white'}>Lv.{entry.fromLevel}</span>
                       {leveled && (
                         <>
@@ -91,7 +92,7 @@ export const LevelUpSummary: React.FC<LevelUpSummaryProps> = ({ entries, onClose
                 </div>
 
                 {entry.statDeltas.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1">
+                  <div className="mt-2 grid grid-cols-2 min-[400px]:grid-cols-3 gap-1">
                     {entry.statDeltas.map((delta) => (
                       <span
                         key={delta.key}
@@ -104,8 +105,10 @@ export const LevelUpSummary: React.FC<LevelUpSummaryProps> = ({ entries, onClose
                 )}
 
                 {entry.learned.length > 0 && (
-                  <div className="mt-1.5 text-[11px] font-bold text-sky-300">
-                    Yeni hamle: {entry.learned.join(', ')}
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-sky-300">
+                    Yeni hamle: {entry.learned.map(name => (
+                      <span key={name} className="inline-flex items-center gap-1"><MoveIcon move={name} size={32} />{name}</span>
+                    ))}
                   </div>
                 )}
               </div>

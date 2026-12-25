@@ -1,5 +1,12 @@
 node_modules/
 artifacts/
 dist/
-VFX_TECHNICAL_REVIEW.zip
 *.log
+.gatcha-daily/
+.env
+.env.local
+.env.*.local
+gatcha/.env.local
+gatcha/.env.*.local
+gatcha/public/sprites/partner/
+gatcha/docs/devlog-assets/

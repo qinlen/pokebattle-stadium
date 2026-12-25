@@ -1,4 +1,5 @@
 import { BallType, PokemonType, WeatherBiome } from './battle'
+import type { WatchModifierId } from '../utils/watch'
 
 export type PokedexDiscoveryStatus = 'unseen' | 'seen' | 'caught'
 
@@ -14,6 +15,11 @@ export interface InventoryState {
   revive: number
   skillShard: number
   evoCrystal: number
+  xpCandyS: number
+  xpCandyM: number
+  xpCandyL: number
+  summonShard: number
+  summonOrb: number
 }
 
 export type MapTileType =
@@ -71,12 +77,12 @@ export interface WorldRegion {
   spawn: { x: number; y: number }
   tiles: MapTileType[][]
   npcs: MapNpc[]
-  mapImage: string
   ambientSpecies: string[]
 }
 
 export interface RpgEncounterContext {
   kind: 'wild' | 'npc' | 'boss'
+  fromShrine?: boolean
   rematch?: boolean
   rewardShards?: number
   rewardCrystals?: number
@@ -86,6 +92,8 @@ export interface RpgEncounterContext {
   npcId?: string
   npcName?: string
   rewardGold: number
+  masteryRegionId?: string
+  watch?: { round: number; modifier: WatchModifierId }
   rewardBadge?: {
     id: string
     name: string

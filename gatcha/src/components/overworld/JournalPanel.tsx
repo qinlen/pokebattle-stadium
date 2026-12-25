@@ -1,13 +1,20 @@
 import { Altar } from '../AdventureArt'
 import { ItemIcon } from '../ItemIcon'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Archive, BookMarked, Check, Compass, Gift, MapPin, PawPrint, Pin, PinOff, ScrollText, X } from 'lucide-react'
+import { Archive, BookMarked, Check, Compass, Gift, Map as MapIcon, MapPin, PawPrint, Pin, PinOff, ScrollText, Trophy, X } from 'lucide-react'
 import { campaign, campaignTitle, chapters, epilogue, goalParts } from '../../data/campaign'
+import { QUEST_ARCHETYPE_LABEL, questArchetype } from '../../data/errands'
 import { testimony } from '../../data/testimony'
 import { WORLD_REGIONS } from '../../data/worldMaps'
 import { QuestStatus } from './QuestStatus'
 import { activeSides, charged, chargeOf, goalProgress, goalsOf, nextScene, quests, questStatus, reward, SHRINE_TILES, SHRINE_WINS,
   SIDE_LIMIT, type Journal, type JournalCommand, type Quest } from '../../utils/adventure'
+import {
+  ROADMAP_MILESTONES,
+  regionRoadmapSteps,
+  trainerRankFor,
+  type RoadmapSnapshot,
+} from '../../utils/roadmap'
 import type { PokemonInstance } from '../../types/battle'
 import { bond, evolutionMemory, missionOf, partnerEnding, siteSolved } from '../../utils/partner'
 import { PartnerIcon } from './PartnerSite'
@@ -26,9 +33,30 @@ export function ShrineProgress({ journal, region }: { journal: Journal; region: 
   </div>
 }
 
-export function JournalPanel({ focusId, journal, region, name, party, onJournal, onGo, onClose }: {
-  focusId?: string; journal: Journal; region: WorldRegion; name: string; onJournal: (cmd: JournalCommand) => boolean
-  party: PokemonInstance[]; onGo: (npc: GridPoint) => void; onClose: () => void
+export function JournalPanel({
+  focusId,
+  journal,
+  region,
+  name,
+  party,
+  roadmap,
+  claimedMilestones = [],
+  onClaimMilestone,
+  onJournal,
+  onGo,
+  onClose,
+}: {
+  focusId?: string
+  journal: Journal
+  region: WorldRegion
+  name: string
+  onJournal: (cmd: JournalCommand) => boolean
+  party: PokemonInstance[]
+  roadmap?: RoadmapSnapshot
+  claimedMilestones?: string[]
+  onClaimMilestone?: (id: string) => boolean
+  onGo: (npc: GridPoint) => void
+  onClose: () => void
 }) {
   const pages = useRef<HTMLDivElement>(null)
   const [tab, setTab] = useState(() => {
@@ -54,13 +82,17 @@ export function JournalPanel({ focusId, journal, region, name, party, onJournal,
   const progressing = sides.filter(q => !readyQuests.includes(q))
   const finished = quests.filter(q => journal.entries[q.id]?.finished)
   const unclaimed = finished.filter(q => !journal.entries[q.id].claimed)
+  const readyMilestones = roadmap
+    ? ROADMAP_MILESTONES.filter(m => !claimedMilestones.includes(m.id) && m.progress(roadmap) >= m.target).length
+    : 0
   const tabs = [
-    { label: 'Görevler', icon: ScrollText },
-    { label: 'Ödüller (' + unclaimed.length + ')', icon: Gift },
-    { label: 'Arşiv', icon: Archive },
-    ...(companion ? [{ label: 'Yoldaş', icon: PawPrint }] : []),
-  ]
-  const finale = !scene && epilogue(campaign.map(q => journal.entries[q.id].path), name) + partnerEnding(journal)
+    { key: 'quests', label: 'Görevler', icon: ScrollText },
+    { key: 'rewards', label: 'Ödüller (' + unclaimed.length + ')', icon: Gift },
+    { key: 'archive', label: 'Arşiv', icon: Archive },
+    ...(roadmap ? [{ key: 'roadmap', label: readyMilestones ? 'Yol (' + readyMilestones + ')' : 'Yol Haritası', icon: MapIcon }] : []),
+    ...(companion ? [{ key: 'partner', label: 'Yoldaş', icon: PawPrint }] : []),
+  ] as const
+  const activeKey = tabs[tab]?.key ?? 'quests'
   const act = (q: Quest, type: 'claim' | 'decline') => {
     setNotice(onJournal({ type, id: q.id }) ? type === 'claim' ? 'Ödül alındı · ' + q.title + ' · ' + reward(q).label : 'Yan görev bırakıldı.' : 'İşlem kaydedilemedi.')
     setCancelId('')
@@ -68,6 +100,7 @@ export function JournalPanel({ focusId, journal, region, name, party, onJournal,
   const track = (id?: string | null) => {
     setNotice(onJournal({ type: 'track', id }) ? '' : 'Takip tercihi kaydedilemedi.')
   }
+  const finale = !scene && epilogue(campaign.map(q => journal.entries[q.id].path), name) + partnerEnding(journal)
   const card = (q: Quest) => {
     const r = WORLD_REGIONS.find(world => world.id === q.region)!
     const person = r.npcs.find(n => n.id === q.owner)!
@@ -87,12 +120,13 @@ export function JournalPanel({ focusId, journal, region, name, party, onJournal,
     const main = 'paths' in q
     const personal = 'route' in q
     const category = main ? 'Ana görev' : personal ? 'Yoldaş' : 'Yan görev'
+    const archetype = !main && !personal ? questArchetype(q.goals) : null
     const pinned = journal.tracked === q.id
     const prize = reward(q)
     const where = <small><MapPin size={13}/> {person.name} · {r.name}</small>
-    if (tab === 2 && entry) return <details className="quest-page" key={q.id}>
+    if (activeKey === 'archive' && entry) return <details className="quest-page" key={q.id}>
       <summary>{q.title} <QuestStatus state={entry.claimed ? 'claimed' : 'reward'}/></summary>
-      <small>{category} · {person.name} · {r.name}</small>
+      <small>{category}{archetype && ` · ${QUEST_ARCHETYPE_LABEL[archetype]}`} · {person.name} · {r.name}</small>
       <p>{q.intro}</p>
       {main && <><p>{q.reveal}</p><strong>{q.paths[entry.path].label}</strong><p>{q.paths[entry.path].result}</p></>}
       {witnesses}
@@ -105,7 +139,10 @@ export function JournalPanel({ focusId, journal, region, name, party, onJournal,
       {entry?.finished && <QuestStatus state="completed"/>}
       <div className="quest-heading">
         <div>
-          <small>{category}{main && ' · ' + chapters[r.order - 1]}</small>
+          <small>
+            {category}{main && ' · ' + chapters[r.order - 1]}
+            {archetype && <span className="quest-archetype-chip" data-archetype={archetype}>{QUEST_ARCHETYPE_LABEL[archetype]}</span>}
+          </small>
           <h3>{q.title}</h3>
           {where}
         </div>
@@ -148,11 +185,11 @@ export function JournalPanel({ focusId, journal, region, name, party, onJournal,
       <header><BookMarked size={24}/><div><small>MACERA GÜNLÜĞÜ</small><h2>{campaignTitle}</h2></div>
         <span>{number}/{campaign.length}<progress max={campaign.length} value={number} aria-label="Ana hikâye"/></span>
       </header>
-      <nav aria-label="Günlük sayfaları">{tabs.map(({ label, icon: Icon }, i) =>
-        <button key={i} aria-pressed={tab === i} onClick={() => { setTab(i); setNotice(''); setCancelId('') }}><Icon size={16}/>{label}</button>)}</nav>
+      <nav aria-label="Günlük sayfaları">{tabs.map(({ key, label, icon: Icon }, i) =>
+        <button key={key} data-roadmap-tab={key === 'roadmap' ? 'true' : undefined} aria-pressed={tab === i} onClick={() => { setTab(i); setNotice(''); setCancelId('') }}><Icon size={16}/>{label}</button>)}</nav>
       {notice && <div role="status">{notice}<button aria-label="Bildirimi kapat" onClick={() => setNotice('')}><X size={16}/></button></div>}
-      <div className="journal-pages battle-scroll" key={tab} ref={pages}>
-        {tab === 0 && <>
+      <div className="journal-pages battle-scroll" key={activeKey} ref={pages}>
+        {activeKey === 'quests' && <>
           {readyQuests.length > 0 && <section className="quest-priority" aria-label="Teslime hazır görevler">
             <h4>Hedefler tamamlandı · {readyQuests.length}</h4>
             {readyQuests.map(card)}
@@ -164,8 +201,23 @@ export function JournalPanel({ focusId, journal, region, name, party, onJournal,
           {scene && !readyQuests.includes(scene) && card(scene)}
           {finale && <article className="quest-page"><h3>Son mektup</h3><p>{finale}</p></article>}
           <h4>Yan görevler · {sides.length}/{SIDE_LIMIT}</h4>
-          {sides.length ? progressing.length ? progressing.map(card) : <p>Tüm yan görevlerin teslime hazır.</p> : <p>Yoldaki eğitmenlere sor. Teklifler yürüdükçe ve günün saatiyle değişir.</p>}
-          {companion && mission && <button className="partner-link" data-partner-link onClick={() => setTab(3)}>
+          {sides.length ? progressing.length ? progressing.map(card) : <p>Tüm yan görevlerin teslime hazır.</p> : (() => {
+            const firstTrainer = region.npcs.find(n => n.role === 'trainer')
+            return (
+              <div className="quest-page" data-side-quest-hint>
+                <p>Yoldaki eğitmenlere sor. Teklifler yürüdükçe ve günün saatiyle değişir.</p>
+                {firstTrainer && (
+                  <button type="button" className="quest-primary" onClick={() => onGo(firstTrainer)}>
+                    <MapPin size={15} /> {firstTrainer.name} · Yanına git
+                  </button>
+                )}
+              </div>
+            )
+          })()}
+          {companion && mission && <button className="partner-link" data-partner-link onClick={() => {
+            const partnerIdx = tabs.findIndex(t => t.key === 'partner')
+            if (partnerIdx >= 0) setTab(partnerIdx)
+          }}>
             <PartnerIcon route={mission.route}/><span>{companion.name} · {mission.title}</span>
             <small>{readyQuests.includes(mission) ? 'Teslime hazır' : journal.entries[mission.id]?.finished ? 'Tamamlandı' : journal.entries[mission.id] ? 'Yoldaşı aç' : 'Yoldaş görevi'} ›</small>
           </button>}
@@ -175,7 +227,92 @@ export function JournalPanel({ focusId, journal, region, name, party, onJournal,
             {journal.tracked === null ? 'Otomatik takibe dön' : 'Haritada takibi kapat'}
           </button>
         </>}
-        {tab === 3 && companion && mission && <>
+        {activeKey === 'roadmap' && roadmap && (() => {
+          const rank = trainerRankFor(roadmap)
+          return (
+            <div className="roadmap-panel" data-roadmap-panel>
+              <article className="quest-page roadmap-rank-card">
+                <div className="roadmap-rank-top">
+                  <Trophy size={20} style={{ color: rank.current.color }} />
+                  <div>
+                    <small>EĞİTMEN RÜTBESİ · {rank.rankIndex}/{rank.totalRanks}</small>
+                    <h3>{rank.current.title}</h3>
+                  </div>
+                  <span className="roadmap-cap-pill" data-roadmap-level-cap={rank.levelCap}>
+                    Seviye Eşiği Lv.{rank.levelCap}
+                  </span>
+                </div>
+                <progress max={100} value={rank.progressPct} aria-label="Rütbe ilerlemesi" />
+                <small>
+                  {rank.points} puan{rank.next ? ` · Sonraki: ${rank.next.title} (${rank.next.minPoints})` : ' · Zirveye ulaştın'}
+                </small>
+              </article>
+
+              <h4>Bölge Yol Haritası</h4>
+              <div className="roadmap-regions">
+                {WORLD_REGIONS.map(r => {
+                  const steps = regionRoadmapSteps(r, roadmap)
+                  const doneCount = steps.filter(s => s.done).length
+                  return (
+                    <article key={r.id} className={`quest-page roadmap-region ${r.id === region.id ? 'is-current' : ''}`}>
+                      <div className="roadmap-region-head">
+                        <strong>{r.order}. {r.name}</strong>
+                        <span>{doneCount}/{steps.length}</span>
+                      </div>
+                      <div className="roadmap-step-grid">
+                        {steps.map(step => (
+                          <span key={step.id} className={`roadmap-step ${step.done ? 'is-done' : ''}`}>
+                            {step.done ? '✓' : '○'} {step.label}
+                            <small>{step.detail}</small>
+                          </span>
+                        ))}
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+
+              <h4>Kilometre Taşı Ödülleri</h4>
+              <div className="roadmap-milestones">
+                {ROADMAP_MILESTONES.map(ms => {
+                  const currentVal = ms.progress(roadmap)
+                  const claimed = claimedMilestones.includes(ms.id)
+                  const readyToClaim = !claimed && currentVal >= ms.target
+                  return (
+                    <article key={ms.id} className={`quest-page roadmap-milestone ${claimed ? 'is-claimed' : readyToClaim ? 'is-ready' : ''}`}>
+                      <div className="roadmap-milestone-head">
+                        <div>
+                          <strong>{ms.title}</strong>
+                          <small>{ms.description}</small>
+                        </div>
+                        <span className="roadmap-milestone-count">{Math.min(currentVal, ms.target)}/{ms.target}</span>
+                      </div>
+                      <progress max={ms.target} value={Math.min(currentVal, ms.target)} aria-label={ms.title} />
+                      <div className="roadmap-milestone-foot">
+                        <small>{ms.reward.label}</small>
+                        {claimed ? (
+                          <span className="roadmap-done-tag"><Check size={13} /> Alındı</span>
+                        ) : readyToClaim && onClaimMilestone ? (
+                          <button
+                            type="button"
+                            className="quest-primary"
+                            data-milestone-claim={ms.id}
+                            onClick={() => {
+                              setNotice(onClaimMilestone(ms.id) ? `Ödül alındı · ${ms.title} · ${ms.reward.label}` : 'Ödül alınamadı.')
+                            }}
+                          >
+                            Ödülü al
+                          </button>
+                        ) : null}
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        })()}
+        {activeKey === 'partner' && companion && mission && <>
           <article className="quest-page" data-partner-bond={companion.rank}>
             <small><PartnerIcon route={companion.route}/> {companion.path.name} · {companion.completed.length}/6 görev</small>
             <h3>{companion.first}{companion.form !== companion.origin && ' → ' + companion.name}</h3>
@@ -201,8 +338,8 @@ export function JournalPanel({ focusId, journal, region, name, party, onJournal,
             <summary>{WORLD_REGIONS.find(r => r.id === m.region)?.name} · {m.title}</summary>
             <p>{m.right}</p><p>{m.closing}</p></details>)}
         </>}
-        {tab === 1 && (unclaimed.length ? unclaimed.map(card) : <p>Bekleyen ödülün yok. Görevi bitirip sonucu eğitmene anlattığında ödülün burada görünür.</p>)}
-        {tab === 2 && (finished.length ? finished.map(card) : <p>Tamamladığın hikâyeler ve verdiğin kararlar burada saklanır.</p>)}
+        {activeKey === 'rewards' && (unclaimed.length ? unclaimed.map(card) : <p>Bekleyen ödülün yok. Görevi bitirip sonucu eğitmene anlattığında ödülün burada görünür.</p>)}
+        {activeKey === 'archive' && (finished.length ? finished.map(card) : <p>Tamamladığın hikâyeler ve verdiğin kararlar burada saklanır.</p>)}
       </div>
     </div>
   </Panel>

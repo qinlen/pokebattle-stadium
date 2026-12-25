@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { createProjectileRenderer, projectileAnchor, type ProjectilePoint as Point, type ProjectileRenderFrame } from './battle-projectile-renderer'
 import { FOCUS_BLAST_FRAGMENT } from './focus-blast-shader'
+import { prefersReducedMotion } from '../utils/accessibility'
 
 const CHARGE_MS = 370
 const AFTERMATH_SECONDS = 0.86
@@ -141,7 +142,7 @@ export function FocusBlast({ cast, sourceArt, targetArt }: Props) {
 
   useLayoutEffect(() => {
     const art = sourceArt.current
-    if (!art || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!art || prefersReducedMotion()) return
     const motion = art.animate([
       { transform: 'none' },
       { transform: 'translate(-6px, 4px) scale(0.96)', offset: 0.46 },
@@ -152,7 +153,7 @@ export function FocusBlast({ cast, sourceArt, targetArt }: Props) {
   }, [cast.startedAt, sourceArt])
 
   useLayoutEffect(() => {
-    if (cast.contactAt === undefined || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (cast.contactAt === undefined || prefersReducedMotion()) return
     const target = targetArt.current
     const sprite = target?.querySelector('img')
     if (!target || !sprite) return
@@ -182,7 +183,7 @@ export function FocusBlast({ cast, sourceArt, targetArt }: Props) {
     const targetArtElement = targetArt.current
     if (!canvas || !overlay || !ctx || !source || !targetArtElement) return
 
-    const intensity = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.65 : 1
+    const intensity = prefersReducedMotion() ? 0.65 : 1
     const ratio = Math.min(devicePixelRatio || 1, 1.5)
     const flightMs = FOCUS_BLAST_CONTACT_MS - CHARGE_MS + (cast.willHit ? 0 : 114)
     const clear = () => {

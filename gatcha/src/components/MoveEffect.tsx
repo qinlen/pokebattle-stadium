@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import type { MoveDefinition } from '../types/battle'
 import { targetsOpponent } from '../utils/moveRules'
+import { prefersReducedMotion } from '../utils/accessibility'
 import { projectileAnchor, type ProjectilePoint } from './battle-projectile-renderer'
 import {
   acquireParticlePool,
@@ -171,7 +172,7 @@ export function MoveEffect({ cast, playerArt, foeArt, rank = 1 }: Props) {
   useLayoutEffect(() => {
     const art = target.current
     const sprite = art?.querySelector('img')
-    if (!art || !sprite || status || contactAt === undefined || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!art || !sprite || status || contactAt === undefined || prefersReducedMotion()) return
     const dx = (attackerSide === 'player' ? 1 : -1) * Math.min(11, 4 + move.power / 17)
     const recoil = art.animate([
       { transform: 'none' },
@@ -200,7 +201,7 @@ export function MoveEffect({ cast, playerArt, foeArt, rank = 1 }: Props) {
     const pool = acquireParticlePool(poolKey)
     const dir = attackerSide === 'player' ? 1 : -1
     const ratio = Math.min(devicePixelRatio || 1, 1.75)
-    const opacity = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.6 : 1
+    const opacity = prefersReducedMotion() ? 0.6 : 1
     const seed = [...id].reduce((v, c) => (v * 31 + c.charCodeAt(0)) >>> 0, cast.seed)
     const rand = (i: number) => {
       let n = Math.imul(seed + i, 0x9e3779b1)

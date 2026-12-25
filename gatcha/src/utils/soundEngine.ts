@@ -1,5 +1,7 @@
+import type { MapTileType } from '../types/rpg'
+import { CAPTURE_MS } from '../types/vfx'
 export type AudioBus = 'sfx' | 'music' | 'ambience'
-export type MusicTrack = 'map' | 'battle'
+export type MusicTrack = 'map' | 'battle' | 'boss'
 export type AudioVolumes = { master: number; sfx: number; music: number; ambience: number }
 
 const STORAGE_KEY = 'pokebattle.audio.v1'
@@ -54,6 +56,31 @@ const TRACKS: Record<MusicTrack, TrackSpec> = {
     arpLevel: 0.08,
     bass: true,
   },
+  boss: {
+    bpm: 148,
+    chords: [
+      [52, 55, 59],
+      [55, 59, 62],
+      [53, 57, 60],
+      [51, 55, 59],
+    ],
+    arp: [0, 2, 1, 2, 0, 1, 2, 0, 2, 1, 0, 2, 1, 2, 1, 0],
+    padWave: 'sawtooth',
+    arpWave: 'square',
+    cutoff: 1450,
+    padLevel: 0.065,
+    arpLevel: 0.06,
+    bass: true,
+  },
+}
+
+const BIOME_TRANSPOSE: Record<string, number> = {
+  'verdant-meadow': 0,
+  'azure-coast': 2,
+  'obsidian-mines': -3,
+  'crimson-caldera': -5,
+  'aether-ruins': 4,
+  'apex-sanctum': 5,
 }
 
 export type AmbienceKind = 'wind' | 'wave' | 'cave'
@@ -131,6 +158,7 @@ export class SoundEngine {
   private ambienceKind: AmbienceKind | null = null
   private ambienceDucked = false
   private track: MusicTrack | null = null
+  private trackRegion = 'verdant-meadow'
   private trackGain: GainNode | null = null
   private trackTimer: number | null = null
   private trackStep = 0
@@ -350,6 +378,16 @@ export class SoundEngine {
     source.stop(start + dur)
   }
 
+  public playFootstep(tile: MapTileType, stepMs: number) {
+    if (!this._enabled || !this.ctx || this.ctx.state !== 'running') return
+    const start = this.ctx.currentTime + stepMs * .00066
+    const grass = tile === 'grass'
+    const hard = tile === 'stairs' || tile === 'crystal'
+    this.noise({ start, dur: grass ? .16 : .09, filter: grass ? 3200 : hard ? 1250 : 670, level: .078 })
+    if (grass) this.noise({ start: start + .04, dur: .15, filter: 1800, level: .055 })
+    if (tile === 'bridge') this.tone({ type: 'sine', freq: 174, sweepTo: 90, start, dur: .112, level: .045 })
+  }
+
   public playClick() {
     const ctx = this.ensureContext()
     if (!ctx || !this._enabled) return
@@ -523,15 +561,27 @@ export class SoundEngine {
     })
   }
 
+  public playBallThrow() {
+    const ctx = this.ensureContext()
+    if (!ctx || !this._enabled) return
+    const now = ctx.currentTime
+    this.noise({ start: now, dur: .45, level: .05, filter: 1800 })
+    this.tone({ freq: 450, sweepTo: 1400, type: 'sine', start: now + CAPTURE_MS.contact / 1000, dur: .66, level: .09, attack: .14 })
+    for (const ms of [CAPTURE_MS.contact, CAPTURE_MS.close, ...CAPTURE_MS.shakes]) {
+      const start = now + ms / 1000
+      const shake = ms >= CAPTURE_MS.shakes[0]
+      this.tone({ freq: shake ? 780 : 300, sweepTo: shake ? 390 : 85, type: 'triangle', start, dur: .15, level: .13 })
+      this.noise({ start, dur: .055, level: .04, filter: 2900 })
+    }
+  }
+
   public playCatch() {
     const ctx = this.ensureContext()
     if (!ctx || !this._enabled) return
     const now = ctx.currentTime
-    ;[0, 0.18, 0.36].forEach((offset) => {
-      this.tone({ freq: 660, type: 'square', start: now + offset, dur: 0.05, level: 0.05 })
-    })
+    this.tone({ freq: 1200, type: 'triangle', start: now, dur: .07, level: .1 })
     ;[659.25, 783.99, 987.77, 1318.5].forEach((freq, i) => {
-      this.tone({ freq, type: 'triangle', start: now + 0.55 + i * 0.09, dur: 0.24, level: 0.1 })
+      this.tone({ freq, type: 'triangle', start: now + .08 + i * .09, dur: .32, level: .1 })
     })
   }
 
@@ -543,6 +593,19 @@ export class SoundEngine {
       this.tone({ freq, type: 'triangle', start: now + i * 0.12, dur: 0.3, level: 0.1 })
     })
     this.noise({ start: now + 0.35, dur: 0.9, level: 0.05, filter: 3200 })
+  }
+
+  public playSummon(rank: number) {
+    const ctx = this.ensureContext()
+    if (!ctx || !this._enabled) return
+    const now = ctx.currentTime
+    this.tone({ freq: 98, sweepTo: 147, type: 'sine', start: now, dur: 1.2, level: .065, attack: .15 })
+    const notes = [392, 587.33, 783.99, 987.77, 1174.66, 1567.98, 1975.53]
+    notes.slice(0, 2 + rank).forEach((freq, i) => {
+      const start = now + .06 + i * .14
+      this.tone({ freq, type: 'sine', start, dur: .86, level: .05, attack: .009 })
+      this.tone({ freq: freq * 2.01, type: 'sine', start, dur: .3, level: .012 })
+    })
   }
 
   public playShiny() {
@@ -564,10 +627,12 @@ export class SoundEngine {
     this.noise({ start: now + 0.5, dur: 0.7, level: 0.06, filter: 1800 })
   }
 
-  public startMusic(track: MusicTrack) {
+  public startMusic(track: MusicTrack, regionId?: string) {
     const ctx = this.ensureContext()
     if (!ctx) return
-    if (this.track === track) return
+    const nextRegion = regionId ?? this.trackRegion
+    if (this.track === track && this.trackRegion === nextRegion) return
+    this.trackRegion = nextRegion
     const previous = this.trackGain
     const now = ctx.currentTime
     const gain = ctx.createGain()
@@ -626,6 +691,7 @@ export class SoundEngine {
     const target = this.trackGain
     if (!ctx || !target || !this.track) return
     const spec = TRACKS[this.track]
+    const shift = BIOME_TRANSPOSE[this.trackRegion] ?? 0
     const stepDuration = 60 / spec.bpm / 2
     const horizon = ctx.currentTime + 0.7
     while (this.trackNextTime < horizon) {
@@ -636,7 +702,7 @@ export class SoundEngine {
       if (inBar === 0) {
         chord.forEach((midi, index) => {
           this.tone({
-            freq: midiToFreq(midi),
+            freq: midiToFreq(midi + shift),
             type: spec.padWave,
             start: start + index * 0.02,
             dur: stepDuration * 15.6,
@@ -648,7 +714,7 @@ export class SoundEngine {
         })
         if (spec.bass) {
           this.tone({
-            freq: midiToFreq(chord[0] - 12),
+            freq: midiToFreq(chord[0] - 12 + shift),
             type: 'sine',
             start,
             dur: stepDuration * 3.4,
@@ -659,7 +725,7 @@ export class SoundEngine {
         }
       }
       this.tone({
-        freq: midiToFreq(chord[spec.arp[inBar]] + 12),
+        freq: midiToFreq(chord[spec.arp[inBar]] + 12 + shift),
         type: spec.arpWave,
         start,
         dur: stepDuration * 0.9,
@@ -669,7 +735,7 @@ export class SoundEngine {
       })
       if (spec.bass && inBar === 8) {
         this.tone({
-          freq: midiToFreq(chord[0] - 12),
+          freq: midiToFreq(chord[0] - 12 + shift),
           type: 'sine',
           start,
           dur: stepDuration * 3.4,

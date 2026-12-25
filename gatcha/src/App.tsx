@@ -1,27 +1,149 @@
 import { menuIsOpen, useMenuLayer } from './hooks/useMenuLayer'
 import { useDailySummon } from './hooks/useDailySummon'
 import { SummonReveal } from './components/SummonReveal'
-import { SeasonSummary } from './components/SeasonSummary'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+const SeasonSummary = lazy(() => import('./components/SeasonSummary').then(m => ({ default: m.SeasonSummary })))
+import { buildSeasonReport, type SeasonReport } from './utils/seasonReport'
+import { restoreCollectedLoot, type FieldLoot } from './data/fieldLoot'
+import type { BerryBush, FishingSpot } from './data/fieldExtras'
+import {
+  applyFishingChainIvs,
+  fishingTierForChain,
+  pickFishedSpecies,
+  rollFishingShiny,
+  type ReelGrade,
+} from './utils/fishingChain'
+import {
+  addBerry,
+  berryDefById,
+  consumeCampBuff,
+  cookRecipe,
+  EMPTY_BERRY_POUCH,
+  recipeById,
+  restoreBerryPouch,
+  restoreCampBuff,
+  type ActiveCampBuff,
+  type BerryPouch,
+  type CampBuffId,
+} from './utils/campCooking'
+import {
+  createMysteryEgg,
+  EGG_CARE_COST,
+  hatchMysteryEgg,
+  MAX_EGG_SLOTS,
+  restoreEggs,
+  stepEggs,
+  type HatchedEggResult,
+  type MysteryEgg,
+} from './utils/eggIncubator'
+const EggHatchModal = lazy(() => import('./components/EggHatchModal').then(m => ({ default: m.EggHatchModal })))
+import { BondCameoOverlay } from './components/BondCameoOverlay'
+const ApexTowerModal = lazy(() => import('./components/ApexTowerModal').then(m => ({ default: m.ApexTowerModal })))
+const TrainerCardModal = lazy(() => import('./components/TrainerCardModal').then(m => ({ default: m.TrainerCardModal })))
+import {
+  applyTowerRelicsToParty,
+  buildTowerTeam,
+  EMPTY_TOWER_STATE,
+  restoreTowerState,
+  TOWER_MIN_BADGES,
+  TOWER_SHOP_ITEMS,
+  towerRewardForFloor,
+  type ApexTowerState,
+  type TowerRelicId,
+  type TowerShopItem,
+} from './utils/apexTower'
+import { claimRoadmapMilestone, restoreClaimedMilestones, type RoadmapSnapshot } from './utils/roadmap'
+import {
+  EMPTY_TRAINER_PROFILE,
+  effectiveRepairCost,
+  effectiveShopCost,
+  restoreTrainerProfile,
+  trainerLevelProgress,
+  trainerPerksForLevel,
+  type TrainerCareerInput,
+  type TrainerProfilePrefs,
+} from './utils/trainerProfile'
+import {
+  masteredSpeciesCount,
+  recordResearchEvent,
+  restoreClaimedSecretShrines,
+  restoreResearch,
+  SECRET_SHRINE_REWARDS,
+  type ResearchRecord,
+} from './utils/pokedexResearch'
+import {
+  advanceArenaTerrain,
+  isTerrainActive,
+  tickArenaTerrain,
+  type ArenaTerrainState,
+} from './utils/arenaTerrain'
+import {
+  buildBondComboPlan,
+  findAlivePartner,
+  isBondComboReady,
+  type BondComboPlan,
+} from './utils/bondCombo'
+import {
+  currentMassOutbreak,
+  instantiateRoamingLegend,
+  relocateRoamingLegend,
+  restoreRoamingLegend,
+  ROAMING_MIN_BADGES,
+  rollOutbreakEncounter,
+  spawnRoamingLegend,
+  type RoamingLegendState,
+} from './utils/worldEvents'
+import { bond as partnerBond } from './utils/partner'
+const EndingCeremony = lazy(() => import('./components/EndingCeremony').then(m => ({ default: m.EndingCeremony })))
+const WatchModal = lazy(() => import('./components/WatchModal').then(m => ({ default: m.WatchModal })))
+import { LiveAnnouncer } from './components/LiveAnnouncer'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { GlobalModals } from './components/GlobalModals'
 import { levelUpEntry, type LevelUpEntry } from './components/LevelUpSummary'
-import { FAINT_MS, RECALL_MS } from './components/BattlePresence'
+import { FAINT_MS, RECALL_MS, TRAINER_ENTRY_MS } from './components/BattlePresence'
 import { releaseAllParticlePools } from './components/move-effects-core'
 import { useBattle } from './hooks/useBattle'
-import { battlePace } from './utils/battlePace'
+import { battlePace, cycleBattlePace } from './utils/battlePace'
+import { prefersReducedMotion } from './utils/accessibility'
+import { announce } from './utils/announcer'
+import { endingSummary, journeyComplete } from './utils/ending'
+import { MASTERY_RULES, evaluateMastery, recordMastery, restoreMastery, type MasteryRecord } from './utils/mastery'
+import {
+  emptyWatch, restoreWatch, watchDefeat, watchModifier, watchRegion, watchVictory,
+  WATCH_ROUNDS, WATCH_WEATHER, type WatchState,
+} from './utils/watch'
 import { useDaylight } from './components/Daylight'
 import { gameTimeAt } from './utils/dayNight'
-import { battleReceipt, wildDrop, dropTrial, type Spent } from './utils/battleReceipt'
+import {
+  GOLD_DROP_AMOUNT,
+  MAX_DROP_REGION_ORDER,
+  REMATCH_DROP_MULTIPLIER,
+  battleDrop,
+  battleReceipt,
+  dropLevelGapMultiplier,
+  isGoldDrop,
+  resolveDropAttackerLevel,
+  type Spent,
+} from './utils/battleReceipt'
+import { craftSummonOrbs } from './utils/summonShards'
+import {
+  appendWatchOutcome,
+  buildBattleDefeatOutcome,
+  buildBattleVictoryOutcome,
+  type BattleOutcomeReport,
+} from './utils/battleOutcome'
+import { applyXpCandy, applyXpCandyBatch, type XpCandyKey } from './utils/xpCandy'
+import { applyTeamPreset, createTeamPreset, restoreTeamPresets, TEAM_PRESET_LIMIT, type TeamPreset } from './utils/teamPresets'
 import { releaseReward, releaseRewardLabel } from './utils/releaseReward'
 import { hash32, HIGHLIGHT_LABEL } from './utils/individuality'
 import { addGift, farewellGift, restoreTraces, spendTrace, SUPPORT_SALES, traceIvs } from './utils/traceHunt'
 import { traceTargets } from './utils/traceTargets'
-import { healedHp, sellPrice, shopEntry } from './data/shop'
-import { MapScreen } from './components/MapScreen'
+import { healedHp, isShopItemUnlocked, sellPrice, shopEntry, type ShopKey } from './data/shop'
 import { mapInteractions } from './components/overworld/interactions'
-import { BattleScreen } from './components/BattleScreen'
 import { MegaFormChoice } from './components/MegaFormChoice'
 import { StarterLabModal } from './components/StarterLabModal'
+import { useI18n } from './i18n'
+const MapScreen = lazy(() => import('./components/MapScreen').then(m => ({ default: m.MapScreen })))
+const BattleScreen = lazy(() => import('./components/BattleScreen').then(m => ({ default: m.BattleScreen })))
 import {
   createPokemonAtLevel,
   evolvePokemonInstance,
@@ -36,15 +158,32 @@ import {
 } from './data/fullPokedexDb'
 import { SHRINE_CALL_CHANCE, activity, encountersFor, rollWildIndividual, rollWildPokemonForRegion } from './data/encounters'
 import { ivQuality, rollWildIvs } from './utils/pokemonStats'
-import { CRYSTAL_EARLY_LEVELS, benchShareFor, defeatPenalty, healAtCamp, individualRepairCost, levelAfterBattle, restoreShield, shieldRepairCost, trainerRewards, wildGold } from './utils/progression'
+import {
+  CRYSTAL_EARLY_LEVELS,
+  applyBonusXp,
+  benchShareFor,
+  defeatPenalty,
+  firstCatchGoldBonus,
+  healAtCamp,
+  individualRepairCost,
+  levelAfterBattle,
+  recoverAfterDefeat,
+  restoreShield,
+  shieldRepairCost,
+  softLevelCapForBadges,
+  trainerRewards,
+  wildGold,
+  winStreakBonus,
+} from './utils/progression'
 import { moveUnavailable, changeStages, rankedMove, STAGE_LIMIT, statusNames } from './utils/moveRules'
 import {
   DEFAULT_PLAYER_TEAM,
   ITEMS,
   OPPONENT_PRESETS,
   instantiateTeam,
+  battleSpritePath,
 } from './data/pokemonData'
-import { regionGate, sanitizePlayerPos, WORLD_REGIONS } from './data/worldMaps'
+import { bossChallengeGate, regionGate, sanitizePlayerPos, WORLD_REGIONS } from './data/worldMaps'
 import {
   BallType,
   BattlePhase,
@@ -73,18 +212,19 @@ import {
   calculateCatchChance,
   computeTimelineSlots,
   compareOrder,
+  pickBotReplacement,
   switchPreview, fieldWeather, getEffectiveStat, guardRecipient, guardTransfer,
   previewMoveOutcome,
   awakenMonster, type MegaChoice,
 } from './utils/battleEngine'
 import { soundEngine } from './utils/soundEngine'
 import type { AudioBus, AudioVolumes } from './utils/soundEngine'
-import { CAPTURE_MS, makeVfxEvent, type VfxEvent, type VfxKind, type VfxSide } from './types/vfx'
-import { prefetchSprite, spriteChain, spriteKey } from './utils/spriteLoader'
+import { CAPTURE_MS, captureDuration, makeVfxEvent, type VfxEvent, type VfxKind, type VfxSide } from './types/vfx'
+import { prefetchSprite } from './utils/spriteLoader'
 import { setVfxQuality, getVfxQuality, type VfxQuality } from './utils/vfxQuality'
-import { EXPLORED_STORAGE_KEY, loadExploration, saveExploration, type ExplorationMap } from './utils/exploration'
+import { EXPLORED_STORAGE_KEY, explorationProgress, loadExploration, saveExploration, type ExplorationMap } from './utils/exploration'
 import { missionOf, recordPartner, restorePartner, siteAccess, siteSolved } from './utils/partner'
-import { accept, advance, claim, decline, emptyJournal, finish, offerFor, questById, spendCharge, trackable, victory, walk,
+import { accept, advance, claim, decline, emptyJournal, finish, offerFor, questById, quests, questStatus, reward, spendCharge, trackable, victory, walk,
   type Journal, type JournalCommand, type ShrineResult } from './utils/adventure'
 import type { StoryLog } from './data/fieldStories'
 import { WILD_STEP_CHANCE, activeMarks, addMark, encounterMultiplier, iceCrossing, iceCrossingEndsAt, markAt, markFromElements, stepAllowed, type WorldMark } from './utils/worldMarks'
@@ -119,6 +259,8 @@ import { advanceTrail, planTrail, scareTrail, trailActive, trailComplete, trailS
 import {
   clearSnapshots,
   exportSaveCode,
+  exportSaveJson,
+  importSaveJson,
   importSavePackage,
   loadSnapshots,
   pushSnapshot,
@@ -126,7 +268,7 @@ import {
   type SaveSnapshot,
 } from './utils/saveHistory'
 import { GACHA_STORAGE_KEY, claimDaily, gachaCost, loadGachaState, rollGacha, saveGachaState, type GachaState } from './utils/gacha'
-import { buildGachaPool, createSummon, speciesTier, type SummonPull, type SummonResult } from './utils/gachaPool'
+import { buildGachaPool, createSummon, resolveSummonLevel, speciesTier, type SummonPull, type SummonResult } from './utils/gachaPool'
 import {
   INITIAL_INVENTORY,
   LEGACY_BACKUP_KEY,
@@ -140,12 +282,42 @@ import {
   type RegionSeasons,
   type PersistedRpg,
 } from './utils/saveSchema'
+import type { User } from '@supabase/supabase-js'
+import { supabase } from './services/supabaseClient'
+import {
+  ensureUserProfile,
+  sendPasswordReset,
+  signInWithEmail,
+  signOutUser,
+  signUpWithEmail,
+  updateUserProfile,
+  type AppLanguage,
+  type UserProfile,
+} from './services/authService'
+import {
+  deleteCloudSlot,
+  extractSaveSummary,
+  forceSaveCloudSlot,
+  listCloudSlots,
+  loadCloudSlot,
+  readActiveSlot,
+  readSaveOwner,
+  saveCloudSlot,
+  writeActiveSlot,
+  writeSaveOwner,
+  type CloudSaveSlot,
+  type CloudSyncStatus,
+  type SaveSlotNumber,
+} from './services/cloudSave'
+import { TitleScreen } from './components/TitleScreen'
+import { AboutDisclaimerModal } from './components/AboutDisclaimerModal'
+import { CloudConflictModal } from './components/CloudConflictModal'
 
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms))
 const THEME_SWITCH_MS = 180
 const SCREEN_FX_MS = 320
 
-type AppScreen = 'starter' | 'map' | 'rpg-battle' | 'free-arena'
+type AppScreen = 'title' | 'starter' | 'map' | 'rpg-battle' | 'free-arena'
 type SaveUpdate = Pick<PersistedRpg, 'journal' | 'inventory'> | Required<Pick<PersistedRpg, 'gacha' | 'party' | 'pcBox' | 'pokedex'>>
   | Required<Pick<PersistedRpg, 'traces' | 'trail'>>
   | (Required<Pick<PersistedRpg, 'traces' | 'inventory'>> & { pcBox?: PokemonInstance[] })
@@ -266,10 +438,101 @@ export function App() {
     return true
   }, [saveBlocked])
 
-  // Top-level screen state: starts in Starter Lab unless saved RPG exists
-  const [screen, setScreen] = useState<AppScreen>(() => (saved ? 'map' : 'starter'))
-  const playing = screen !== 'starter'
+  // Top-level screen state: starts on Title Screen unless QA mode or post-slot reload
+  const [screen, setScreen] = useState<AppScreen>(() => {
+    if (qaActive) return saved ? 'map' : 'starter'
+    try {
+      const enter = sessionStorage.getItem('pokebattle.enter')
+      if (enter) {
+        sessionStorage.removeItem('pokebattle.enter')
+        if (enter === 'map' && saved) return 'map'
+        if (enter === 'starter') return 'starter'
+      }
+    } catch {
+      // sessionStorage kapalıysa kapak ekranından devam et.
+    }
+    return 'title'
+  })
+  const playing = screen !== 'starter' && screen !== 'title'
   const { daylight, readCycleMs } = useDaylight(playing, saved?.cycleMs)
+
+  // Dil, hesap & bulut kayıt durumu
+  const { lang: language, setLang: setI18nLang, t } = useI18n()
+  const [aboutOpen, setAboutOpen] = useState(false)
+  const [cloudUser, setCloudUser] = useState<User | null>(null)
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null)
+  const [cloudSlots, setCloudSlots] = useState<CloudSaveSlot[]>([])
+  const [slotsLoading, setSlotsLoading] = useState(false)
+  const [activeSlot, setActiveSlot] = useState<SaveSlotNumber>(() => readActiveSlot())
+  const cloudRevisionRef = useRef<number | null>((() => {
+    try {
+      const raw = sessionStorage.getItem('pokebattle.slotRev')
+      if (!raw) return null
+      const parsed = Number(raw)
+      return Number.isInteger(parsed) && parsed >= 1 ? parsed : null
+    } catch {
+      return null
+    }
+  })())
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>('idle')
+  const [cloudConflict, setCloudConflict] = useState<{ remote: CloudSaveSlot | null; payload: PersistedRpg } | null>(null)
+  const [cloudTick, setCloudTick] = useState(0)
+  const lastSavedPayloadRef = useRef<PersistedRpg | null>(null)
+
+  const handleChangeLanguage = useCallback((next: AppLanguage) => {
+    setI18nLang(next)
+    if (cloudUser) void updateUserProfile(cloudUser.id, { language: next })
+  }, [cloudUser, setI18nLang])
+
+  const prevLangRef = useRef(language)
+  useEffect(() => {
+    if (prevLangRef.current !== language) {
+      prevLangRef.current = language
+      if (cloudUser) void updateUserProfile(cloudUser.id, { language })
+    }
+  }, [language, cloudUser])
+
+  const refreshCloudSlots = useCallback(async (userId: string) => {
+    setSlotsLoading(true)
+    try {
+      const res = await listCloudSlots(userId)
+      setCloudSlots(res.slots)
+      if (res.offline) setCloudSyncStatus('offline')
+    } finally {
+      setSlotsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const client = supabase
+    if (!client || qaActive) return
+    let active = true
+    const applyUser = async (user: User | null) => {
+      if (!active) return
+      setCloudUser(user)
+      if (!user) {
+        setUserProfile(null)
+        setCloudSlots([])
+        return
+      }
+      const prof = await ensureUserProfile(user, undefined, { language })
+      if (!active) return
+      if (prof) {
+        setUserProfile(prof)
+        setI18nLang(prof.language)
+      }
+      await refreshCloudSlots(user.id)
+    }
+    void client.auth.getSession().then(({ data }) => applyUser(data.session?.user ?? null))
+    const { data: sub } = client.auth.onAuthStateChange((_event, session) => {
+      void applyUser(session?.user ?? null)
+    })
+    return () => {
+      active = false
+      sub.subscription.unsubscribe()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qaActive, refreshCloudSlots])
 
   // RPG Campaign Persistent State
   const [trainerName, setTrainerName] = useState(saved?.trainerName || 'Eğitmen')
@@ -285,11 +548,55 @@ export function App() {
   const [pcBox, setPcBox] = useState<PokemonInstance[]>(saved?.pcBox || [])
   const [gacha, setGacha] = useState<GachaState>(() => saved?.gacha ?? (saved ? loadGachaState() : { pulls: 0, pity: 0 }))
   const [summonOpen, setSummonOpen] = useState(false)
-  const dailySummon = useDailySummon(playing && !qaActive && !saveBlocked ? saveId : undefined, gacha)
+  const dailySummon = useDailySummon(
+    playing && !qaActive && !saveBlocked ? saveId : undefined,
+    gacha,
+    cloudUser?.id ?? null,
+  )
   const closeSummon = () => { if (!dailySummon.pending) setSummonOpen(false) }
   const [gachaResult, setGachaResult] = useState<SummonResult | null>(null)
   const [badges, setBadges] = useState<string[]>(saved?.badges || [])
+  const [endingSeen, setEndingSeen] = useState(saved?.endingSeen === true)
+  const [endingOpen, setEndingOpen] = useState(false)
+  const [mastery, setMastery] = useState<MasteryRecord>(() => restoreMastery(saved?.mastery))
+  const [watch, setWatch] = useState<WatchState>(() => restoreWatch(saved?.watch))
+  const [watchOpen, setWatchOpen] = useState(false)
   const [defeatedNpcIds, setDefeatedNpcIds] = useState<string[]>(saved?.defeatedNpcIds || [])
+  const [collectedLoot, setCollectedLoot] = useState<string[]>(() => restoreCollectedLoot(saved?.collectedLoot))
+  const [berries, setBerries] = useState<BerryPouch>(() => restoreBerryPouch(saved?.berries))
+  const [campBuff, setCampBuff] = useState<ActiveCampBuff | null>(() => restoreCampBuff(saved?.campBuff))
+  const battleMealRef = useRef<CampBuffId | null>(null)
+  const consumeBattleMeal = useCallback(() => {
+    if (!battleMealRef.current) return
+    battleMealRef.current = null
+    setCampBuff(prev => consumeCampBuff(prev))
+  }, [])
+  const [fishingChain, setFishingChain] = useState<number>(0)
+  const [fishingBestChain, setFishingBestChain] = useState<number>(() => saved?.fishingBestChain ?? 0)
+  const [eggs, setEggs] = useState<MysteryEgg[]>(() => restoreEggs(saved?.eggs))
+  const [eggsHatched, setEggsHatched] = useState<number>(() => saved?.eggsHatched ?? 0)
+  const [roamingLegend, setRoamingLegend] = useState<RoamingLegendState | null>(() => restoreRoamingLegend(saved?.roamingLegend))
+  const [tower, setTower] = useState<ApexTowerState>(() => restoreTowerState(saved?.tower))
+  const [towerOpen, setTowerOpen] = useState(false)
+  const [towerPendingRelic, setTowerPendingRelic] = useState(false)
+  const [trainerCardOpen, setTrainerCardOpen] = useState(false)
+  const [research, setResearch] = useState<ResearchRecord>(() => restoreResearch(saved?.research))
+  const [claimedSecretShrines, setClaimedSecretShrines] = useState<string[]>(() => restoreClaimedSecretShrines(saved?.claimedSecretShrines))
+  const [teamPresets, setTeamPresets] = useState<TeamPreset[]>(() => restoreTeamPresets(saved?.teamPresets, 4))
+  const [winStreak, setWinStreak] = useState<number>(() => saved?.winStreak ?? 0)
+  const [claimedMilestones, setClaimedMilestones] = useState<string[]>(() => restoreClaimedMilestones(saved?.claimedMilestones))
+  const [trainerProfile, setTrainerProfile] = useState<TrainerProfilePrefs>(() => restoreTrainerProfile(saved?.trainerProfile))
+  const [lastUsedBall, setLastUsedBall] = useState<'pokeball' | 'greatball' | 'ultraball'>('pokeball')
+  const leaveBattleRef = useRef<() => void>(() => {})
+  const [arenaTerrain, setArenaTerrain] = useState<ArenaTerrainState | null>(null)
+  const arenaTerrainRef = useRef<ArenaTerrainState | null>(null)
+  arenaTerrainRef.current = arenaTerrain
+  const [hatchedResult, setHatchedResult] = useState<HatchedEggResult | null>(null)
+  const [bondComboUsed, setBondComboUsed] = useState(false)
+  const [bondComboArmed, setBondComboArmed] = useState(false)
+  const [activeBondCameo, setActiveBondCameo] = useState<BondComboPlan | null>(null)
+  const bondComboArmedRef = useRef(false)
+  bondComboArmedRef.current = bondComboArmed
   const [inventory, setInventory] = useState<InventoryState>(saved?.inventory || INITIAL_INVENTORY)
   const [pokedexDiscovery, setPokedexDiscovery] = useState<Record<string, PokedexDiscoveryStatus>>(
     saved?.pokedex || {},
@@ -300,12 +607,19 @@ export function App() {
     const timer = window.setTimeout(() => setMapBanner(''), 4600)
     return () => window.clearTimeout(timer)
   }, [mapBanner, screen])
+  useEffect(() => { if (mapBanner) announce(mapBanner) }, [mapBanner])
+  useEffect(() => {
+    if (saveError) announce('Oyun kaydedilemedi. Son ilerlemen kaybolabilir.')
+  }, [saveError])
   const [rpgEncounter, setRpgEncounter] = useState<RpgEncounterContext | null>(null)
   const [shrineArrival, setShrineArrival] = useState<PokemonInstance | null>(null)
   const finishArrival = useCallback(() => setShrineArrival(null), [])
   const encounterLocked = useRef(false)
   const startingParty = useRef(rpgParty)
   const startingStock = useRef(inventory)
+  const startingShieldTotal = useRef(0)
+  const playerShieldLost = useRef(false)
+  const lastLogId = useRef('')
   const spent = useRef<Spent>({})
   const settled = useRef(false)
   const defeatMessage = useRef('')
@@ -317,6 +631,7 @@ export function App() {
       : saved && Object.keys(saved.pokedex).length > 1 ? 'seen' : 'start'))
   const [seasons, setSeasons] = useState<RegionSeasons>(saved?.seasons ?? {})
   const [seasonRegion, setSeasonRegion] = useState<string | null>(null)
+  const [seasonReport, setSeasonReport] = useState<SeasonReport | null>(null)
   const participants = useRef(new Set<string>())
   const [bagModalMode, setBagModalMode] = useState<'bag' | 'shop' | 'battle-catch' | null>(null)
   const [inspectedRpgUid, setInspectedRpgUid] = useState<string | null>(null)
@@ -348,11 +663,26 @@ export function App() {
     return region
   }, [currentRegionId, badges])
 
+  const journeyDone = useMemo(() => journeyComplete(journal, badges), [journal, badges])
+  const ending = useMemo(() => endingOpen ? endingSummary({
+    journal, badges, pokedex: pokedexDiscovery, party: rpgParty, pcBox,
+    playtimeMs: playtimeMs.current, explored, trainerName,
+  }) : null, [endingOpen, journal, badges, pokedexDiscovery, rpgParty, pcBox, explored, trainerName])
+
   const changeRegion = useCallback((nextId: string) => {
     if (nextId === currentRegionId) return
     setEventSteps(0)
     setTrail(null)
   }, [currentRegionId, setEventSteps])
+
+  const travelToRegion = useCallback((rid: string) => {
+    const reg = WORLD_REGIONS.find((r) => r.id === rid)
+    if (!reg) return
+    changeRegion(reg.id)
+    setCurrentRegionId(reg.id)
+    setPlayerPos(reg.spawn)
+    setMapBanner(`${reg.name} bölgesine seyahat edildi!`)
+  }, [changeRegion])
 
   const recordEvent = useCallback((event: 'shields' | 'copies' | 'parts' | 'trails' | 'close') => {
     if (badges.includes(currentRegion.badgeId) ||
@@ -424,6 +754,7 @@ export function App() {
       pcBox,
       badges,
       defeatedNpcIds,
+      collectedLoot,
       inventory,
       pokedex: pokedexDiscovery,
       trail,
@@ -439,6 +770,22 @@ export function App() {
       playtimeMs: playtimeMs.current,
       specialEncounter,
       gacha,
+      endingSeen,
+      mastery,
+      watch,
+      berries,
+      campBuff,
+      fishingBestChain,
+      eggs,
+      eggsHatched,
+      roamingLegend,
+      tower,
+      research,
+      claimedSecretShrines,
+      teamPresets,
+      winStreak,
+      claimedMilestones,
+      trainerProfile,
     }
     const save = (update?: SaveUpdate) => {
       if (replacingSave.current || (encounterLocked.current && busyRef.current && !settled.current)) return false
@@ -454,7 +801,10 @@ export function App() {
           return false
         }
         const map = explored
-        localStorage.setItem(SAVE_KEY, JSON.stringify({ ...payload, ...update, exploration: map ?? undefined, playtimeMs: playtimeMs.current, cycleMs: readCycleMs() }))
+        const fullPayload: PersistedRpg = { ...payload, ...update, exploration: map ?? undefined, playtimeMs: playtimeMs.current, cycleMs: readCycleMs() }
+        localStorage.setItem(SAVE_KEY, JSON.stringify(fullPayload))
+        lastSavedPayloadRef.current = fullPayload
+        if (cloudUser) setCloudTick((t) => t + 1)
         if (previous) setSnapshots(pushSnapshot(previous))
         // Eski okuyucular için kopyalar ancak ana kayıt başarılı olduğunda güncellenir.
         saveGachaState(daily ?? gacha)
@@ -492,11 +842,26 @@ export function App() {
     playing,
     explored,
     saveId,
+    cloudUser,
     saveBlocked,
     readCycleMs,
     badges,
     currentRegionId,
     defeatedNpcIds,
+    collectedLoot,
+    berries,
+    campBuff,
+    fishingBestChain,
+    eggs,
+    eggsHatched,
+    roamingLegend,
+    tower,
+    research,
+    claimedSecretShrines,
+    teamPresets,
+    winStreak,
+    claimedMilestones,
+    trainerProfile,
     inventory,
     pcBox,
     playerPos,
@@ -519,6 +884,9 @@ export function App() {
     specialEncounter,
     qaActive,
     gacha,
+    endingSeen,
+    mastery,
+    watch,
   ])
 
   // Oynanan süre yalnız görünür sekmede birikir; kayda yazılır ve F5 sonrası korunur.
@@ -553,6 +921,36 @@ export function App() {
       return null
     }
   }, [])
+
+  const handleExportSaveJson = useCallback(() => {
+    try {
+      if (flushSave.current && !flushSave.current()) return null
+      const raw = localStorage.getItem(SAVE_KEY)
+      const exploration = readExploration() ?? undefined
+      return raw ? exportSaveJson(raw, { exploration }) : null
+    } catch {
+      return null
+    }
+  }, [readExploration])
+
+  const handleImportSaveJson = useCallback((text: string) => {
+    const pkg = importSaveJson(text)
+    if (qaActive) return 'Test oturumunda kayıt yüklenemez.'
+    const replacement = pkg && prepareReplacement(pkg.save, pkg.exploration)
+    if (!replacement) return 'Dosya okunamadı. Geçerli bir PokéBattle JSON yedeği seç.'
+    if (!window.confirm('Bu dosya mevcut kaydın üzerine yazılsın mı?')) return null
+    if (flushSave.current && !flushSave.current()) return 'Mevcut ilerleme kaydedilemedi.'
+    try {
+      const current = localStorage.getItem(SAVE_KEY)
+      if (current) pushSnapshot(current, { minGapMs: 0 })
+      localStorage.setItem(SAVE_KEY, replacement)
+      replacingSave.current = true
+      window.location.reload()
+      return null
+    } catch {
+      return 'Kayıt yazılamadı.'
+    }
+  }, [qaActive])
 
   const handleImportSave = useCallback((code: string) => {
     const pkg = importSavePackage(code)
@@ -603,6 +1001,7 @@ export function App() {
   const [phase, setPhase] = useState<BattlePhase>('IDLE')
   const [capturedBall, setCapturedBall] = useState<BallType | null>(null)
   const [catchSummary, setCatchSummary] = useState('')
+  const [battleOutcome, setBattleOutcome] = useState<BattleOutcomeReport | null>(null)
   const [switchMode, setSwitchMode] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
   const [promptText, setPromptText] = useState('Ne yapacaksın?')
@@ -677,7 +1076,9 @@ export function App() {
   const relicIds = useMemo(() => screen === 'free-arena' && gauntletRound !== null
     ? gauntletRelics.map(r => r.id) : [], [gauntletRelics, gauntletRound, screen])
   const modalOpen = !!(megaChoiceOpen || shrineArrival || logOpen || guideOpen || arenaOpen || settingsOpen || gauntletDraftOpen || pokedexOpen || summonOpen ||
-    bagModalMode || inspectedMove || inspectedMon || inspectedRpgUid || evoCost || evoChoice || evoCeremony || levelUpSummary || seasonRegion)
+    bagModalMode || inspectedMove || inspectedMon || inspectedRpgUid || evoCost || evoChoice || evoCeremony || levelUpSummary || seasonRegion ||
+    endingOpen || watchOpen || towerOpen || trainerCardOpen || hatchedResult || avatarPickerOpen || aboutOpen || cloudConflict)
+  useMenuLayer(aboutOpen, () => setAboutOpen(false))
   useMenuLayer(logOpen, () => setLogOpen(false), '.battle-side.show-log')
   useMenuLayer(megaChoiceOpen, () => setMegaChoiceOpen(false))
   useMenuLayer(!!inspectedRpgUid, () => setInspectedRpgUid(null))
@@ -694,6 +1095,15 @@ export function App() {
   useMenuLayer(settingsOpen, () => setSettingsOpen(false))
   useMenuLayer(arenaOpen, () => setArenaOpen(false))
   useMenuLayer(pokedexOpen, closePokedex)
+  useMenuLayer(towerOpen, () => setTowerOpen(false))
+  useMenuLayer(trainerCardOpen, () => setTrainerCardOpen(false))
+  useMenuLayer(!!hatchedResult, () => setHatchedResult(null))
+  useMenuLayer(avatarPickerOpen, () => setAvatarPickerOpen(false))
+  useEffect(() => {
+    if (screen !== 'map' || !journeyDone || endingSeen || endingOpen || modalOpen) return
+    setEndingSeen(true)
+    setEndingOpen(true)
+  }, [screen, journeyDone, endingSeen, endingOpen, modalOpen])
   const isRpgBattle = screen === 'rpg-battle'
 
   // Savaşa ait paneller savaştan çıkınca kapanır; haritada ekranı kilitlemesin.
@@ -823,6 +1233,8 @@ export function App() {
     resonance,
     difficulty,
     playerHasRocks,
+    foeHasRocks,
+    arenaTerrain: isTerrainActive(arenaTerrain) ? arenaTerrain.kind : null,
     stance,
     tacticalMode,
     relicIds,
@@ -842,15 +1254,33 @@ export function App() {
     setTurn,
     setShieldBreakBanner,
     onTurnComplete: isRpgBattle ? team => {
-      if (!settled.current) setRpgParty(team.map(m => persistentForm(m, rpgParty)))
+      if (!settled.current) {
+        setRpgParty(team.map(m => persistentForm(m, rpgParty)))
+        const total = team.reduce((sum, m) => sum + (m.shield ?? 0), 0)
+        if (total < startingShieldTotal.current) playerShieldLost.current = true
+      }
     } : undefined,
     onShieldBreak: (side) => {
+      if (isRpgBattle && side === 'player') playerShieldLost.current = true
       if (isRpgBattle && side === 'foe') recordEvent('shields')
       emitVfx('shieldBreak', side)
     },
     onFaint: (side) => emitVfx('faint', side),
     onPlayerHit: (move, damage, canDamageShield) => {
       playerElements.current.push(move.type)
+      // Faz 6: Pokédex Araştırma hamle kaydı
+      if (playerActive) {
+        setResearch(prev => recordResearchEvent(prev, playerActive.speciesId, 'move'))
+      }
+      // Faz 8: Dinamik Arena Zemin Dönüşümü (Yankı / Dev erken dönüşünden önce çalışır)
+      const terrainStep = advanceArenaTerrain(arenaTerrainRef.current, move.type)
+      if (terrainStep.next !== arenaTerrainRef.current) {
+        arenaTerrainRef.current = terrainStep.next
+        setArenaTerrain(terrainStep.next)
+      }
+      if (terrainStep.announcement) {
+        appendLog({ turn, side: 'system', kind: 'status', text: terrainStep.announcement })
+      }
       if (mirrorOn) {
         const next = tryCopy({ state: mirrorState, turn, move, hit: true, positiveDamage: true, immune: false, blocked: false })
         if (next !== mirrorState) {
@@ -869,7 +1299,35 @@ export function App() {
           return hit.shieldDelta
         }
       }
-      return 0
+      let shieldBonus = 0
+      let extraDamage = 0
+      if (bondComboArmedRef.current) {
+        const partner = findAlivePartner(playerTeam, journal.partner?.uid)
+        if (partner) {
+          const rank = partnerBond(journal)?.rank ?? 0
+          const plan = buildBondComboPlan(move.type, partner, rank)
+          extraDamage = Math.max(1, Math.round(damage * plan.bonusDamageRatio))
+          shieldBonus += plan.extraShieldBreak
+          setBondComboArmed(false)
+          setBondComboUsed(true)
+          setActiveBondCameo(plan)
+          soundEngine.playResonance()
+          window.setTimeout(() => setActiveBondCameo(null), 1650)
+          appendLog({
+            turn,
+            side: 'you',
+            kind: 'ability',
+            actorName: plan.partnerName,
+            actorSpeciesId: plan.partnerSpeciesId,
+            actorShiny: plan.partnerShiny,
+            text: `💫 ${plan.name}! ${plan.partnerName} saldırıya eşlik etti (+${extraDamage} ekstra hasar · +1 kalkan kırma)!`,
+          })
+        }
+      }
+      if (opponent.id.startsWith('tower-') && tower.relics.includes('crit-lens')) {
+        shieldBonus += 1
+      }
+      return { shieldBonus, extraDamage }
     },
     mirrorReflection: reflectedMove,
     giantPlan,
@@ -886,6 +1344,16 @@ export function App() {
     finishVictory,
     finishDefeat,
   })
+
+  useEffect(() => {
+    const last = logs[logs.length - 1]
+    if (!last || last.id === lastLogId.current) return
+    const index = logs.findIndex(entry => entry.id === lastLogId.current)
+    const fresh = index >= 0 ? logs.slice(index + 1) : [last]
+    lastLogId.current = last.id
+    const text = fresh.map(entry => entry.text).filter(Boolean).join(' · ')
+    if (text) announce(text)
+  }, [logs])
 
   const showDragonDanceAura = canKeepAura && dragonDanceAura !== null && dragonDanceAura.casterUid === playerUid &&
     ((dragonDanceAura.atk && hasAttackBoost) || (dragonDanceAura.spe && hasSpeedBoost))
@@ -939,9 +1407,10 @@ export function App() {
         overdriveActive,
         relicIds,
         shieldBonus, targetHasRocks: foeHasRocks,
+        arenaTerrain: isTerrainActive(arenaTerrain) ? arenaTerrain.kind : null,
       }),
     )
-  }, [battleMoves, foeActive, foeHasRocks, giantOn, giantState, overdriveActive, playerActive, relicIds, resonance.lastType, stance, tacticalMode, weather])
+  }, [arenaTerrain, battleMoves, foeActive, foeHasRocks, giantOn, giantState, overdriveActive, playerActive, relicIds, resonance.lastType, stance, tacticalMode, weather])
 
   const hoveredPreview =
     phase === 'IDLE' && hoveredMoveIdx !== null && tacticalMode ? movePreviews[hoveredMoveIdx] || null : null
@@ -985,7 +1454,28 @@ export function App() {
     setRpgParty([starter])
     setPcBox([])
     setBadges([])
+    setEndingSeen(false)
+    setEndingOpen(false)
+    setMastery({})
+    setWatch(emptyWatch())
+    setWatchOpen(false)
     setDefeatedNpcIds([])
+    setCollectedLoot([])
+    setBerries({ ...EMPTY_BERRY_POUCH })
+    setCampBuff(null)
+    battleMealRef.current = null
+    setFishingBestChain(0)
+    setEggs([])
+    setEggsHatched(0)
+    setRoamingLegend(null)
+    setTower({ ...EMPTY_TOWER_STATE })
+    setTowerPendingRelic(false)
+    setResearch({})
+    setClaimedSecretShrines([])
+    setTeamPresets([])
+    setWinStreak(0)
+    setClaimedMilestones([])
+    setTrainerProfile({ ...EMPTY_TRAINER_PROFILE, badgePolish: {} })
     setInventory(INITIAL_INVENTORY)
     setTraces(restoreTraces())
     setPokedexDiscovery({ [starter.speciesId]: 'caught' })
@@ -1026,13 +1516,13 @@ export function App() {
     }
     const cost = daily || trial ? null : gachaCost(inventory, payment, count)
     if (!daily && !trial && !cost) return
-    const pool = buildGachaPool()
-    const [min, max] = currentRegion.levelRange
+    const pool = buildGachaPool(badges.length)
+    const partyLevels = rpgParty.map(m => m.level)
     let state = initial
     const results = Array.from({ length: count }, (_, index) => {
       const roll = rollGacha(pool, state, Math.random, payment, trial)
       state = roll.state
-      const level = min + Math.floor(Math.random() * (max - min + 1))
+      const level = resolveSummonLevel(currentRegion, partyLevels, badges.length)
       const mon = createSummon(roll.pick.speciesId, level, currentRegion.name, payment)
       return { mon, guaranteed: roll.guaranteed, placedInParty: !trial && rpgParty.length + index < 4 }
     })
@@ -1049,14 +1539,24 @@ export function App() {
     // Günlük hak ve ödülü, gösterim başlamadan aynı kayda yaz.
     if (daily && !flushSave.current?.({ gacha: state, party, pcBox: box, pokedex })) return
     setGacha(state)
-    if (cost) setInventory(prev => cost.kind === 'crystal'
-      ? { ...prev, evoCrystal: prev.evoCrystal - cost.amount }
-      : { ...prev, gold: prev.gold - cost.amount })
+    if (cost) setInventory(prev => cost.kind === 'orb'
+      ? { ...prev, summonOrb: prev.summonOrb - cost.amount }
+      : cost.kind === 'crystal'
+        ? { ...prev, evoCrystal: prev.evoCrystal - cost.amount }
+        : { ...prev, gold: prev.gold - cost.amount })
     setRpgParty(party)
     setPcBox(box)
     setPokedexDiscovery(pokedex)
     setGachaResult(results[results.length - 1])
     return results
+  }
+
+  const handleCraftSummonOrb = (amount = 1) => {
+    const next = craftSummonOrbs(inventory, amount)
+    if (!next) return
+    setInventory(next)
+    soundEngine.playLevelUp()
+    announce(`${amount} Özel Çağırma Küresi birleştirildi!`)
   }
 
   const handleGachaPin = (type: PokemonType | null) => {
@@ -1082,6 +1582,7 @@ export function App() {
       spent.current = {}
       settled.current = false
       failedCatch.current = false
+      playerShieldLost.current = false
       setTransfer(null)
       const usableParty = rpgParty.map((m) => ({
         ...m,
@@ -1105,6 +1606,12 @@ export function App() {
         usableParty[0].shield = qaPlayerShield
         usableParty[0].maxShield = Math.max(usableParty[0].maxShield, qaPlayerShield)
       }
+      if (context.watch?.modifier === 'double-shield' && foeInstances[0]) {
+        const base = foeInstances[0].maxShield || 2
+        foeInstances[0].maxShield = base + 1
+        foeInstances[0].shield = (foeInstances[0].shield || base) + 1
+      }
+      startingShieldTotal.current = usableParty.reduce((sum, mon) => sum + (mon.shield ?? 0), 0)
       // QA oturumunda yakalama ölçümü için top verilir; gerçek kayda yazılmaz.
       if (qaActive) setInventory((inv) => ({ ...inv, masterball: Math.max(inv.masterball, 5) }))
       const qaRank = qaNumber('qaRank')
@@ -1117,6 +1624,23 @@ export function App() {
         0,
         usableParty.findIndex((m) => !m.fainted && m.currentHp > 0),
       )
+      const activeMeal = campBuff ? recipeById(campBuff.recipeId) : null
+      battleMealRef.current = activeMeal?.id ?? null
+      if (activeMeal && usableParty[leadIdx]) {
+        const lead = usableParty[leadIdx]
+        if (activeMeal.speedStage) lead.stages = { ...lead.stages, spe: Math.min(STAGE_LIMIT, lead.stages.spe + activeMeal.speedStage) }
+        if (activeMeal.offenseStage) {
+          lead.stages = {
+            ...lead.stages,
+            atk: Math.min(STAGE_LIMIT, lead.stages.atk + activeMeal.offenseStage),
+            spa: Math.min(STAGE_LIMIT, lead.stages.spa + activeMeal.offenseStage),
+          }
+        }
+        if (activeMeal.bonusShield) {
+          lead.maxShield = (lead.maxShield || 2) + activeMeal.bonusShield
+          lead.shield = (lead.shield || 0) + activeMeal.bonusShield
+        }
+      }
       foeInstances.forEach((f, idx) => {
         if (idx === 0) markPokedex(f.speciesId, 'seen')
       })
@@ -1126,6 +1650,7 @@ export function App() {
       participants.current = new Set([usableParty[leadIdx].uid])
       setLevelUpSummary(null)
       setCapturedBall(null)
+      setBattleOutcome(null)
       setOpponent(oppMeta)
       setDifficulty(diff)
       setPlayerTeam(usableParty)
@@ -1138,19 +1663,36 @@ export function App() {
       rocks.current = { player: false, foe: false }
       setOverdriveCharge(0)
       setOverdriveActive(false)
+      setBondComboUsed(false)
+      setBondComboArmed(false)
+      setActiveBondCameo(null)
+      setArenaTerrain(null)
+      arenaTerrainRef.current = null
       setResonance({ lastType: null, comboCount: 0 })
-      setWeather(currentRegion.biomeWeather)
+      setWeather(context.watch
+        ? (context.watch.modifier === 'weather' ? WATCH_WEATHER : watchRegion(context.watch.round).biomeWeather)
+        : currentRegion.biomeWeather)
       setHoveredMoveIdx(null)
       setSecondsLeft(18)
       setPromptText(foeInstances[0].shiny ? `✦ Shiny ${foeInstances[0].name} belirdi!` : `${usableParty[leadIdx].name} ne yapacak?`)
-      setLogs(createInitialLogs(usableParty[leadIdx], foeInstances[0], oppMeta))
+      const initialLogs = createInitialLogs(usableParty[leadIdx], foeInstances[0], oppMeta)
+      if (activeMeal) {
+        initialLogs.push({
+          id: 'init-camp-meal',
+          turn: 1,
+          side: 'you',
+          kind: 'ability',
+          text: `🍲 ${activeMeal.name} (${activeMeal.subtitle}) aktif!`,
+        })
+      }
+      setLogs(initialLogs)
       setScreen('rpg-battle')
       setPlayerAnim('enter')
       setFoeAnim('enter')
       if (context.fromShrine) setShrineArrival(foeInstances[0])
       else soundEngine.playSendOut()
     },
-    [currentRegion.biomeWeather, gameMode, inventory, markPokedex, rpgParty, setFoeAnim, setLogs, setPlayerAnim, setSecondsLeft, qaNumber, qaActive],
+    [campBuff, currentRegion.biomeWeather, gameMode, inventory, markPokedex, rpgParty, setFoeAnim, setLogs, setPlayerAnim, setSecondsLeft, qaNumber, qaActive],
   )
 
   useEffect(() => {
@@ -1161,6 +1703,370 @@ export function App() {
     }, 480)
     return () => window.clearTimeout(timer)
   }, [isRpgBattle, setFoeAnim, setPlayerAnim])
+
+  const handleFishEncounter = useCallback((spot: FishingSpot, grade: ReelGrade = 'good', nextChain = fishingChain + 1) => {
+    if (rpgParty.every((m) => m.fainted || m.currentHp <= 0)) {
+      setMapBanner('Takımın bayıldı. Kalp simgeli şifa kampına git.')
+      return
+    }
+    if (encounterLocked.current) return
+    setFishingChain(nextChain)
+    setFishingBestChain(best => Math.max(best, nextChain))
+    const tier = fishingTierForChain(nextChain)
+    const speciesId = pickFishedSpecies(currentRegion.id, spot.speciesPool, nextChain, grade)
+    const base = findPokedexTemplate(speciesId)?.baseStats
+    const teamLevel = Math.max(...rpgParty.filter(m => !m.fainted).map(m => m.level))
+    const individual = rollWildIndividual(currentRegion, teamLevel, base, false, qaActive && qa.has('shiny'))
+    const boostedIvs = applyFishingChainIvs(individual.ivs, nextChain, grade)
+    const campShinyMult = campBuff ? (recipeById(campBuff.recipeId)?.shinyMultiplier ?? 1) : 1
+    const isShiny = rollFishingShiny(!!individual.shiny, nextChain, grade, campShinyMult * (tower.shinyCharm ? 2 : 1))
+    const target: PokemonInstance = {
+      ...createPokemonAtLevel(speciesId, individual.level, { caughtBiome: spot.label, ivs: boostedIvs }),
+      shiny: isShiny,
+    }
+    setSpecialKind(null)
+    setWildProgress(step => step === 'start' ? 'seen' : step)
+    const gradeLabel = grade === 'perfect' ? 'Mükemmel Çekiş' : 'Başarılı Çekiş'
+    const preset: OpponentPreset = {
+      id: `fish-${target.speciesId}`,
+      name: `Vahşi ${target.shiny ? 'Shiny ' : ''}${target.name}`,
+      title: `${spot.label} · Zincir ×${nextChain}`,
+      quote: `${spot.label} (${gradeLabel} · ${tier.label}) · Oltana ${target.shiny ? '✦ Shiny ' : ''}${target.name} (Lv.${target.level}) takıldı!`,
+      avatarType: 'rick',
+      defaultDifficulty: 'Easy',
+      team: [],
+    }
+    startRpgEncounter(
+      {
+        kind: 'wild',
+        regionId: currentRegion.id,
+        regionName: currentRegion.name,
+        rewardGold: wildGold(target, teamLevel),
+      },
+      [target],
+      preset,
+      'Easy',
+    )
+  }, [campBuff, currentRegion, fishingChain, qa, qaActive, rpgParty, startRpgEncounter, tower.shinyCharm])
+
+  const handleHarvestBerry = useCallback((berry: BerryBush) => {
+    setRpgParty(party => party.map(mon =>
+      mon.fainted || mon.currentHp <= 0
+        ? mon
+        : { ...mon, currentHp: Math.min(mon.maxHp, mon.currentHp + Math.max(1, Math.ceil(mon.maxHp * berry.healRatio))) },
+    ))
+    setInventory(inv => ({ ...inv, [berry.item]: inv[berry.item] + 1 }))
+    setBerries(pouch => addBerry(pouch, berry.berryId, 1))
+    const pct = Math.round(berry.healRatio * 100)
+    const bDef = berryDefById(berry.berryId)
+    const message = `${berry.name} toplandı · Takım +%${pct} HP · +1 ${berry.itemLabel} · +1 ${bDef.name}`
+    setMapBanner(message)
+    announce(message)
+  }, [])
+
+  const completedQuestsCount = useMemo(
+    () => Object.values(journal.entries).filter(e => e.finished).length,
+    [journal.entries],
+  )
+  const completedRegionsCount = useMemo(
+    () => WORLD_REGIONS.filter(r => explorationProgress(r, explored?.[r.id]?.tiles ?? []).complete).length,
+    [explored],
+  )
+  const totalMasteryCount = useMemo(
+    () => Object.values(mastery).reduce((sum, list) => sum + list.length, 0),
+    [mastery],
+  )
+  const pokedexCaughtCount = useMemo(
+    () => Object.values(pokedexDiscovery).filter(s => s === 'caught').length,
+    [pokedexDiscovery],
+  )
+  const shinyOwnedCount = useMemo(
+    () => [...rpgParty, ...pcBox].filter(m => m.shiny).length,
+    [pcBox, rpgParty],
+  )
+  const trainerCareerInput = useMemo<TrainerCareerInput>(() => ({
+    badges,
+    defeatedNpcIds,
+    completedQuests: completedQuestsCount,
+    pokedexCaughtCount,
+    masteredSpecies: masteredSpeciesCount(research),
+    completedRegions: completedRegionsCount,
+    masteryCount: totalMasteryCount,
+    towerBestFloor: tower.bestFloor,
+    eggsHatched,
+    fishingBestChain,
+    totalWins: trainerProfile.totalWins ?? 0,
+    shinyCount: shinyOwnedCount,
+  }), [
+    badges,
+    completedQuestsCount,
+    completedRegionsCount,
+    defeatedNpcIds,
+    eggsHatched,
+    fishingBestChain,
+    pokedexCaughtCount,
+    research,
+    shinyOwnedCount,
+    totalMasteryCount,
+    tower.bestFloor,
+    trainerProfile.totalWins,
+  ])
+  const trainerLevelInfo = useMemo(() => trainerLevelProgress(trainerCareerInput), [trainerCareerInput])
+  const trainerPerks = useMemo(() => trainerPerksForLevel(trainerLevelInfo.level), [trainerLevelInfo.level])
+  const presetLimit = TEAM_PRESET_LIMIT + trainerPerks.extraPresetSlot
+
+  const handleCookCampRecipe = useCallback((recipeId: CampBuffId): boolean => {
+    const cooked = cookRecipe(berries, recipeId)
+    if (!cooked) return false
+    const buff = trainerPerks.campExtraCharge > 0
+      ? { ...cooked.buff, remainingBattles: cooked.buff.remainingBattles + trainerPerks.campExtraCharge }
+      : cooked.buff
+    setBerries(cooked.pouch)
+    setCampBuff(buff)
+    const msg = `🍲 ${cooked.recipe.name} pişirildi · ${cooked.recipe.subtitle} (${buff.remainingBattles} savaş)`
+    setMapBanner(msg)
+    announce(msg)
+    return true
+  }, [berries, trainerPerks.campExtraCharge])
+
+  const handleAdoptEgg = useCallback((): boolean => {
+    if (eggs.length >= MAX_EGG_SLOTS) return false
+    const free = eggsHatched === 0 && eggs.length === 0
+    const cost = free ? 0 : EGG_CARE_COST
+    if (inventory.gold < cost) return false
+    const baseEgg = createMysteryEgg(currentRegion.id, `${currentRegion.name} Kampı`)
+    const egg = trainerPerks.eggStepDiscount > 0
+      ? { ...baseEgg, stepsRequired: Math.max(20, Math.round(baseEgg.stepsRequired * (1 - trainerPerks.eggStepDiscount))) }
+      : baseEgg
+    if (cost > 0) setInventory(inv => ({ ...inv, gold: Math.max(0, inv.gold - cost) }))
+    setEggs(list => [...list, egg])
+    const msg = `🥚 Yeni bölge yumurtası kuluçkaya alındı (${egg.stepsRequired} adım)!`
+    setMapBanner(msg)
+    announce(msg)
+    return true
+  }, [currentRegion.id, currentRegion.name, eggs.length, eggsHatched, inventory.gold, trainerPerks.eggStepDiscount])
+
+  const handleHatchEgg = useCallback((eggId: string) => {
+    const egg = eggs.find(e => e.id === eggId)
+    if (!egg || egg.stepsDone < egg.stepsRequired) return
+    const period = gameTimeAt(readCycleMs()).period
+    const { pokemon, origin } = hatchMysteryEgg(egg, currentRegion.id, period, tower.shinyCharm)
+    const addedTo: 'party' | 'pc' = rpgParty.length < 6 ? 'party' : 'pc'
+    if (addedTo === 'party') setRpgParty(party => [...party, pokemon])
+    else setPcBox(box => [pokemon, ...box])
+    setPokedexDiscovery(prev => ({ ...prev, [pokemon.speciesId]: 'caught' }))
+    setResearch(prev => recordResearchEvent(prev, pokemon.speciesId, 'caught'))
+    setEggs(list => list.filter(e => e.id !== eggId))
+    setEggsHatched(n => n + 1)
+    setHatchedResult({ egg, pokemon, origin, addedTo })
+  }, [currentRegion.id, eggs, readCycleMs, rpgParty.length, tower.shinyCharm])
+
+  // 4+ rozette Gezgin Efsanevi otomatik olarak dünyaya çıkar
+  useEffect(() => {
+    if (!playing || badges.length < ROAMING_MIN_BADGES || (roamingLegend && !roamingLegend.caught)) return
+    const caughtIds = [...rpgParty, ...pcBox].map(m => m.speciesId)
+    const spawned = spawnRoamingLegend(caughtIds)
+    if (spawned) setRoamingLegend(spawned)
+  }, [badges.length, pcBox, playing, roamingLegend, rpgParty])
+
+  const unlockedRegionIds = useMemo(
+    () => WORLD_REGIONS.filter((_reg, idx) => idx === 0 || regionGate(WORLD_REGIONS[idx - 1], badges).unlocked).map(r => r.id),
+    [badges],
+  )
+  const activeOutbreak = useMemo(
+    () => currentMassOutbreak(Date.now(), unlockedRegionIds),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [unlockedRegionIds, currentRegionId],
+  )
+
+  const handleHuntOutbreak = useCallback(() => {
+    if (rpgParty.every(m => m.fainted || m.currentHp <= 0)) {
+      setMapBanner('Takımın bayıldı. Önce şifa kampına uğra.')
+      return
+    }
+    if (encounterLocked.current) return
+    const teamLevel = Math.max(...rpgParty.filter(m => !m.fainted).map(m => m.level))
+    const { pokemon, isAlpha } = rollOutbreakEncounter(activeOutbreak, teamLevel, tower.shinyCharm)
+    setSpecialKind(null)
+    setWildProgress(step => step === 'start' ? 'seen' : step)
+    const preset: OpponentPreset = {
+      id: `outbreak-${pokemon.speciesId}`,
+      name: `${isAlpha ? 'Alfa ' : 'Sürü '}${pokemon.shiny ? 'Shiny ' : ''}${pokemon.name}`,
+      title: isAlpha ? 'Alfa Lideri' : 'Bölge Sürüsü',
+      quote: isAlpha
+        ? `🔥 Sürünün parlayan Alfa lideri ${pokemon.name} (Lv.${pokemon.level}) önüne çıktı!`
+        : `🔥 ${activeOutbreak.regionName} sürüsünden ${pokemon.shiny ? '✦ Shiny ' : ''}${pokemon.name} (Lv.${pokemon.level}) belirdi!`,
+      avatarType: 'rick',
+      defaultDifficulty: isAlpha ? 'Pro' : 'Easy',
+      team: [],
+    }
+    startRpgEncounter(
+      {
+        kind: 'wild',
+        regionId: currentRegion.id,
+        regionName: currentRegion.name,
+        rewardGold: wildGold(pokemon, teamLevel) + (isAlpha ? 90 : 25),
+      },
+      [pokemon],
+      preset,
+      isAlpha ? 'Pro' : 'Easy',
+    )
+  }, [activeOutbreak, currentRegion.id, currentRegion.name, rpgParty, startRpgEncounter, tower.shinyCharm])
+
+  const handleHuntRoaming = useCallback(() => {
+    if (!roamingLegend || roamingLegend.caught || roamingLegend.regionId !== currentRegion.id) return
+    if (rpgParty.every(m => m.fainted || m.currentHp <= 0)) {
+      setMapBanner('Takımın bayıldı. Önce şifa kampına uğra.')
+      return
+    }
+    if (encounterLocked.current) return
+    const mon = instantiateRoamingLegend(roamingLegend)
+    setSpecialKind(null)
+    setWildProgress(step => step === 'start' ? 'seen' : step)
+    const preset: OpponentPreset = {
+      id: `roaming-${mon.speciesId}`,
+      name: `Gezgin ${mon.name}`,
+      title: 'Gezgin Efsanevi',
+      quote: `✦ Gökyüzünden süzülen gizemli ${mon.name} (Lv.${mon.level}) belirdi! Hasarı bir sonraki karşılaşmaya taşınır.`,
+      avatarType: 'cynthia',
+      defaultDifficulty: 'Pro',
+      team: [],
+    }
+    startRpgEncounter(
+      {
+        kind: 'wild',
+        regionId: currentRegion.id,
+        regionName: currentRegion.name,
+        rewardGold: 450,
+      },
+      [mon],
+      preset,
+      'Pro',
+    )
+  }, [currentRegion.id, currentRegion.name, roamingLegend, rpgParty, startRpgEncounter])
+
+  // Faz 5: Apex Kulesi kat başlatma, yadigâr seçimi ve BP mağazası
+  const handleStartTowerFloor = useCallback(() => {
+    if (badges.length < TOWER_MIN_BADGES) {
+      setMapBanner(`Apex Kulesi kilitli · Açmak için ${TOWER_MIN_BADGES} rozet gerekir (${badges.length}/${TOWER_MIN_BADGES}).`)
+      setTowerOpen(false)
+      return
+    }
+    if (rpgParty.every(m => m.fainted || m.currentHp <= 0)) {
+      setMapBanner('Takımın bayıldı. Önce şifa kampına uğra.')
+      return
+    }
+    if (encounterLocked.current) return
+    const floor = tower.currentFloor + 1
+    const baseLevel = Math.max(...rpgParty.filter(m => !m.fainted).map(m => m.level))
+    const { team, title, isBoss } = buildTowerTeam(floor, baseLevel)
+    const reward = towerRewardForFloor(floor)
+    setTowerOpen(false)
+    const preset: OpponentPreset = {
+      id: `tower-floor-${floor}`,
+      name: isBoss ? `Kule Şampiyonu (Kat ${floor})` : `Kule Meydan Okuyanı #${floor}`,
+      title,
+      quote: isBoss
+        ? `👑 Apex Kulesi ${floor}. Kat Şampiyonu karşına çıktı! (${tower.relics.length} yadigâr aktif)`
+        : `🏛️ Apex Kulesi ${floor}. Kat savaşı başlıyor!`,
+      avatarType: isBoss ? 'cynthia' : 'red',
+      defaultDifficulty: isBoss ? 'Master' : 'Pro',
+      team: [],
+    }
+    startRpgEncounter(
+      {
+        kind: 'npc',
+        regionId: currentRegion.id,
+        regionName: 'Apex Kulesi',
+        rewardGold: reward.gold,
+      },
+      team,
+      preset,
+      isBoss ? 'Master' : 'Pro',
+    )
+    if (tower.relics.length > 0) {
+      setPlayerTeam(prev => applyTowerRelicsToParty(prev, tower.relics))
+    }
+  }, [badges.length, currentRegion.id, rpgParty, startRpgEncounter, tower.currentFloor, tower.relics])
+
+  const handlePickTowerRelic = useCallback((relicId: TowerRelicId) => {
+    setTower(prev => ({
+      ...prev,
+      relics: prev.relics.includes(relicId) ? prev.relics : [...prev.relics, relicId].slice(0, 4),
+    }))
+    setTowerPendingRelic(false)
+  }, [])
+
+  const handleBuyTowerItem = useCallback((itemId: TowerShopItem['id']): boolean => {
+    const item = TOWER_SHOP_ITEMS.find(i => i.id === itemId)
+    if (!item || tower.points < item.cost) return false
+    if (itemId === 'shinyCharm' && tower.shinyCharm) return false
+    setTower(prev => ({
+      ...prev,
+      points: Math.max(0, prev.points - item.cost),
+      shinyCharm: itemId === 'shinyCharm' ? true : prev.shinyCharm,
+    }))
+    if (itemId === 'masterball') setInventory(inv => ({ ...inv, masterball: inv.masterball + 1 }))
+    if (itemId === 'evoCrystal') setInventory(inv => ({ ...inv, evoCrystal: inv.evoCrystal + 1 }))
+    if (itemId === 'skillShard') setInventory(inv => ({ ...inv, skillShard: inv.skillShard + 1 }))
+    return true
+  }, [tower.points, tower.shinyCharm])
+
+  // Faz 6: %100 Bölge Keşfi Gizli Sunak Hazinesi
+  const handleClaimSecretShrine = useCallback((regionId: string) => {
+    if (claimedSecretShrines.includes(regionId)) return
+    const reward = SECRET_SHRINE_REWARDS[regionId] ?? SECRET_SHRINE_REWARDS['verdant-meadow']
+    setClaimedSecretShrines(list => [...list, regionId])
+    setInventory(inv => ({
+      ...inv,
+      gold: inv.gold + reward.gold,
+      evoCrystal: inv.evoCrystal + reward.evoCrystal,
+      skillShard: inv.skillShard + reward.skillShard,
+      summonShard: inv.summonShard + (reward.summonShard ?? 0),
+      masterball: inv.masterball + reward.masterball,
+    }))
+    soundEngine.playLevelUp()
+    const parts = [
+      `+${reward.gold} G`,
+      reward.evoCrystal ? `+${reward.evoCrystal} Kristal` : '',
+      reward.skillShard ? `+${reward.skillShard} Beceri` : '',
+      reward.summonShard ? `+${reward.summonShard} Çağırma Parçası` : '',
+      reward.masterball ? '+1 Master Ball!' : '',
+    ].filter(Boolean)
+    const msg = `✨ ${reward.label} açıldı! ${parts.join(' · ')}`
+    setMapBanner(msg)
+    announce(msg)
+  }, [claimedSecretShrines])
+
+  // Faz 7: Hayalet Takım Düellosu
+  const handleStartGhostDuel = useCallback((ghostTrainerName: string, ghostTeam: PokemonInstance[]) => {
+    if (rpgParty.every(m => m.fainted || m.currentHp <= 0)) {
+      setMapBanner('Takımın bayıldı. Önce şifa kampına uğra.')
+      return
+    }
+    if (encounterLocked.current) return
+    setTrainerCardOpen(false)
+    const preset: OpponentPreset = {
+      id: `ghost-${Date.now()}`,
+      name: `Hayalet ${ghostTrainerName}`,
+      title: 'Hayalet Takım Düellosu',
+      quote: `🃏 ${ghostTrainerName} adlı eğitmenin kayıtlı takımıyla düello başlıyor!`,
+      avatarType: 'cynthia',
+      defaultDifficulty: 'Pro',
+      team: [],
+    }
+    startRpgEncounter(
+      {
+        kind: 'npc',
+        regionId: currentRegion.id,
+        regionName: 'Hayalet Arena',
+        rewardGold: 220,
+      },
+      ghostTeam,
+      preset,
+      'Pro',
+    )
+  }, [currentRegion.id, rpgParty, startRpgEncounter])
 
   const traceSeed = hash32(`${saveId}:${traces.trips}`)
   const startTrace = (speciesId: string, giftIndex: number, supported: boolean) => {
@@ -1182,7 +2088,8 @@ export function App() {
     if (site && journal.entries[site.id]) avoid.push(site)
     const route = planTrail(currentRegion, playerPos, { sourceId: 'trace', speciesId, period, now, length: 4, avoid })
     if (!route) return 'Burada yol yok. Açık bir alana yürüyüp tekrar dene.'
-    const individual = rollWildIndividual(currentRegion, Math.max(...ready.map(m => m.level)), target.mon.baseStats)
+    const wildShinyMult = (campBuff ? (recipeById(campBuff.recipeId)?.shinyMultiplier ?? 1) : 1) * (tower.shinyCharm ? 2 : 1)
+    const individual = rollWildIndividual(currentRegion, Math.max(...ready.map(m => m.level)), target.mon.baseStats, false, false, wildShinyMult)
     if (gift) individual.ivs = traceIvs(gift, individual.ivs, () => rollWildIvs(target.mon.baseStats, individual.shiny))
     setTrail({ ...route, trace, individual })
     setBagModalMode(null)
@@ -1211,12 +2118,13 @@ export function App() {
           return (when === 'both' || when === period) && returnEligible(entry, Date.now(), currentRegion.id).eligible
         })
       fromTrail.current = !!forced && !evt
+      const wildShinyMult = (campBuff ? (recipeById(campBuff.recipeId)?.shinyMultiplier ?? 1) : 1) * (tower.shinyCharm ? 2 : 1)
       let target: PokemonInstance
       const source = forced ?? remembered
       if (source) {
         const savedIndividual = evt?.individual ?? forced?.individual ?? remembered
         const base = findPokedexTemplate(source.speciesId)?.baseStats
-        const individual = savedIndividual ?? rollWildIndividual(currentRegion, teamLevel, base, false, qaActive && qa.has('shiny'))
+        const individual = savedIndividual ?? rollWildIndividual(currentRegion, teamLevel, base, false, qaActive && qa.has('shiny'), wildShinyMult)
         const shiny = !!individual.shiny
         const ivs = individual.ivs ?? rollWildIvs(base, shiny)
         if (evt && !evt.individual) {
@@ -1231,7 +2139,7 @@ export function App() {
           uid: source.uid, shiny, shieldBreaks: evt?.individual?.shieldBreaks ?? remembered?.shieldBreaks,
         }
       } else {
-        target = rollWildPokemonForRegion(currentRegion, isShrine, teamLevel, period, qaActive && qa.has('shiny'))
+        target = rollWildPokemonForRegion(currentRegion, isShrine, teamLevel, period, qaActive && qa.has('shiny'), wildShinyMult)
       }
       if (forced?.trace) {
         const next = spendTrace(traces, forced.trace)
@@ -1278,7 +2186,7 @@ export function App() {
       )
       return true
     },
-    [currentRegion, readCycleMs, rpgParty, startRpgEncounter, wildMemory, traces, qaActive, qa],
+    [campBuff, currentRegion, readCycleMs, rpgParty, startRpgEncounter, tower.shinyCharm, wildMemory, traces, qaActive, qa],
   )
 
   // Ödül ve çağrı hakkı, sonuç gösterilmeden önce aynı kayıt içinde kesinleşir.
@@ -1319,7 +2227,30 @@ export function App() {
     if (!q) return false
     if (command.type === 'claim') {
       const payout = claim(current, q, inventory)
-      return !!payout && commitJournal(payout.journal, payout.inventory)
+      if (!payout) return false
+      const prize = payout.inventory.gold - inventory.gold
+      const softCap = softLevelCapForBadges(badges.length)
+      const qXp = reward(q).xp
+      const xpResults = rpgParty.map(mon => applyBonusXp(mon, qXp, softCap))
+      const updatedParty = xpResults.map(r => r.pokemon)
+      const ok = commitJournal(payout.journal, payout.inventory)
+      if (ok) {
+        if (xpResults.some(r => r.gained > 0)) {
+          setRpgParty(updatedParty)
+          if (xpResults.some(r => r.pokemon.level > (rpgParty.find(m => m.uid === r.pokemon.uid)?.level ?? r.pokemon.level))) {
+            soundEngine.playLevelUp()
+          }
+          for (const r of xpResults) {
+            if (r.evolution) {
+              markPokedex(r.pokemon.speciesId, 'caught')
+              setEvoCeremony(cur => cur ?? r.evolution)
+            }
+          }
+          setPendingEvolutions(xpResults.filter(r => r.needsChoice).map(r => r.pokemon.uid))
+        }
+        announce(`Ödül alındı: ${q.title} · +${prize} G · +${qXp} XP`)
+      }
+      return ok
     }
     if (command.type === 'decline') {
       const next = decline(current, q)
@@ -1347,6 +2278,13 @@ export function App() {
 
   const handleChallengeNpc = useCallback(
     (npc: MapNpc) => {
+      if (npc.role === 'boss') {
+        const bossGate = bossChallengeGate(currentRegion, defeatedNpcIds, badges)
+        if (!bossGate.unlocked) {
+          setMapBanner(bossGate.reason)
+          return
+        }
+      }
       if (rpgParty.every((m) => m.fainted || m.currentHp <= 0)) {
         setMapBanner('Savaştan önce kalp simgeli kampta takımını iyileştir.')
         return
@@ -1368,6 +2306,8 @@ export function App() {
         defaultDifficulty: npc.role === 'boss' ? 'Master' : 'Pro',
         team: [],
       }
+      const masteryRegionId = npc.role === 'boss' && rematch && badges.includes(currentRegion.badgeId)
+        ? currentRegion.id : undefined
       startRpgEncounter(
         {
           kind: npc.role === 'boss' ? 'boss' : 'npc',
@@ -1376,6 +2316,7 @@ export function App() {
           npcId: npc.id,
           npcName: npc.name,
           rematch,
+          masteryRegionId,
           ...trainerRewards(npc, rematch),
         },
         foeMons,
@@ -1383,8 +2324,50 @@ export function App() {
         npc.role === 'boss' ? 'Master' : 'Pro',
       )
     },
-    [currentRegion.id, currentRegion.name, currentRegion.badgeId, badges, seasons, defeatedNpcIds, rpgParty, startRpgEncounter],
+    [currentRegion, badges, seasons, defeatedNpcIds, rpgParty, startRpgEncounter],
   )
+
+  const startWatchBattle = useCallback(() => {
+    if (rpgParty.every(m => m.fainted || m.currentHp <= 0)) {
+      setMapBanner('Savaştan önce kalp simgeli kampta takımını iyileştir.')
+      return
+    }
+    const round = watch.round
+    if (round >= WATCH_ROUNDS) return
+    const region = watchRegion(round)
+    const leader = region.npcs.find(npc => npc.role === 'boss')
+    if (!leader) return
+    const modifier = watchModifier(round)
+    const foeMons = leader.teamSpec.map((spec, idx) => {
+      const mon = createPokemonAtLevel(spec.speciesId, spec.level, { revealed: idx === 0 })
+      return idx === 0 ? { ...mon, shield: 2, maxShield: 2, masterPhase: 1 as const } : mon
+    })
+    const preset: OpponentPreset = {
+      id: leader.id,
+      name: leader.name,
+      title: leader.title,
+      quote: leader.quote,
+      avatarType: 'cynthia',
+      defaultDifficulty: 'Master',
+      team: [],
+    }
+    setWatchOpen(false)
+    startRpgEncounter(
+      {
+        kind: 'boss',
+        regionId: region.id,
+        regionName: region.name,
+        npcId: leader.id,
+        npcName: leader.name,
+        rematch: true,
+        rewardGold: 0,
+        watch: { round, modifier },
+      },
+      foeMons,
+      preset,
+      'Master',
+    )
+  }, [rpgParty, startRpgEncounter, watch.round])
 
   const handleHealParty = useCallback((regionId: string, x: number, y: number) => {
     soundEngine.playSendOut()
@@ -1393,14 +2376,14 @@ export function App() {
     setMapBanner('Takımın iyileşti. PP ve tek kullanımlık eşyalar yenilendi.')
   }, [])
 
-  const repairCost = shieldRepairCost(rpgParty)
+  const repairCost = effectiveRepairCost(shieldRepairCost(rpgParty), trainerLevelInfo.level)
   const repairedParty = useRef<PokemonInstance[] | null>(null)
   const handleRepair = (uid?: string) => {
     if (screen !== 'map' || currentRegion.tiles[playerPos.y]?.[playerPos.x] !== 'heal' ||
       encounterLocked.current || repairedParty.current === rpgParty) return
     const selected = rpgParty.find(m => m.uid === uid)
     if (uid && !selected) return
-    const cost = selected ? individualRepairCost(selected) : repairCost
+    const cost = selected ? effectiveRepairCost(individualRepairCost(selected), trainerLevelInfo.level) : repairCost
     if (!cost || inventory.gold < cost) return
     repairedParty.current = rpgParty
     setInventory(inv => ({ ...inv, gold: inv.gold - cost }))
@@ -1434,6 +2417,15 @@ export function App() {
 
       setPlayerPos({ x: nx, y: ny })
       setJournal(walk(book.current, currentRegion.id, tile, nx, ny, gameTimeAt(readCycleMs()).period))
+      setEggs(prev => {
+        if (!prev.length) return prev
+        const { next, ready } = stepEggs(prev, 1)
+        if (ready && prev.find(e => e.id === ready.id)!.stepsDone < ready.stepsRequired) {
+          setMapBanner('🥚 Gizemli Yumurta çatlamaya hazır! Aşağıdaki bildirime veya kampa tıkla!')
+          soundEngine.playCatch()
+        }
+        return next
+      })
 
       const now = Date.now()
       const active = naturalEventRef.current
@@ -1531,7 +2523,8 @@ export function App() {
           const planned = planTrail(currentRegion, { x: nx, y: ny }, { now, period })
           if (planned) {
             const teamLevel = Math.max(1, ...rpgParty.filter(m => !m.fainted).map(m => m.level))
-            const target = rollWildPokemonForRegion(currentRegion, false, teamLevel, period)
+            const wildShinyMult = (campBuff ? (recipeById(campBuff.recipeId)?.shinyMultiplier ?? 1) : 1) * (tower.shinyCharm ? 2 : 1)
+            const target = rollWildPokemonForRegion(currentRegion, false, teamLevel, period, false, wildShinyMult)
             setTrail({ ...planned, speciesId: target.speciesId, individual: {
               level: target.level, shiny: !!target.shiny, ivs: target.ivs!,
             } })
@@ -1557,26 +2550,92 @@ export function App() {
       readCycleMs,
       rpgParty,
       worldMarks,
+      campBuff,
+      tower.shinyCharm,
     ],
   )
 
+  const handleClaimRoadmapMilestone = useCallback((milestoneId: string): boolean => {
+    const snapshot: RoadmapSnapshot = {
+      badges,
+      defeatedNpcIds,
+      journal: book.current,
+      exploration: exploration.current,
+      mastery,
+      pokedexCaughtCount: Object.values(pokedexDiscovery).filter(s => s === 'caught').length,
+      towerBestFloor: tower.bestFloor,
+      claimedSecretShrines,
+    }
+    const result = claimRoadmapMilestone(milestoneId, claimedMilestones, snapshot, inventory)
+    if (!result) return false
+    setClaimedMilestones(result.claimed)
+    setInventory(result.inventory)
+    soundEngine.playLevelUp()
+    const msg = `Yol haritası ödülü alındı · ${result.reward.label}`
+    setMapBanner(msg)
+    announce(msg)
+    return true
+  }, [badges, claimedMilestones, claimedSecretShrines, defeatedNpcIds, inventory, mastery, pokedexDiscovery, tower.bestFloor])
+
   const awardBattle = useCallback((
-    team: PokemonInstance[], foes: PokemonInstance[], encounter: RpgEncounterContext, caught = false,
+    team: PokemonInstance[], foes: PokemonInstance[], encounter: RpgEncounterContext, caught = false, activeUid?: string,
   ) => {
+    consumeBattleMeal()
+    const beforeReady = new Set(quests.filter(q => questStatus(book.current, q) === 'ready').map(q => q.id))
+    const cleanVictory = team.every(m => !m.fainted && m.currentHp > 0)
     const updated = victory(book.current, encounter.regionId, {
       wild: encounter.kind === 'wild', caught, boss: encounter.kind === 'boss', shrine: !!encounter.fromShrine,
       species: foes[0].speciesId, team: participants.current.size >= 2,
-      clean: team.every(m => !m.fainted && m.currentHp > 0), noItems: !Object.values(spent.current).some(Boolean),
+      clean: cleanVictory, noItems: !Object.values(spent.current).some(Boolean),
     })
+    const encounterRegion = WORLD_REGIONS.find(r => r.id === encounter.regionId)
+    const regionOrder = encounter.regionName === 'Apex Kulesi'
+      ? MAX_DROP_REGION_ORDER
+      : (encounterRegion?.order ?? 1)
+    const attackerLevel = resolveDropAttackerLevel(team, participants.current, activeUid)
+    const foeLevel = foes.length ? Math.max(...foes.map(f => f.level)) : 1
+    const eligibleForStreak = !encounter.rematch && attackerLevel - foeLevel <= 3
+    const nextStreak = eligibleForStreak ? winStreak + 1 : winStreak
+    if (eligibleForStreak) setWinStreak(nextStreak)
+    setTrainerProfile(prev => ({
+      ...prev,
+      totalWins: (prev.totalWins ?? 0) + 1,
+      bestWinStreak: Math.max(prev.bestWinStreak ?? 0, nextStreak),
+    }))
+    const firstSpeciesCatch = caught && !!foes[0] && pokedexDiscovery[foes[0].speciesId] !== 'caught'
+    const softCap = softLevelCapForBadges(badges.length)
     const benchShare = benchShareFor(badges.length)
     const results = team.map(mon => {
       const base = persistentForm(mon, rpgParty)
-      return levelAfterBattle(base, foes, encounter, participants.current.has(mon.uid), caught, benchShare)
+      return levelAfterBattle(base, foes, encounter, participants.current.has(mon.uid), caught, benchShare, {
+        softCap,
+        firstSpeciesCatch,
+        cleanVictory,
+        winStreak: eligibleForStreak ? nextStreak : 0,
+      })
     })
+    const anySoftCapped = results.some(r => r.softCapApplied)
     const party = results.map(r => r.pokemon)
     setJournal(recordPartner(updated, party, encounter.regionId, participants.current))
+    const readyNow = quests.filter(q => questStatus(updated, q) === 'ready' && !beforeReady.has(q.id))
+    if (readyNow.length) announce('Görev teslime hazır: ' + readyNow.map(q => q.title).join(', '))
     setPendingEvolutions(results.filter(r => r.needsChoice).map(r => r.pokemon.uid))
     const changes: string[] = []
+    let earnedMasteryLabels: string[] = []
+    if (encounter.masteryRegionId) {
+      const bagKeys = ['potion', 'superPotion', 'hyperPotion', 'revive'] as const
+      const bagUsed = bagKeys.some(key => (spent.current[key] ?? 0) > 0)
+      const earned = evaluateMastery({ party: startingParty.current, bagUsed, shieldLost: playerShieldLost.current })
+      const { next, added } = recordMastery(mastery, encounter.masteryRegionId, earned)
+      if (added.length) {
+        setMastery(next)
+        const regionName = WORLD_REGIONS.find(r => r.id === encounter.masteryRegionId)?.name ?? ''
+        const labels = added.map(id => MASTERY_RULES.find(rule => rule.id === id)?.label ?? id)
+        earnedMasteryLabels = labels
+        changes.push(`Ustalık: ${labels.join(', ')}`)
+        announce(`${regionName} ustalık sınavı: ${labels.join(', ')} tamamlandı.`)
+      }
+    }
     const levelUps: LevelUpEntry[] = []
     for (const [i, result] of results.entries()) {
       if (result.evolution) {
@@ -1602,12 +2661,27 @@ export function App() {
     }
 
     const { npcId, rewardBadge, rewardShards = 0, rewardCrystals = 0, rewardMasterball = 0 } = encounter
-    const gold = caught ? 0 : encounter.rewardGold
+    const streakInfo = eligibleForStreak ? winStreakBonus(nextStreak) : { xpMult: 1, goldMult: 1, tier: 0 as const }
+    const baseGold = caught ? 0 : encounter.rewardGold
+    const cleanGoldBonus = !caught && cleanVictory && eligibleForStreak ? Math.round(baseGold * 0.1) : 0
+    const streakGoldBonus = !caught && streakInfo.goldMult > 1 ? Math.round(baseGold * (streakInfo.goldMult - 1)) : 0
+    const discoveryGoldBonus = firstSpeciesCatch ? firstCatchGoldBonus(regionOrder) : 0
+    const gold = baseGold + cleanGoldBonus + streakGoldBonus + discoveryGoldBonus
     if (npcId && !encounter.rematch) setDefeatedNpcIds(ids => [...ids, npcId])
     if (rewardBadge) setBadges(ids => [...ids, rewardBadge.id])
-    const drop = wildDrop(encounter.kind, dropTrial)
-    if (gold || rewardBadge || rewardMasterball || drop) {
-      setInventory(inv => ({ ...inv, ...(drop && { [drop]: inv[drop] + 1 }), gold: inv.gold + gold,
+    const dropMultiplier = dropLevelGapMultiplier(attackerLevel, foeLevel)
+    const drop = battleDrop(encounter.kind, true, Math.random, {
+      fromShrine: encounter.fromShrine,
+      regionOrder,
+      attackerLevel,
+      foeLevel,
+      rematch: encounter.rematch,
+      bonusMult: trainerPerks.dropBonusMult,
+    })
+    const bonusGold = isGoldDrop(drop) ? GOLD_DROP_AMOUNT[drop] : 0
+    const itemDrop = drop && !isGoldDrop(drop) ? drop : null
+    if (gold || bonusGold || rewardBadge || rewardMasterball || itemDrop) {
+      setInventory(inv => ({ ...inv, ...(itemDrop && { [itemDrop]: inv[itemDrop] + 1 }), gold: inv.gold + gold + bonusGold,
         skillShard: inv.skillShard + rewardShards, evoCrystal: inv.evoCrystal + rewardCrystals,
         masterball: inv.masterball + rewardMasterball }))
     }
@@ -1617,13 +2691,73 @@ export function App() {
     if (gold) rewards.unshift(`+${gold} Altın`)
     if (rewardBadge) changes.push(rewardBadge.name, '+' + rewardShards + ' Beceri Parçası', '+' + rewardCrystals + ' Evrim Kristali')
     if (rewardMasterball) changes.push('+' + rewardMasterball + ' Master Ball')
-    const region = rewardBadge && WORLD_REGIONS.find(r => r.id === encounter.regionId)
-    if (region) changes.push(regionGate(region, [...badges, region.badgeId]).goal)
+    const region = rewardBadge && encounterRegion
+    const gateNote = region ? regionGate(region, [...badges, region.badgeId]).goal : ''
+    if (gateNote) changes.push(gateNote)
     const costs = battleReceipt(startingStock.current, spent.current, startingParty.current, team, drop)
     const summary = [[...rewards, ...changes].join(' · '), costs].filter(Boolean).join('\n')
     setMapBanner(summary)
-    return { party, summary }
-  }, [badges, emitVfx, markPokedex, rpgParty, setJournal])
+    const badgesAfter = rewardBadge && !badges.includes(rewardBadge.id) ? [...badges, rewardBadge.id] : badges
+    const gate = encounterRegion ? regionGate(encounterRegion, badgesAfter) : undefined
+    const report = encounter.kind === 'boss' && !encounter.rematch
+      ? buildSeasonReport({
+          encounter,
+          region: encounterRegion,
+          nextRegion: gate?.next,
+          badgesAfter,
+          totalRegions: WORLD_REGIONS.length,
+          gold,
+          partyResults: results.map((res, i) => ({
+            before: team[i],
+            after: res.pokemon,
+            gained: res.gained,
+            learnedNames: res.learned.map(id => getMoveById(id)?.name ?? id),
+            evolvedTo: res.evolution?.to.name,
+          })),
+          teamBeforeBattle: startingParty.current,
+          teamAfterBattle: team,
+          initialStock: startingStock.current,
+          spent: spent.current,
+          masteryLabels: earnedMasteryLabels,
+          drop,
+        })
+      : null
+    const outcomeNotes: string[] = []
+    if (earnedMasteryLabels.length) outcomeNotes.push(`Ustalık: ${earnedMasteryLabels.join(', ')}`)
+    if (gateNote) outcomeNotes.push(gateNote)
+    if (firstSpeciesCatch) outcomeNotes.push(`Yeni Tür Keşfi! Tam XP ve +${discoveryGoldBonus} G bonus.`)
+    if (cleanVictory && eligibleForStreak && !caught) outcomeNotes.push('Temiz Zafer bonusu: +%15 XP · +%10 Altın')
+    if (eligibleForStreak && streakInfo.tier > 0) {
+      outcomeNotes.push(`Galibiyet Serisi (${nextStreak}): +%${Math.round((streakInfo.xpMult - 1) * 100)} XP${streakInfo.goldMult > 1 ? ' · +%10 Altın' : ''}`)
+    }
+    if (encounter.rematch) outcomeNotes.push(`Rövanş: ganimet şansı %${Math.round(REMATCH_DROP_MULTIPLIER * 100)} (Seviye Şekeri ve Özel Küre düşmez).`)
+    if (anySoftCapped) outcomeNotes.push(`Rozet Seviye Eşiği (Lv.${softCap}) · XP %15 · Yeni rozetle sınır yükselir.`)
+    if (dropMultiplier < 1) {
+      const gap = attackerLevel - foeLevel
+      outcomeNotes.push(`Seviye farkı (+${gap}) nedeniyle ganimet şansı %${Math.round(dropMultiplier * 100)} uygulandı.`)
+    }
+    const outcomeReport = buildBattleVictoryOutcome({
+      encounter,
+      caught,
+      subtitle: !caught && encounter.kind === 'wild' && foes[0] ? `Vahşi ${foes[0].name} yenildi` : undefined,
+      gold,
+      drop,
+      initialStock: startingStock.current,
+      spent: spent.current,
+      partyResults: results.map((res, i) => ({
+        before: team[i],
+        after: res.pokemon,
+        gained: res.gained,
+        learnedNames: res.learned.map(id => getMoveById(id)?.name ?? id),
+        evolvedTo: res.evolution?.to.name,
+        participated: participants.current.has(team[i].uid),
+      })),
+      teamBeforeBattle: startingParty.current,
+      teamAfterBattle: team,
+      notes: outcomeNotes,
+    })
+    return { party, summary, report, outcomeReport }
+  }, [badges, consumeBattleMeal, emitVfx, markPokedex, mastery, pokedexDiscovery, rpgParty, setJournal, trainerPerks.dropBonusMult, winStreak])
 
   const closeWild = useCallback((uid: string) => {
     setWildMemory(list => list.filter(entry => entry.uid !== uid))
@@ -1660,12 +2794,15 @@ export function App() {
       if (specialEncounter?.completed && specialEncounter.uid === target.uid) return
 
       busyRef.current = true
+      if (ball !== 'masterball') setLastUsedBall(ball)
       setBagModalMode(null)
       setPhase('ANIMATING')
       spent.current[ball] = (spent.current[ball] ?? 0) + 1
       setInventory((inv) => ({ ...inv, [ball]: Math.max(0, inv[ball] - 1) }))
 
-      const chance = calculateCatchChance(target, ball)
+      const activeMealBonus = campBuff ? (recipeById(campBuff.recipeId)?.catchBonus ?? 0) : 0
+      const baseChance = calculateCatchChance(target, ball)
+      const chance = ball === 'masterball' ? 100 : Math.min(99, Math.round(baseChance + activeMealBonus * 100 + trainerPerks.catchBonusPct))
       const ballLabel =
         ball === 'masterball'
           ? 'Master Ball'
@@ -1686,7 +2823,7 @@ export function App() {
         text: `Vahşi ${target.name} üzerine ${ballLabel} fırlattın!`,
       })
       const caught = Math.random() * 100 <= chance
-      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+      const reduced = prefersReducedMotion()
       if (!reduced) {
         emitVfx('catch', 'foe', { uid: target.uid, capture: { ball, caught } })
         soundEngine.playBallThrow()
@@ -1694,11 +2831,12 @@ export function App() {
       }
       if (caught) soundEngine.playCatch()
       else soundEngine.playSendOut()
-      await sleep(reduced ? 320 : CAPTURE_MS.end - CAPTURE_MS.verdict)
+      await sleep(reduced ? 320 : captureDuration(caught) - CAPTURE_MS.verdict)
       if (!reduced) setVfxEvents(events => events.filter(event => event.kind !== 'catch'))
       if (caught) {
         settled.current = true
         setCapturedBall(ball)
+        setResearch(prev => recordResearchEvent(prev, target.speciesId, 'caught'))
         setWildProgress('caught')
         closeWild(target.uid)
 
@@ -1728,18 +2866,30 @@ export function App() {
         if (target.speciesId !== capturedMon.speciesId) {
           setFoeTeam(team => team.map(mon => mon.uid === target.uid ? capturedMon : mon))
         }
-        const { party, summary } = awardBattle(playerTeam, [capturedMon], rpgEncounter, true)
+        const { party, summary, outcomeReport } = awardBattle(
+          playerTeam,
+          [capturedMon],
+          rpgEncounter,
+          true,
+          playerTeam[playerActiveIndex]?.uid,
+        )
         if (party.length < 4) setRpgParty([...party, capturedMon])
         else {
           setRpgParty(party)
           setPcBox(box => [...box, capturedMon])
         }
         const quality = ivQuality(capturedMon.ivs)
+        const locationLabel = party.length < 4 ? 'Takıma eklendi' : `PC ${pcBox.length + 1} konumuna gönderildi`
         const message = [`${capturedMon.shiny ? '✦ Shiny ' : ''}${capturedMon.name} yakalandı! IV %${quality.percent} · ${quality.label}`,
           capturedMon.shiny && `${quality.perfect} stat 31/31`,
-          party.length < 4 ? 'Takıma eklendi' : `PC ${pcBox.length + 1} konumuna gönderildi`, summary].filter(Boolean).join(' · ')
+          locationLabel, summary].filter(Boolean).join(' · ')
         setMapBanner(message)
         setCatchSummary(summary)
+        setBattleOutcome({
+          ...outcomeReport,
+          title: `${capturedMon.shiny ? '✦ Shiny ' : ''}${capturedMon.name} yakalandı!`,
+          subtitle: locationLabel,
+        })
         // Yakalama da savaş kadar iz bırakır: haritada element işareti oluşur.
         if (rpgEncounter.kind === 'wild') {
           const catchMark = markFromElements(playerElements.current)
@@ -1782,6 +2932,8 @@ export function App() {
     },
     [
       appendLog,
+      campBuff,
+      trainerPerks.catchBonusPct,
       emitVfx,
       takeFoeTurn,
       closeWild,
@@ -1815,6 +2967,11 @@ export function App() {
     partyIdx: number,
   ) => {
     if (inventory[itemKey] <= 0) return
+    if (screen === 'rpg-battle' && rpgEncounter?.watch?.modifier === 'no-bag') {
+      setBagModalMode(null)
+      appendLog({ turn, side: 'system', kind: 'status', text: 'Fener Nöbeti · Çanta bu turda kapalı.' })
+      return
+    }
     if (screen === 'rpg-battle' && (busyRef.current || phase !== 'IDLE')) return
     const targetList = screen === 'rpg-battle' ? playerTeam : rpgParty
     const mon = targetList[partyIdx]
@@ -1856,18 +3013,50 @@ export function App() {
     await takeFoeTurn(updatedList, playerActiveIndex)
   }
 
-  const handleBuyItem = (itemKey: keyof Omit<InventoryState, 'gold'>, cost: number) => {
-    if (screen !== 'map' || shopEntry(itemKey)?.cost !== cost || inventory.gold < cost) return
+  const handleUseXpCandy = (itemKey: XpCandyKey, partyIdx: number, count = 1) => {
+    if (screen !== 'map' || inventory[itemKey] <= 0) return
+    const mon = rpgParty[partyIdx]
+    if (!mon) return
+    const softCap = softLevelCapForBadges(badges.length)
+    const allowed = Math.min(Math.max(1, Math.floor(count)), inventory[itemKey])
+    const result = allowed > 1 ? applyXpCandyBatch(mon, itemKey, allowed, softCap) : (() => {
+      const single = applyXpCandy(mon, itemKey, softCap)
+      return single ? { ...single, used: 1 } : null
+    })()
+    if (!result) {
+      setMapBanner(`${mon.name} rozet seviye eşiğine (Lv.${softCap}) ulaştı. Önce yeni bir rozet kazan.`)
+      return
+    }
+    if (result.levelsGained > 0) soundEngine.playLevelUp()
+    else soundEngine.playSendOut()
+    setInventory((inv) => ({ ...inv, [itemKey]: Math.max(0, inv[itemKey] - result.used) }))
+    setRpgParty((p) => p.map((m, i) => (i === partyIdx ? result.pokemon : m)))
+    setJournal(recordPartner(book.current, [result.pokemon]))
+    const learned = result.learned.map(id => getMoveById(id)?.name ?? id)
+    setMapBanner([
+      `${mon.name}${result.used > 1 ? ` (×${result.used})` : ''} +${result.gainedXp} XP`,
+      result.levelsGained > 0 ? `Lv.${result.pokemon.level}` : '',
+      result.cappedByBadge ? `Rozet eşiğine (Lv.${softCap}) ulaştı` : '',
+      learned.length ? `Yeni hamle · ${learned.join(', ')}` : '',
+    ].filter(Boolean).join(' · '))
+  }
+
+  const handleBuyItem = (itemKey: ShopKey, cost: number, count = 1) => {
+    const qty = Number.isInteger(count) && count >= 1 && count <= 99 ? count : 1
+    const entry = shopEntry(itemKey)
+    const discounted = entry ? effectiveShopCost(entry.cost, trainerLevelInfo.level) : -1
+    const charge = discounted * qty
+    if (screen !== 'map' || !entry || (cost !== discounted && cost !== entry.cost) || !isShopItemUnlocked(itemKey, badges.length) || charge <= 0 || inventory.gold < charge) return
     soundEngine.playClick()
     setJournal(advance(book.current, currentRegion.id, { buy: true }))
-    setInventory((inv) => inv.gold < cost ? inv : ({
+    setInventory((inv) => inv.gold < charge ? inv : ({
       ...inv,
-      gold: inv.gold - cost,
-      [itemKey]: inv[itemKey] + 1,
+      gold: inv.gold - charge,
+      [itemKey]: inv[itemKey] + qty,
     }))
   }
 
-  const handleSellItem = (itemKey: keyof Omit<InventoryState, 'gold'>, price: number, count = 1) => {
+  const handleSellItem = (itemKey: ShopKey, price: number, count = 1) => {
     const expected = sellPrice(itemKey)
     if (screen !== 'map' || expected === null || expected !== price || !Number.isInteger(count) || count < 1) return
     if (inventory[itemKey] < count) return
@@ -2011,6 +3200,56 @@ export function App() {
     setPcBox(nextBox)
   }
 
+  const handleMovePcToParty = (pcIdx: number) => {
+    const bMon = pcBox[pcIdx]
+    if (!bMon || rpgParty.length >= 4) return
+    soundEngine.playClick()
+    setRpgParty([...rpgParty, bMon])
+    setPcBox(pcBox.filter((_, i) => i !== pcIdx))
+    setMapBanner(`${bMon.name} takıma eklendi.`)
+  }
+
+  const handleMovePartyToPc = (partyIdx: number) => {
+    const pMon = rpgParty[partyIdx]
+    if (!pMon || rpgParty.length <= 1) return
+    const remainingAlive = rpgParty.filter((m, i) => i !== partyIdx && m.currentHp > 0 && !m.fainted).length
+    if (remainingAlive === 0) return
+    soundEngine.playClick()
+    setRpgParty(rpgParty.filter((_, i) => i !== partyIdx))
+    setPcBox([...pcBox, pMon])
+    setMapBanner(`${pMon.name} PC kutusuna bırakıldı.`)
+  }
+
+  const handleSaveTeamPreset = (name: string) => {
+    if (teamPresets.length >= presetLimit) return
+    const created = createTeamPreset(name, rpgParty)
+    if (!created) return
+    soundEngine.playClick()
+    setTeamPresets(prev => [...prev, created])
+    setMapBanner(`Takım reçetesi kaydedildi: ${created.name}`)
+  }
+
+  const handleApplyTeamPreset = (presetId: string) => {
+    const preset = teamPresets.find(p => p.id === presetId)
+    if (!preset) return
+    const res = applyTeamPreset(rpgParty, pcBox, preset)
+    if (!res.party.length || res.party === rpgParty) {
+      setMapBanner(`"${preset.name}" reçetesindeki Pokémon'lar artık kutuda bulunamadı.`)
+      return
+    }
+    soundEngine.playSendOut()
+    setRpgParty(res.party)
+    setPcBox(res.pcBox)
+    setMapBanner(res.missingCount > 0
+      ? `"${preset.name}" uygulandı (${res.missingCount} eksik üye atlandı).`
+      : `"${preset.name}" takımı yüklendi.`)
+  }
+
+  const handleDeleteTeamPreset = (presetId: string) => {
+    soundEngine.playClick()
+    setTeamPresets(prev => prev.filter(p => p.id !== presetId))
+  }
+
   const handleReleasePokemon = (uid: string) => {
     const released = pcBox.find((mon) => mon.uid === uid)
     if (screen !== 'map' || !released) return
@@ -2052,18 +3291,19 @@ export function App() {
       }))
       const freshFoe = instantiateTeam(nextOpponent.team, true)
 
-      for (const mon of [...freshPlayer, ...freshFoe]) {
-        for (const side of ['front', 'back'] as const) {
-          prefetchSprite(
-            spriteKey(mon.speciesId, side, Boolean(mon.shiny), mon.dexNumber),
-            spriteChain(mon.speciesId, side, mon.dexNumber, Boolean(mon.shiny)),
-          )
+      const still = prefersReducedMotion()
+      for (const [team, side] of [[freshPlayer, 'back'], [freshFoe, 'front']] as const) {
+        for (const mon of team) {
+          const path = battleSpritePath(mon.speciesId, side, mon.dexNumber, Boolean(mon.shiny))
+          const urls = still ? [path + '.png'] : [path + '.gif', path + '.png']
+          prefetchSprite('battle:' + urls[0], urls)
         }
       }
 
       busyRef.current = false
       setRpgEncounter(null)
       setCapturedBall(null)
+      setBattleOutcome(null)
       setPlayerTemplates(nextPlayerTemplates)
       setOpponent(nextOpponent)
       setDifficulty(nextDifficulty)
@@ -2077,6 +3317,11 @@ export function App() {
       rocks.current = { player: false, foe: false }
       setOverdriveCharge(0)
       setOverdriveActive(false)
+      setBondComboUsed(false)
+      setBondComboArmed(false)
+      setActiveBondCameo(null)
+      setArenaTerrain(null)
+      arenaTerrainRef.current = null
       setResonance({ lastType: null, comboCount: 0 })
       setWeather('clear')
       setHoveredMoveIdx(null)
@@ -2133,6 +3378,10 @@ export function App() {
   }
 
   const handleTriggerAwaken = useCallback((choice?: MegaChoice) => {
+    if (rpgEncounter?.watch?.modifier === 'no-awaken') {
+      appendLog({ turn, side: 'system', kind: 'status', text: 'Fener Nöbeti · Uyanış bu turda kapalı.' })
+      return
+    }
     if (busyRef.current || phase !== 'IDLE' || overdriveCharge < 3 || overdriveActive) return
     const current = playerTeam[playerActiveIndex]
     if (!current || current.fainted) return
@@ -2190,6 +3439,7 @@ export function App() {
     phase,
     playerActiveIndex,
     playerTeam,
+    rpgEncounter,
     setArenaShake,
     setPlayerAnim,
     spawnFloatingText,
@@ -2199,8 +3449,20 @@ export function App() {
   async function handleFoeReplacement(
     fTeam: PokemonInstance[],
     currentTurn: number,
+    forcedIndex?: number,
   ): Promise<{ fTeam: PokemonInstance[]; nextFoeIdx: number; allDefeated: boolean }> {
-    const nextIdx = fTeam.findIndex((m) => !m.fainted)
+    const activePlayer = playerTeam[playerActiveIndex]
+    const nextIdx = forcedIndex !== undefined && fTeam[forcedIndex] && !fTeam[forcedIndex].fainted
+      ? forcedIndex
+      : activePlayer
+      ? pickBotReplacement(fTeam, activePlayer, difficulty, rocks.current.foe, {
+          tacticalMode,
+          weather,
+          lastFieldType: resonance.lastType,
+          defenderStance: stance,
+          arenaTerrain: isTerrainActive(arenaTerrainRef.current) ? arenaTerrainRef.current.kind : null,
+        })
+      : fTeam.findIndex((m) => !m.fainted)
     if (nextIdx === -1) {
       return { fTeam, nextFoeIdx: foeActiveIndex, allDefeated: true }
     }
@@ -2221,14 +3483,14 @@ export function App() {
       actorShiny: nextFoe.shiny,
       text: `${opponent.name}, ${nextFoe.name} çıkardı!`,
     })
-    await sleep(500)
+    await sleep(prefersReducedMotion() ? 500 : TRAINER_ENTRY_MS)
     setFoeAnim('idle')
     if (rocks.current.foe && nextFoe.item.id !== 'boots') {
       const loss = Math.min(nextFoe.currentHp, Math.max(1, Math.floor(nextFoe.maxHp / 8)))
       const fainted = nextFoe.currentHp === loss
       updatedFoeTeam = updatedFoeTeam.map((m, i) => i === nextIdx ? { ...m, currentHp: m.currentHp - loss, fainted } : m)
       setFoeTeam(updatedFoeTeam)
-      spawnFloatingText('foe', `-${loss} HP`, 'damage', 'Stealth Rock')
+      spawnFloatingText('foe', `-${loss} HP`, 'damage', 'Kaya Tuzağı')
       appendLog({ turn: currentTurn, side: 'foe', kind: 'damage', outcome: fainted ? 'faint' : undefined,
         text: `${nextFoe.name} kaya tuzağında ${loss} HP kaybetti.${fainted ? ' Bayıldı!' : ''}` })
       await sleep(fainted ? FAINT_MS : battlePace().short)
@@ -2247,6 +3509,39 @@ export function App() {
     let pMon = pTeam[pIdx]
     let fMon = fTeam[fIdx]
     const pace = battlePace()
+
+    // Faz 8: Dinamik Arena Zemini tur sonu etkileri (Kavrulmuş Zemin / Yeşil Örtü)
+    const activeTerr = arenaTerrainRef.current
+    if (isTerrainActive(activeTerr)) {
+      if (activeTerr.kind === 'scorched') {
+        for (const side of ['player', 'foe'] as const) {
+          const mon = side === 'player' ? pMon : fMon
+          if (mon.fainted || mon.types.includes('Fire')) continue
+          const dmg = Math.max(1, Math.floor(mon.maxHp * 0.05))
+          const updated = { ...mon, currentHp: Math.max(0, mon.currentHp - dmg), fainted: mon.currentHp <= dmg }
+          if (side === 'player') { pMon = updated; pTeam = pTeam.map((m, i) => i === pIdx ? pMon : m) }
+          else { fMon = updated; fTeam = fTeam.map((m, i) => i === fIdx ? fMon : m) }
+          spawnFloatingText(side, `-${dmg} HP`, 'damage', 'Kavrulmuş Zemin')
+        }
+        setPlayerTeam(pTeam)
+        setFoeTeam(fTeam)
+      } else if (activeTerr.kind === 'bloom') {
+        for (const side of ['player', 'foe'] as const) {
+          const mon = side === 'player' ? pMon : fMon
+          if (mon.fainted || mon.currentHp >= mon.maxHp) continue
+          const heal = Math.max(1, Math.floor(mon.maxHp * 0.06))
+          const updated = { ...mon, currentHp: Math.min(mon.maxHp, mon.currentHp + heal) }
+          if (side === 'player') { pMon = updated; pTeam = pTeam.map((m, i) => i === pIdx ? pMon : m) }
+          else { fMon = updated; fTeam = fTeam.map((m, i) => i === fIdx ? fMon : m) }
+          spawnFloatingText(side, `+${heal} HP`, 'heal', 'Yeşil Örtü')
+        }
+        setPlayerTeam(pTeam)
+        setFoeTeam(fTeam)
+      }
+      const ticked = tickArenaTerrain(activeTerr)
+      arenaTerrainRef.current = ticked
+      setArenaTerrain(ticked)
+    }
 
     for (const side of ['player', 'foe'] as const) {
       const target = side === 'player' ? pMon : fMon
@@ -2378,9 +3673,72 @@ export function App() {
     soundEngine.playVictory()
 
     if (isRpgBattle && rpgEncounter) {
-      const { summary } = awardBattle(finalTeam, finalFoeTeam, rpgEncounter)
+      // Faz 6: Yenilen rakipleri Pokédex araştırmasına işle
+      for (const foe of finalFoeTeam) {
+        setResearch(prev => recordResearchEvent(prev, foe.speciesId, 'evolved-or-defeated'))
+      }
+      // Faz 5: Apex Kulesi zaferi -> BP + kat ilerlemesi + yadigâr seçimi
+      const isTowerFloor = opponent.id.startsWith('tower-floor-')
+      if (isTowerFloor) {
+        const clearedFloor = tower.currentFloor + 1
+        const reward = towerRewardForFloor(clearedFloor)
+        setTower(prev => ({
+          ...prev,
+          currentFloor: clearedFloor,
+          bestFloor: Math.max(prev.bestFloor, clearedFloor),
+          points: prev.points + reward.points,
+        }))
+        if (tower.relics.length < 4) setTowerPendingRelic(true)
+      }
+      const settledTeam = isTowerFloor && tower.relics.includes('vampiric-edge')
+        ? finalTeam.map(m => m.fainted ? m : {
+            ...m,
+            currentHp: Math.min(m.maxHp, m.currentHp + Math.max(1, Math.floor(m.maxHp * 0.25))),
+          })
+        : finalTeam
+      const { summary, report, outcomeReport } = awardBattle(
+        settledTeam,
+        finalFoeTeam,
+        rpgEncounter,
+        false,
+        settledTeam[playerActiveIndex]?.uid,
+      )
+      let finalOutcome = outcomeReport
+      if (rpgEncounter.watch) {
+        const round = rpgEncounter.watch.round
+        const outcome = watchVictory(watch, round)
+        if (outcome.reward) {
+          setWatch(outcome.next)
+          const reward = outcome.reward
+          setInventory(inv => ({
+            ...inv,
+            gold: inv.gold + reward.gold,
+            skillShard: inv.skillShard + reward.skillShard,
+            evoCrystal: inv.evoCrystal + reward.evoCrystal,
+          }))
+          finalOutcome = appendWatchOutcome(outcomeReport, {
+            round,
+            totalRounds: WATCH_ROUNDS,
+            finished: outcome.finished,
+            gold: reward.gold,
+            skillShard: reward.skillShard,
+            evoCrystal: reward.evoCrystal,
+          })
+          const rewardText = [
+            `+${reward.gold} Altın`,
+            reward.skillShard ? `+${reward.skillShard} Beceri Parçası` : '',
+            reward.evoCrystal ? `+${reward.evoCrystal} Evrim Kristali` : '',
+          ].filter(Boolean).join(' · ')
+          const watchText = outcome.finished
+            ? `Fener Nöbeti tamamlandı! En iyi seri ${outcome.next.best}/${WATCH_ROUNDS} · ${rewardText}`
+            : `Fener Nöbeti ${round + 1}/${WATCH_ROUNDS} · ${rewardText}`
+          setMapBanner([summary, watchText].filter(Boolean).join('\n'))
+        }
+      }
+      setBattleOutcome(finalOutcome)
       if (rpgEncounter.kind === 'boss' && !rpgEncounter.rematch) {
         recordEvent('close')
+        setSeasonReport(report)
         setSeasonRegion(rpgEncounter.regionId)
       }
       if (rpgEncounter.kind === 'wild') {
@@ -2429,17 +3787,45 @@ export function App() {
     setPhase('DEFEAT')
     setRating((r) => Math.max(800, r - 18))
     if (isRpgBattle) {
+      consumeBattleMeal()
       leaveWild(finalFoeTeam[0])
       const camp = lastCamp && WORLD_REGIONS.find(r => r.id === lastCamp.regionId &&
         r.tiles[lastCamp.y]?.[lastCamp.x] === 'heal')
-      const penalty = defeatPenalty(inventory.gold)
-      setRpgParty(finalTeam.map(m => restoreShield(healAtCamp(persistentForm(m, rpgParty)))))
+      const penalty = defeatPenalty(inventory.gold, currentRegion.order)
+      const hadStreak = winStreak > 0
+      setWinStreak(0)
+      setRpgParty(finalTeam.map(m => recoverAfterDefeat(persistentForm(m, rpgParty))))
       setInventory(inv => ({ ...inv, gold: inv.gold - penalty }))
       changeRegion(camp?.id ?? currentRegion.id)
       setCurrentRegionId(camp?.id ?? currentRegion.id)
       setPlayerPos(camp && lastCamp ? { x: lastCamp.x, y: lastCamp.y } : currentRegion.spawn)
-      defeatMessage.current = (camp ? 'Kampa' : 'Bölge girişine') + ' döndün. Takım iyileşti' +
+      const defeatSubtitle = (camp ? 'Kampa' : 'Bölge girişine') + ' döndün · Takım iyileşti'
+      const defeatNotes: string[] = ['Kırık kalkanlar kampta tamir edilmedi; onarım için kalkan tamiri kullan.']
+      if (hadStreak) defeatNotes.push('Galibiyet serisi sıfırlandı.')
+      defeatMessage.current = (camp ? 'Kampa' : 'Bölge girişine') + ' döndün. HP/PP yenilendi' +
         (penalty ? ' · −' + penalty + ' altın' : '') + '\n' + battleReceipt(startingStock.current, spent.current, startingParty.current, finalTeam)
+      if (opponent.id.startsWith('tower-floor-')) {
+        setTower(prev => ({ ...prev, currentFloor: 0, relics: [] }))
+        setTowerPendingRelic(false)
+        const towerLost = 'Apex Kulesi koşusu sona erdi (en yüksek kat rekorun korundu).'
+        defeatNotes.push(towerLost)
+        defeatMessage.current += `\n${towerLost}`
+      }
+      if (rpgEncounter?.watch) {
+        setWatch(prev => watchDefeat(prev))
+        const watchLost = `Fener Nöbeti serisi sona erdi. En iyi seri: ${watch.best}/${WATCH_ROUNDS}`
+        defeatNotes.push(watchLost)
+        defeatMessage.current += `\n${watchLost}`
+      }
+      setBattleOutcome(buildBattleDefeatOutcome({
+        subtitle: defeatSubtitle,
+        penaltyGold: penalty,
+        initialStock: startingStock.current,
+        spent: spent.current,
+        teamBeforeBattle: startingParty.current,
+        teamAfterBattle: finalTeam,
+        notes: defeatNotes,
+      }))
       setPromptText(defeatMessage.current)
     } else if (gauntletRound !== null) {
       setPromptText(`Gauntlet ${gauntletRound}/5. turda sona erdi.`)
@@ -2482,7 +3868,7 @@ export function App() {
           actorShiny: outgoing.shiny,
           text: `Geri dön, ${outgoing.name}!`,
         })
-        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await sleep(RECALL_MS)
+        if (!prefersReducedMotion()) await sleep(RECALL_MS)
       }
 
       let pTeam = playerTeam.map((m, i) => {
@@ -2533,7 +3919,7 @@ export function App() {
       })
       if (assistUsed) spawnFloatingText('player', speedGain ? '+1 Hız · Kalkan' : 'Tam kalkan', 'boost')
 
-      await sleep(500)
+      await sleep(prefersReducedMotion() ? 500 : TRAINER_ENTRY_MS)
       setPlayerAnim('idle')
 
       if (playerHasRocks) {
@@ -2542,14 +3928,14 @@ export function App() {
             turn: currentTurn,
             side: 'you',
             kind: 'ability',
-            text: `${target.name}’in Heavy-Duty Boots eşyası Stealth Rock hasarından korudu!`,
+            text: `${target.name}’in Heavy-Duty Boots eşyası Kaya Tuzağı hasarından korudu!`,
           })
         } else {
           const nextHp = Math.max(0, pTeam[targetIndex].currentHp - rockDmg)
           const updated = { ...pTeam[targetIndex], currentHp: nextHp, fainted: nextHp <= 0 }
           pTeam = pTeam.map((m, i) => (i === targetIndex ? updated : m))
           setPlayerTeam(pTeam)
-          spawnFloatingText('player', `-${rockDmg} HP`, 'damage', 'Stealth Rock')
+          spawnFloatingText('player', `-${rockDmg} HP`, 'damage', 'Kaya Tuzağı')
           appendLog({
             turn: currentTurn,
             side: 'you',
@@ -2642,12 +4028,55 @@ export function App() {
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (menuIsOpen() || modalOpen || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return
+      const key = e.key.toLowerCase()
       if (e.key === 'Escape') {
         setLogOpen(false)
         setSwitchMode(false)
         return
       }
-      if (e.key.toLowerCase() === 'b' && isRpgBattle && phase === 'IDLE') {
+      if ((phase === 'VICTORY' || phase === 'DEFEAT') && (e.key === 'Enter' || e.key === ' ')) {
+        const tag = (e.target as HTMLElement)?.tagName
+        if (['BUTTON', 'A', 'INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return
+        e.preventDefault()
+        if (isRpgBattle) leaveBattleRef.current()
+        else startNewBattle(playerTemplates, opponent, difficulty, [], null)
+        return
+      }
+      if (key === 'f') {
+        const nextPace = cycleBattlePace()
+        announce(`Savaş hızı: ${nextPace.label}`)
+        return
+      }
+      if (key === 'l') {
+        setLogOpen((prev) => !prev)
+        return
+      }
+      if (key === 'r' && phase === 'IDLE') {
+        const ready = isBondComboReady({
+          used: bondComboUsed,
+          partner: findAlivePartner(playerTeam, journal.partner?.uid),
+          active: playerActive,
+          resonance,
+          bondRank: partnerBond(journal)?.rank ?? 0,
+          turn,
+        })
+        if (ready) {
+          soundEngine.playClick()
+          setBondComboArmed((v) => !v)
+        }
+        return
+      }
+      if (key === 'c' && isRpgBattle && rpgEncounter?.kind === 'wild' && phase === 'IDLE' && rpgEncounter?.watch?.modifier !== 'no-bag') {
+        const order: ('pokeball' | 'greatball' | 'ultraball')[] = [lastUsedBall, 'pokeball', 'greatball', 'ultraball']
+        const pick = order.find((b) => inventory[b] > 0)
+        if (pick) handleThrowPokeball(pick)
+        return
+      }
+      if (key === 'b' && isRpgBattle && phase === 'IDLE') {
+        if (rpgEncounter?.watch?.modifier === 'no-bag') {
+          appendLog({ turn, side: 'system', kind: 'status', text: 'Fener Nöbeti · Çanta bu turda kapalı.' })
+          return
+        }
         setBagModalMode('battle-catch')
         return
       }
@@ -2703,18 +4132,32 @@ export function App() {
     }
   }, [
     modalOpen,
+    bondComboUsed,
+    difficulty,
     handleCycleStance,
     handleSwitchPokemon,
+    handleThrowPokeball,
     handleTriggerAwaken,
     handleUseMove,
+    inventory,
     isRpgBattle,
+    journal,
+    lastUsedBall,
     megaPreview,
+    opponent,
     phase,
+    playerActive,
     playerActiveIndex,
     playerTeam,
+    playerTemplates,
+    resonance,
+    rpgEncounter,
+    appendLog,
     screen,
+    startNewBattle,
     switchMode,
     tacticalMode,
+    turn,
   ])
 
   const handleToggleSound = () => {
@@ -2737,11 +4180,13 @@ export function App() {
 
   useEffect(() => {
     const inBattle = screen === 'rpg-battle' || screen === 'free-arena'
-    if (screen === 'map') soundEngine.startMusic('map')
-    else if (inBattle) soundEngine.startMusic('battle')
-    else soundEngine.stopMusic()
+    if (screen === 'map') soundEngine.startMusic('map', currentRegionId)
+    else if (inBattle) {
+      const isBossBattle = isRpgBattle && (rpgEncounter?.kind === 'boss' || Boolean(rpgEncounter?.npcId?.startsWith('tower-')) || Boolean(rpgEncounter?.watch))
+      soundEngine.startMusic(isBossBattle ? 'boss' : 'battle', currentRegionId)
+    } else soundEngine.stopMusic()
     soundEngine.setAmbienceDuck(inBattle)
-  }, [screen])
+  }, [screen, currentRegionId, isRpgBattle, rpgEncounter?.kind, rpgEncounter?.npcId, rpgEncounter?.watch])
 
   useEffect(() => {
     if (screen !== 'map' && screen !== 'rpg-battle' && screen !== 'free-arena') return
@@ -2764,6 +4209,7 @@ export function App() {
   const leaveBattle = (closingSeason = false) => {
     if (busyRef.current || phase === 'ANIMATING' || levelUpSummary || evoChoice || evoCeremony || (seasonRegion && closingSeason !== true)) return
     setSeasonRegion(null)
+    setSeasonReport(null)
     soundEngine.playClick()
     setSwitchMode(false)
     setLogOpen(false)
@@ -2776,15 +4222,28 @@ export function App() {
       const hint = logs.slice().reverse().find(log => log.rematchHint)?.rematchHint
       if (boss && hint) setRematchHints(prev => ({ ...prev, [boss]: hint }))
     }
+    if (isRpgBattle && opponent.id.startsWith('roaming-') && roamingLegend && !roamingLegend.caught) {
+      if (capturedBall) {
+        setRoamingLegend(prev => prev ? { ...prev, caught: true } : null)
+      } else if (foeActive) {
+        const moved = relocateRoamingLegend(roamingLegend, Math.max(1, foeActive.currentHp), foeActive.status)
+        setRoamingLegend(moved)
+        setMapBanner(`✦ Gezgin ${foeActive.name} başka bir bölgeye süzüldü! Kalan canı korundu.`)
+      }
+    }
     if (isRpgBattle && !settled.current) {
       settled.current = true
+      consumeBattleMeal()
+      setWinStreak(0)
       leaveWild(foeActive)
       setRpgParty(playerTeam.map(m => persistentForm(m, rpgParty)))
       setMapBanner(['Haritaya döndün · Takım iyileşmedi', battleReceipt(startingStock.current, spent.current, startingParty.current, playerTeam)].filter(Boolean).join(' · '))
     }
     setRpgEncounter(null)
+    setBattleOutcome(null)
     setScreen(rpgParty.length ? 'map' : 'starter')
   }
+  leaveBattleRef.current = leaveBattle
 
   const resetWorld = () => {
     if (qaActive) return
@@ -2805,6 +4264,7 @@ export function App() {
     setRematchHints({})
     setSeasons({})
     setSeasonRegion(null)
+    setSeasonReport(null)
     setSaveError(false)
     exploration.current = {}
     setExplored(exploration.current)
@@ -2818,7 +4278,28 @@ export function App() {
     setRpgParty([])
     setPcBox([])
     setBadges([])
+    setEndingSeen(false)
+    setEndingOpen(false)
+    setMastery({})
+    setWatch(emptyWatch())
+    setWatchOpen(false)
     setDefeatedNpcIds([])
+    setCollectedLoot([])
+    setBerries({ ...EMPTY_BERRY_POUCH })
+    setCampBuff(null)
+    battleMealRef.current = null
+    setFishingBestChain(0)
+    setEggs([])
+    setEggsHatched(0)
+    setRoamingLegend(null)
+    setTower({ ...EMPTY_TOWER_STATE })
+    setTowerPendingRelic(false)
+    setResearch({})
+    setClaimedSecretShrines([])
+    setTeamPresets([])
+    setWinStreak(0)
+    setClaimedMilestones([])
+    setTrainerProfile({ ...EMPTY_TRAINER_PROFILE, badgePolish: {} })
     setInventory(INITIAL_INVENTORY)
     setTraces(restoreTraces())
     setPokedexDiscovery({})
@@ -2869,6 +4350,154 @@ export function App() {
     setThemeMode(t => t === 'pastel' ? 'cyber' : 'pastel')
   }
 
+  // Bulut senkronizasyonu: giriş yapılmış hesapta arka planda (4 sn gecikmeyle) Supabase'e yazar.
+  const pushCloudNow = useCallback(async (overridePayload?: PersistedRpg) => {
+    const payload = overridePayload ?? lastSavedPayloadRef.current
+    if (!cloudUser || !payload || qaActive || saveBlocked) return
+    setCloudSyncStatus('syncing')
+    const res = await saveCloudSlot(cloudUser.id, activeSlot, payload, cloudRevisionRef.current)
+    if (res.ok) {
+      cloudRevisionRef.current = res.revision
+      try { sessionStorage.setItem('pokebattle.slotRev', String(res.revision)) } catch { /* ignore */ }
+      setCloudSyncStatus('saved')
+    } else if (res.conflict) {
+      setCloudSyncStatus('conflict')
+      setCloudConflict({ remote: res.remote, payload })
+    } else {
+      setCloudSyncStatus(res.offline ? 'offline' : 'error')
+    }
+  }, [cloudUser, activeSlot, qaActive, saveBlocked])
+
+  useEffect(() => {
+    if (!cloudUser || !playing || qaActive || saveBlocked || cloudTick === 0) return
+    const timer = window.setTimeout(() => { void pushCloudNow() }, 4000)
+    return () => window.clearTimeout(timer)
+  }, [cloudUser, playing, qaActive, saveBlocked, cloudTick, pushCloudNow])
+
+  const handleOpenTitleScreen = useCallback(async () => {
+    if (cloudUser && playing && lastSavedPayloadRef.current) {
+      await pushCloudNow(lastSavedPayloadRef.current)
+    }
+    if (cloudUser) await refreshCloudSlots(cloudUser.id)
+    setScreen('title')
+  }, [cloudUser, playing, pushCloudNow, refreshCloudSlots])
+
+  const handleSignOut = useCallback(async () => {
+    if (cloudUser && playing && lastSavedPayloadRef.current) {
+      await pushCloudNow(lastSavedPayloadRef.current)
+    }
+    const previousOwner = cloudUser?.id ?? null
+    await signOutUser()
+    if (previousOwner && readSaveOwner() === previousOwner) {
+      try {
+        localStorage.removeItem(SAVE_KEY)
+        localStorage.removeItem(EXPLORED_STORAGE_KEY)
+        localStorage.removeItem(GACHA_STORAGE_KEY)
+        clearSnapshots()
+      } catch { /* ignore */ }
+    }
+    writeSaveOwner(null)
+    try { sessionStorage.removeItem('pokebattle.slotRev') } catch { /* ignore */ }
+    cloudRevisionRef.current = null
+    setCloudUser(null)
+    setUserProfile(null)
+    setCloudSlots([])
+    setCloudSyncStatus('idle')
+    setCloudConflict(null)
+    setScreen('title')
+  }, [cloudUser, playing, pushCloudNow])
+
+  const handleSelectCloudSlot = useCallback(async (slot: SaveSlotNumber, isEmpty: boolean) => {
+    if (!cloudUser) return
+    writeSaveOwner(cloudUser.id)
+    writeActiveSlot(slot)
+    setActiveSlot(slot)
+    if (isEmpty) {
+      try {
+        localStorage.removeItem(EXPLORED_STORAGE_KEY)
+        localStorage.removeItem(SAVE_KEY)
+        localStorage.removeItem(LEGACY_BACKUP_KEY)
+        localStorage.removeItem(GACHA_STORAGE_KEY)
+        clearSnapshots()
+        sessionStorage.removeItem('pokebattle.slotRev')
+        sessionStorage.setItem('pokebattle.enter', 'starter')
+      } catch { /* ignore */ }
+      replacingSave.current = true
+      window.location.reload()
+      return
+    }
+    const loaded = await loadCloudSlot(cloudUser.id, slot)
+    if (!loaded?.saveData) {
+      setSaveError(true)
+      return
+    }
+    const replacement = prepareReplacement(JSON.stringify(loaded.saveData))
+    if (!replacement) {
+      setSaveError(true)
+      return
+    }
+    try {
+      localStorage.setItem(SAVE_KEY, replacement)
+      sessionStorage.setItem('pokebattle.slotRev', String(loaded.revision))
+      sessionStorage.setItem('pokebattle.enter', 'map')
+    } catch {
+      setSaveError(true)
+      return
+    }
+    replacingSave.current = true
+    window.location.reload()
+  }, [cloudUser])
+
+  const handleImportGuestToSlot = useCallback(async (slot: SaveSlotNumber) => {
+    if (!cloudUser || !saved) return
+    const res = await saveCloudSlot(cloudUser.id, slot, saved, null)
+    if (res.ok) {
+      writeSaveOwner(cloudUser.id)
+      writeActiveSlot(slot)
+      setActiveSlot(slot)
+      cloudRevisionRef.current = res.revision
+      try {
+        sessionStorage.setItem('pokebattle.slotRev', String(res.revision))
+        sessionStorage.setItem('pokebattle.enter', 'map')
+      } catch { /* ignore */ }
+      replacingSave.current = true
+      window.location.reload()
+    } else {
+      await refreshCloudSlots(cloudUser.id)
+    }
+  }, [cloudUser, saved, refreshCloudSlots])
+
+  const handleDeleteCloudSlot = useCallback(async (slot: SaveSlotNumber) => {
+    if (!cloudUser) return
+    await deleteCloudSlot(cloudUser.id, slot)
+    await refreshCloudSlots(cloudUser.id)
+  }, [cloudUser, refreshCloudSlots])
+
+  const handlePlayGuest = useCallback(() => {
+    const owner = readSaveOwner()
+    if (owner) {
+      // Başka bir hesaba ait önbelleği misafir moduna sızdırma.
+      try {
+        localStorage.removeItem(SAVE_KEY)
+        localStorage.removeItem(EXPLORED_STORAGE_KEY)
+        localStorage.removeItem(GACHA_STORAGE_KEY)
+        clearSnapshots()
+        sessionStorage.removeItem('pokebattle.slotRev')
+        sessionStorage.setItem('pokebattle.enter', 'starter')
+      } catch { /* ignore */ }
+      writeSaveOwner(null)
+      replacingSave.current = true
+      window.location.reload()
+      return
+    }
+    setScreen(rpgParty.length > 0 ? 'map' : 'starter')
+  }, [rpgParty.length])
+
+  const guestSummary = useMemo(() => {
+    if (readSaveOwner() || !saved) return null
+    return extractSaveSummary(saved)
+  }, [saved])
+
   const isCyber = themeMode === 'cyber'
 
   const choosingTeam = switchMode || phase === 'FORCE_SWITCH'
@@ -2878,6 +4507,8 @@ export function App() {
   }
 
   return (
+    <>
+    <LiveAnnouncer />
     <div
       data-theme={themeMode}
       className={`min-h-screen w-full transition-colors duration-[180ms] motion-reduce:transition-none ${
@@ -2888,15 +4519,47 @@ export function App() {
     >
       {isRpgBattle && shrineArrival && <SummonReveal mon={shrineArrival} source="shrine" onDone={finishArrival} />}
       {(saveBlocked || saveError || explorationError) && (
-        <div role="alert" className="pointer-events-none fixed bottom-1 left-1/2 z-[200] w-max max-w-[95vw] -translate-x-1/2 rounded-lg bg-red-950 px-3 py-2 text-center text-xs font-bold text-white shadow-lg">
-          {saveBlocked ? 'Kayıt okunamadı. Mevcut veri korundu, otomatik kayıt kapalı.'
-            : saveError ? 'Oyun kaydedilemedi. Son ilerlemen kaybolabilir.'
-            : 'Keşif kaydı okunamadı veya yazılamadı. Keşif ilerlemen kaybolabilir.'}
+        <div role="alert" className="fixed bottom-1 left-1/2 z-[200] flex w-max max-w-[95vw] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-lg bg-red-950 px-3 py-2 text-center text-xs font-bold text-white shadow-lg">
+          <span>
+            {saveBlocked ? t('error.saveBlocked')
+              : saveError ? t('error.saveFailed')
+              : t('error.explorationFailed')}
+          </span>
+          {(saveError || saveBlocked) && (
+            <button
+              type="button"
+              onClick={() => {
+                const json = handleExportSaveJson() ?? localStorage.getItem(SAVE_KEY)
+                if (!json) return
+                const blob = new Blob([json], { type: 'application/json;charset=utf-8' })
+                const url = URL.createObjectURL(blob)
+                const link = document.createElement('a')
+                link.href = url
+                link.download = `pokebattle-yedek-${new Date().toISOString().slice(0, 10)}.json`
+                link.click()
+                window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+              }}
+              className="rounded bg-amber-400 px-2 py-0.5 text-[11px] font-black text-slate-950 hover:bg-amber-300"
+            >
+              {t('error.downloadBackup')}
+            </button>
+          )}
         </div>
       )}
       {seasonRegion && !levelUpSummary && !evoCeremony && !evoChoice && seasons[seasonRegion]?.closed && (
-        <SeasonSummary reward={promptText} region={currentRegion.name} stats={seasons[seasonRegion]} onClose={() => leaveBattle(true)} />
+        <Suspense fallback={null}>
+        <SeasonSummary
+          reward={promptText}
+          region={currentRegion.name}
+          regionId={currentRegion.id}
+          report={seasonReport}
+          stats={seasons[seasonRegion]}
+          onClose={() => leaveBattle(true)}
+        />
+        </Suspense>
       )}
+      {endingOpen && ending && <Suspense fallback={null}><EndingCeremony summary={ending} onClose={() => setEndingOpen(false)} /></Suspense>}
+      {watchOpen && <Suspense fallback={null}><WatchModal watch={watch} onStart={startWatchBattle} onClose={() => setWatchOpen(false)} /></Suspense>}
       {/* 0. EKRAN GEÇİŞİ (320 ms iris/zoom) */}
       {screenFx && (
         <div
@@ -2905,6 +4568,53 @@ export function App() {
           style={screenFx.blockInput ? { pointerEvents: 'auto' } : undefined}
           data-screen-fx={screenFx.kind}
           aria-hidden="true"
+        />
+      )}
+
+      {/* 0.5. KAPAK EKRANI (TITLE SCREEN) & HESAP / BULUT SLOTLARI */}
+      {screen === 'title' && (
+        <TitleScreen
+          themeMode={themeMode}
+          soundEnabled={soundEnabled}
+          language={language}
+          userEmail={cloudUser?.email ?? null}
+          profile={userProfile}
+          cloudSlots={cloudSlots}
+          slotsLoading={slotsLoading}
+          activeSlot={activeSlot}
+          guestSummary={guestSummary}
+          onToggleTheme={toggleTheme}
+          onToggleSound={handleToggleSound}
+          onChangeLanguage={handleChangeLanguage}
+          onOpenAbout={() => setAboutOpen(true)}
+          onSignIn={async (email, password, remember) => {
+            const res = await signInWithEmail({ email, password, remember })
+            if (res.error) return res.error
+            if (res.user) {
+              setCloudUser(res.user)
+              setUserProfile(res.profile)
+              await refreshCloudSlots(res.user.id)
+            }
+            return null
+          }}
+          onSignUp={async (email, password, username, remember) => {
+            const res = await signUpWithEmail({ email, password, username, remember, language, theme: themeMode })
+            if (res.error) return { error: res.error }
+            if (res.needsEmailConfirmation) return { needsEmailConfirmation: true }
+            if (res.user) {
+              setCloudUser(res.user)
+              setUserProfile(res.profile)
+              await refreshCloudSlots(res.user.id)
+            }
+            return {}
+          }}
+          onResetPassword={sendPasswordReset}
+          onSignOut={handleSignOut}
+          onPlayGuest={handlePlayGuest}
+          onSelectCloudSlot={handleSelectCloudSlot}
+          onImportGuestToSlot={handleImportGuestToSlot}
+          onDeleteCloudSlot={handleDeleteCloudSlot}
+          onImportBackupJson={handleImportSaveJson}
         />
       )}
 
@@ -2921,6 +4631,7 @@ export function App() {
 
       {/* 2. INTERACTIVE OVERWORLD BIOME MAP */}
       {screen === 'map' && (
+        <Suspense fallback={<div className="boot-splash">{t('splash.loading')}</div>}>
         <MapScreen
           worldMarks={worldMarks}
           naturalEvent={naturalEvent}
@@ -2937,6 +4648,44 @@ export function App() {
             pcBox,
             badges,
             defeatedNpcIds,
+            collectedLoot,
+            onCollectLoot: (loot: FieldLoot) => {
+              setCollectedLoot(ids => ids.includes(loot.id) ? ids : [...ids, loot.id])
+              setInventory(inv => ({ ...inv, [loot.item]: inv[loot.item] + loot.amount }))
+              setMapBanner(`Ganimet bulundu · +${loot.label}`)
+              announce(`Ganimet bulundu: ${loot.label}`)
+            },
+            onFishEncounter: handleFishEncounter,
+            onFishChainBroken: () => setFishingChain(0),
+            fishingChain,
+            fishingBestChain,
+            onHarvestBerry: handleHarvestBerry,
+            berries,
+            campBuff,
+            onCookCampRecipe: handleCookCampRecipe,
+            eggs,
+            eggsHatched,
+            onAdoptEgg: handleAdoptEgg,
+            onHatchEgg: handleHatchEgg,
+            outbreak: activeOutbreak,
+            roamingLegend,
+            onHuntOutbreak: handleHuntOutbreak,
+            onHuntRoaming: handleHuntRoaming,
+            onOpenTower: () => setTowerOpen(true),
+            towerUnlocked: badges.length >= TOWER_MIN_BADGES,
+            towerBestFloor: tower.bestFloor,
+            towerPoints: tower.points,
+            onOpenTrainerCard: () => setTrainerCardOpen(true),
+            trainerLevel: trainerLevelInfo.level,
+            cloudUserEmail: cloudUser?.email ?? null,
+            cloudSyncStatus,
+            onOpenTitleScreen: () => { void handleOpenTitleScreen() },
+            repairDiscount: trainerPerks.repairDiscount,
+            presetLimit,
+            claimedSecretShrines,
+            onClaimSecretShrine: handleClaimSecretShrine,
+            claimedMilestones,
+            onClaimRoadmapMilestone: handleClaimRoadmapMilestone,
             inventory,
             pokedex: pokedexDiscovery,
             mapBanner,
@@ -2950,15 +4699,7 @@ export function App() {
             onOpenSettings: () => setSettingsOpen(true),
             onOpenAvatarPicker: () => setAvatarPickerOpen(true),
             onMoveStep: handleMoveStep,
-            onTeleportRegion: (rid) => {
-              const reg = WORLD_REGIONS.find((r) => r.id === rid)
-              if (reg) {
-                changeRegion(reg.id)
-                setCurrentRegionId(reg.id)
-                setPlayerPos(reg.spawn)
-                setMapBanner(`${reg.name} bölgesine seyahat edildi!`)
-              }
-            },
+            onTeleportRegion: travelToRegion,
             stories,
             onStory: (id, stage) => setStories(log => ({ ...log, [id]: stage })),
             onRest: () => {
@@ -2977,8 +4718,18 @@ export function App() {
             onOpenGuide: () => setGuideOpen(true),
             freeSummonReady: dailySummon.available,
             onOpenSummon: () => setSummonOpen(true),
+            mastery,
+            watchBest: watch.best,
+            watchRound: watch.round,
+            onOpenWatch: endingSeen ? () => setWatchOpen(true) : undefined,
             onInspectPokemon: (mon) => setInspectedRpgUid(mon.uid),
             onSwapPartyWithPc: handleSwapPartyWithPc,
+            onMovePcToParty: handleMovePcToParty,
+            onMovePartyToPc: handleMovePartyToPc,
+            teamPresets,
+            onSaveTeamPreset: handleSaveTeamPreset,
+            onApplyTeamPreset: handleApplyTeamPreset,
+            onDeleteTeamPreset: handleDeleteTeamPreset,
             onReleasePokemon: handleReleasePokemon,
             onSetLeadPokemon: handleSetLeadPokemon,
             readExploration,
@@ -2997,10 +4748,12 @@ export function App() {
             onResetAdventure: resetWorld,
           }}
         />
+        </Suspense>
       )}
 
       {/* 3. BATTLE ARENA (RPG BATTLE OR FREE ARENA SANDBOX) */}
       {(screen === 'rpg-battle' || screen === 'free-arena') && (
+        <Suspense fallback={<div className="boot-splash">{t('splash.loading')}</div>}>
         <BattleScreen
           themeMode={themeMode}
           trainerName={trainerName}
@@ -3064,6 +4817,7 @@ export function App() {
           capturedPcIndex={capturedPcIndex}
           capturedMon={capturedBall ? pcBox[capturedPcIndex] ?? rpgParty.find(m => m.uid === foeActive.uid) : undefined}
           catchSummary={catchSummary}
+          battleOutcome={battleOutcome}
           battleMoves={battleMoves}
           mirrorEligibleIds={mirrorEligibleIds}
           mirrorOn={mirrorOn}
@@ -3073,6 +4827,36 @@ export function App() {
           timelineSlots={timelineSlots}
           megaPreview={megaPreview}
           megaPreviewOpen={megaPreviewOpen && !megaPreview?.choices}
+          bondComboReady={isBondComboReady({
+            used: bondComboUsed,
+            partner: findAlivePartner(playerTeam, journal.partner?.uid),
+            active: playerActive,
+            resonance,
+            bondRank: partnerBond(journal)?.rank ?? 0,
+            turn,
+          })}
+          bondComboArmed={bondComboArmed}
+          bondPartnerName={findAlivePartner(playerTeam, journal.partner?.uid)?.name}
+          campBuffLabel={campBuff ? recipeById(campBuff.recipeId)?.name : undefined}
+          quickBall={(() => {
+            if (!isRpgBattle || rpgEncounter?.kind !== 'wild' || rpgEncounter?.watch?.modifier === 'no-bag' || !foeActive) return null
+            const order: ('pokeball' | 'greatball' | 'ultraball')[] = [lastUsedBall, 'pokeball', 'greatball', 'ultraball']
+            const ball = order.find((b) => inventory[b] > 0)
+            if (!ball) return null
+            const activeMealBonus = campBuff ? (recipeById(campBuff.recipeId)?.catchBonus ?? 0) : 0
+            const chance = Math.min(99, Math.round(calculateCatchChance(foeActive, ball) + activeMealBonus * 100 + trainerPerks.catchBonusPct))
+            return { ball, count: inventory[ball], chance }
+          })()}
+          onQuickThrowBall={() => {
+            const order: ('pokeball' | 'greatball' | 'ultraball')[] = [lastUsedBall, 'pokeball', 'greatball', 'ultraball']
+            const ball = order.find((b) => inventory[b] > 0)
+            if (ball) handleThrowPokeball(ball)
+          }}
+          onToggleBondCombo={() => {
+            soundEngine.playClick()
+            setBondComboArmed(v => !v)
+          }}
+          arenaTerrain={arenaTerrain}
           choosingTeam={choosingTeam}
           logOpen={logOpen}
           logs={logs}
@@ -3098,7 +4882,13 @@ export function App() {
           onUseMove={handleUseMove}
           onInspectMove={setInspectedMove}
           onToggleSwitch={() => setSwitchMode((prev) => !prev)}
-          onOpenBattleBag={() => setBagModalMode('battle-catch')}
+          onOpenBattleBag={() => {
+            if (rpgEncounter?.watch?.modifier === 'no-bag') {
+              appendLog({ turn, side: 'system', kind: 'status', text: 'Fener Nöbeti · Çanta bu turda kapalı.' })
+              return
+            }
+            setBagModalMode('battle-catch')
+          }}
           onInspectCatch={() => {
             leaveBattle()
             setInspectedRpgUid(foeActive.uid)
@@ -3113,6 +4903,7 @@ export function App() {
           onDismissSide={dismissSide}
           onSwitchPokemon={handleSwitchPokemon}
         />
+        </Suspense>
       )}
 
       {megaPreview?.choices && (megaChoiceOpen || megaPreviewOpen) && (
@@ -3136,6 +4927,9 @@ export function App() {
         pcBox={pcBox}
         playerTemplates={playerTemplates}
         pokedexDiscovery={pokedexDiscovery}
+        research={research}
+        badges={badges}
+        onTravelRegion={travelToRegion}
         avatarSpeciesId={avatarSpeciesId}
         isRpgBattle={isRpgBattle}
         rpgEncounter={rpgEncounter}
@@ -3160,7 +4954,9 @@ export function App() {
         dailySummon={dailySummon}
         gacha={gacha}
         gachaResult={gachaResult}
-        poolSize={buildGachaPool().length}
+        poolSize={buildGachaPool(badges.length).length}
+        trainerLevel={trainerLevelInfo.level}
+        shopDiscount={trainerPerks.shopDiscount}
         arenaEnabled={FREE_ARENA_ENABLED}
         abilityChangeCost={ABILITY_CHANGE_COST}
         itemChangeCost={HELD_ITEM_CHANGE_COST}
@@ -3191,6 +4987,16 @@ export function App() {
         onRestoreSnapshot={handleRestoreSnapshot}
         onExportSave={handleExportSave}
         onImportSave={handleImportSave}
+        onExportSaveJson={handleExportSaveJson}
+        onImportSaveJson={handleImportSaveJson}
+        accountEmail={cloudUser?.email ?? null}
+        accountUsername={userProfile?.username ?? null}
+        activeSlot={activeSlot}
+        cloudSyncStatus={cloudSyncStatus}
+        onForceCloudSync={() => { void pushCloudNow() }}
+        onOpenTitleScreen={() => { void handleOpenTitleScreen() }}
+        onSignOut={() => { void handleSignOut() }}
+        onOpenAbout={() => setAboutOpen(true)}
         onArenaClose={() => setArenaOpen(false)}
         onArenaResetMatch={() => {
           setArenaOpen(false)
@@ -3200,13 +5006,16 @@ export function App() {
         onStartGauntlet={handleStartGauntlet}
         onSpendGacha={(cost) =>
           setInventory((inv) =>
-            cost.kind === 'crystal'
-              ? { ...inv, evoCrystal: Math.max(0, inv.evoCrystal - cost.amount) }
-              : { ...inv, gold: Math.max(0, inv.gold - cost.amount) },
+            cost.kind === 'orb'
+              ? { ...inv, summonOrb: Math.max(0, inv.summonOrb - cost.amount) }
+              : cost.kind === 'crystal'
+                ? { ...inv, evoCrystal: Math.max(0, inv.evoCrystal - cost.amount) }
+                : { ...inv, gold: Math.max(0, inv.gold - cost.amount) },
           )
         }
         onStartCustomBattle={(team, opp, diff) => startNewBattle(team, opp, diff, [], null)}
         onGachaPull={handleGachaPull}
+        onCraftSummonOrb={handleCraftSummonOrb}
         onGachaPin={handleGachaPin}
         onCloseSummon={closeSummon}
         onSelectAvatar={setAvatarSpeciesId}
@@ -3230,6 +5039,7 @@ export function App() {
         onCloseGauntletDraft={() => setGauntletDraftOpen(false)}
         onCloseBag={() => setBagModalMode(null)}
         onUseHealingItem={handleUseHealingItem}
+        onUseXpCandy={handleUseXpCandy}
         onThrowBall={handleThrowPokeball}
         onBuyItem={handleBuyItem}
         onSellItem={handleSellItem}
@@ -3249,7 +5059,94 @@ export function App() {
         onCloseLevelUpSummary={() => setLevelUpSummary(null)}
         onCloseGuide={() => setGuideOpen(false)}
       />
+      {hatchedResult && (
+        <Suspense fallback={null}>
+          <EggHatchModal result={hatchedResult} onClose={() => setHatchedResult(null)} />
+        </Suspense>
+      )}
+      {activeBondCameo && <BondCameoOverlay plan={activeBondCameo} />}
+      {towerOpen && (
+        <Suspense fallback={null}>
+        <ApexTowerModal
+          tower={tower}
+          pendingRelicPick={towerPendingRelic}
+          canFight={rpgParty.some(m => !m.fainted && m.currentHp > 0)}
+          onStartFloor={handleStartTowerFloor}
+          onPickRelic={handlePickTowerRelic}
+          onBuyShopItem={handleBuyTowerItem}
+          onResetRun={() => {
+            setTower(prev => ({ ...prev, currentFloor: 0, relics: [] }))
+            setTowerPendingRelic(false)
+          }}
+          onClose={() => setTowerOpen(false)}
+        />
+        </Suspense>
+      )}
+      {trainerCardOpen && (
+        <Suspense fallback={null}>
+        <TrainerCardModal
+          trainerName={trainerName}
+          avatarSpeciesId={avatarSpeciesId}
+          regionId={currentRegion.id}
+          party={rpgParty}
+          pcBox={pcBox}
+          badges={badges}
+          playtimeMs={playtimeMs.current}
+          towerBestFloor={tower.bestFloor}
+          fishingBestChain={fishingBestChain}
+          masteredSpecies={masteredSpeciesCount(research)}
+          eggsHatched={eggsHatched}
+          career={trainerCareerInput}
+          profile={trainerProfile}
+          partner={partnerBond(journal)}
+          onUpdateTrainerName={(nextName) => {
+            const cleaned = nextName.trim().slice(0, 24)
+            if (cleaned) setTrainerName(cleaned)
+          }}
+          onUpdateProfile={(patch) => setTrainerProfile(prev => ({ ...prev, ...patch }))}
+          onOpenAvatarPicker={() => {
+            setTrainerCardOpen(false)
+            setAvatarPickerOpen(true)
+          }}
+          onStartGhostDuel={handleStartGhostDuel}
+          onClose={() => setTrainerCardOpen(false)}
+        />
+        </Suspense>
+      )}
+      <AboutDisclaimerModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
+      {cloudConflict && (
+        <CloudConflictModal
+          open
+          localSummary={extractSaveSummary(cloudConflict.payload)}
+          remoteSlot={cloudConflict.remote}
+          onKeepLocal={async () => {
+            if (!cloudUser) return
+            const baseRev = cloudConflict.remote?.revision ?? cloudRevisionRef.current ?? 1
+            const res = await forceSaveCloudSlot(cloudUser.id, activeSlot, cloudConflict.payload, baseRev)
+            if (res.ok) {
+              cloudRevisionRef.current = res.revision
+              try { sessionStorage.setItem('pokebattle.slotRev', String(res.revision)) } catch { /* ignore */ }
+              setCloudSyncStatus('saved')
+              setCloudConflict(null)
+            }
+          }}
+          onUseCloud={() => {
+            const remote = cloudConflict.remote
+            if (!remote?.saveData) return
+            const replacement = prepareReplacement(JSON.stringify(remote.saveData))
+            if (!replacement) return
+            try {
+              localStorage.setItem(SAVE_KEY, replacement)
+              sessionStorage.setItem('pokebattle.slotRev', String(remote.revision))
+              sessionStorage.setItem('pokebattle.enter', 'map')
+            } catch { return }
+            replacingSave.current = true
+            window.location.reload()
+          }}
+        />
+      )}
     </div>
+    </>
   )
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { WeatherBiome } from '../types/battle'
+import { prefersReducedMotion, watchReducedMotion } from '../utils/accessibility'
 
 const fract = (n: number) => n - Math.floor(n)
 const particles = Array.from({ length: 360 }, (_, i) => ({
@@ -16,7 +17,6 @@ export function BattleWeather({ weather }: { weather: WeatherBiome }) {
     const canvas = layer.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx || weather === 'clear') return
-    const motion = matchMedia('(prefers-reduced-motion: reduce)')
     let width = 0, height = 0, frame = 0, last = 0
     const start = performance.now()
 
@@ -106,15 +106,15 @@ export function BattleWeather({ weather }: { weather: WeatherBiome }) {
       canvas!.height = Math.round(height * scale)
       ctx!.setTransform(scale, 0, 0, scale, 0, 0)
       paint(ctx!, 0)
-      if (!motion.matches) frame = requestAnimationFrame(tick)
+      if (!prefersReducedMotion()) frame = requestAnimationFrame(tick)
     }
     const observer = new ResizeObserver(resize)
     observer.observe(canvas)
-    motion.addEventListener('change', resize)
+    const stopMotion = watchReducedMotion(resize)
     return () => {
       cancelAnimationFrame(frame)
       observer.disconnect()
-      motion.removeEventListener('change', resize)
+      stopMotion()
     }
   }, [weather])
 

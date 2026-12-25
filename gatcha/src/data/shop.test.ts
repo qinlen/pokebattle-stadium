@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SHOP_CATALOG, isPurchasable, shopEntry } from './shop'
+import { SELL_RATE, SHOP_CATALOG, isPurchasable, sellPrice, shopEntry } from './shop'
 
 describe('shop kataloğu', () => {
   it('Master Ball satılmaz', () => {
@@ -29,5 +29,23 @@ describe('shop kataloğu', () => {
   it('katalog anahtarları benzersiz', () => {
     const keys = SHOP_CATALOG.map((entry) => entry.key)
     expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('satış fiyatı market fiyatından düşüktür', () => {
+    expect(SELL_RATE).toBeGreaterThan(0)
+    expect(SELL_RATE).toBeLessThan(1)
+    for (const entry of SHOP_CATALOG) {
+      const price = sellPrice(entry.key)
+      expect(price).not.toBeNull()
+      expect(price!).toBeGreaterThan(0)
+      expect(price!).toBeLessThan(entry.cost)
+    }
+    expect(sellPrice('pokeball')).toBe(75)
+    expect(sellPrice('potion')).toBe(90)
+    expect(sellPrice('evoCrystal')).toBe(1600)
+  })
+
+  it('Master Ball satılamaz', () => {
+    expect(sellPrice('masterball')).toBeNull()
   })
 })

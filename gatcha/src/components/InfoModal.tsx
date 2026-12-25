@@ -1,5 +1,7 @@
+import { ItemIcon } from './ItemIcon'
+import { MoveIcon } from './MoveIcon'
 import React, { useState } from 'react'
-import { Dices, Flame, Gem, Shield, Sparkles, Swords, X } from 'lucide-react'
+import { Dices, Flame, Shield, Sparkles, Swords, X } from 'lucide-react'
 import { FULL_POKEDEX, getAbilityDefinition } from '../data/fullPokedexDb'
 import { DEFAULT_PLAYER_TEAM, OPPONENT_PRESETS } from '../data/pokemonData'
 import { typeNames, TYPE_STYLES } from '../data/typeChart'
@@ -19,7 +21,7 @@ import { damageRange, describeMove, rankBonusText, powerLabel } from '../utils/m
 import { PokemonSprite, ShinyBadge } from './PokemonSprite'
 import { ItemBadgeIcon, TypeIcon } from './TypeIcons'
 import {
-  GACHA_PITY_LIMIT,
+  GACHA_GOLD_COST, GACHA_PITY_LIMIT,
   gachaCost,
   loadGachaState,
   rarityStyle,
@@ -35,11 +37,12 @@ interface MoveInfoModalProps {
   move: MoveInstance | null
   moves: MoveInstance[]
   rank?: number
+  foeHp: number
   preview?: MovePreview
   onClose: () => void
 }
 
-export const MoveInfoModal: React.FC<MoveInfoModalProps> = ({ move, moves, rank = 1, preview, onClose }) => {
+export const MoveInfoModal: React.FC<MoveInfoModalProps> = ({ move, moves, rank = 1, preview, foeHp, onClose }) => {
   if (!move) return null
   const style = TYPE_STYLES[move.type]
   const category = { Physical: 'Fiziksel', Special: 'Özel', Status: 'Durum' }[move.category]
@@ -59,12 +62,11 @@ export const MoveInfoModal: React.FC<MoveInfoModalProps> = ({ move, moves, rank 
           style={{ background: style.cardBg, color: style.text }}
         >
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-[var(--paper)] flex items-center justify-center shadow-[var(--shadow-1)]">
-              <TypeIcon type={move.type} className="w-4 h-4" colored />
-            </div>
+            <MoveIcon move={move} size={46} />
             <div>
               <h3 className="font-extrabold text-base leading-tight">{move.name}</h3>
-              <span className="text-xs font-semibold opacity-90">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold opacity-90">
+                <TypeIcon type={move.type} className="w-3.5 h-3.5" />
                 {typeNames[move.type]} · {category} · Kademe {rank}
               </span>
             </div>
@@ -89,7 +91,8 @@ export const MoveInfoModal: React.FC<MoveInfoModalProps> = ({ move, moves, rank 
             </div>
             <div className="rounded-xl bg-[var(--soft)] border border-[var(--rule)] p-2.5">
               <div className="text-[10px] font-bold text-[var(--muted)] uppercase">İsabet</div>
-              <div className="text-base font-extrabold text-[var(--ink)]">%{move.accuracy}</div>
+              <div className="text-base font-extrabold text-[var(--ink)]" data-current-accuracy={preview?.accuracy}>%{Math.round(preview?.accuracy ?? move.accuracy)}</div>
+              {preview && preview.accuracy !== move.accuracy && <small>Temel %{move.accuracy} · {move.alwaysHits || move.category === 'Status' && preview.accuracy === 100 ? 'Garantili' : 'İsabet / kaçınma'}</small>}
             </div>
             <div className="rounded-xl bg-[var(--soft)] border border-[var(--rule)] p-2.5">
               <div className="text-[10px] font-bold text-[var(--muted)] uppercase">Kullanım (PP)</div>
@@ -109,11 +112,17 @@ export const MoveInfoModal: React.FC<MoveInfoModalProps> = ({ move, moves, rank 
           {rank > 1 && (
             <p className="text-xs font-semibold text-[var(--special)]">R{rank} toplam bonusu · {rankBonusText(move, rank)}</p>
           )}
+          {move.category === 'Status' && preview?.immuneReason && <p className="text-sm font-bold">Etkisiz · {preview.immuneReason}</p>}
           {preview && move.category !== 'Status' && (
             <p className="text-xs font-semibold text-[var(--ink)]">
               {preview.effectiveness === 0
                 ? 'Bu rakip hamleye bağışık.'
-                : <>İsabet ederse rakip {damageRange(preview)} kaybeder. Kritik vuruş hariç.</>}
+                : <>Rakip {foeHp} HP · Tahmini hasar {damageRange(preview)}. Kritik vuruş hariç.{' '}
+                  {preview.isLethal ? 'Bu durumda bayıltır. ' : preview.maxDamage >= foeHp ? 'Bayıltabilir. ' : ''}
+                  {preview.effectiveness !== 1 && <>Hasar ×{preview.effectiveness}. </>}
+                  {preview.opensSecondShield ? 'İkinci kalkan açılır. Fazla puan taşınmaz.' :
+                    preview.shieldBreak > 0 && `Kalkandan ${preview.shieldBreak} puan kırar.`}
+                </>}
             </p>
           )}
         </div>
@@ -123,12 +132,13 @@ export const MoveInfoModal: React.FC<MoveInfoModalProps> = ({ move, moves, rank 
 }
 
 interface PokemonInfoModalProps {
+  speed?: number
   mon: PokemonInstance | null
   isFoe: boolean
   onClose: () => void
 }
 
-export const PokemonInfoModal: React.FC<PokemonInfoModalProps> = ({ mon, isFoe, onClose }) => {
+export const PokemonInfoModal: React.FC<PokemonInfoModalProps> = ({ mon, isFoe, speed, onClose }) => {
   if (!mon) return null
 
   return (
@@ -162,14 +172,15 @@ export const PokemonInfoModal: React.FC<PokemonInfoModalProps> = ({ mon, isFoe, 
                 {mon.types.map((t) => (
                   <span
                     key={t}
-                    className="px-2 py-0.5 rounded-full text-[10px] font-extrabold border"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold border"
                     style={{
                       background: TYPE_STYLES[t].cardBg,
                       borderColor: TYPE_STYLES[t].cardBorder,
                       color: TYPE_STYLES[t].text,
                     }}
                   >
-                    {t}
+                    <TypeIcon type={t} className="w-3 h-3" />
+                    {typeNames[t]}
                   </span>
                 ))}
               </div>
@@ -197,10 +208,13 @@ export const PokemonInfoModal: React.FC<PokemonInfoModalProps> = ({ mon, isFoe, 
             </div>
             <div className="rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-3">
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--muted)] uppercase">
-                <ItemBadgeIcon kind={mon.item.iconKind} className="w-3.5 h-3.5" /> Tutulan Eşya
+                {(!isFoe || mon.itemConsumed) && <ItemBadgeIcon kind={mon.item.iconKind} className="inline-block size-6" />} Tutulan Eşya
               </div>
+              <div data-item-state>{isFoe && !mon.itemConsumed ? <p>Eşya gizli</p> : <>
               <div className="mt-1 font-bold text-sm text-[var(--ink)]">{mon.item.name}</div>
               <p className="mt-0.5 text-xs text-[var(--muted)]">{mon.item.description}</p>
+              {['berry', 'sash'].includes(mon.item.id) && <p className="text-xs font-bold">{mon.itemConsumed ? 'Kullanıldı' : 'Hazır'}{!isFoe && ' · Kampta yenilenir.'}</p>}
+              </>}</div>
             </div>
           </div>
 
@@ -217,7 +231,7 @@ export const PokemonInfoModal: React.FC<PokemonInfoModalProps> = ({ mon, isFoe, 
             <div className="space-y-1.5">
               {statRows.map(({ key: k, label }) => {
                 if (k === 'hp') return null
-                const val = getEffectiveStat(mon, k)
+                const val = k === 'spe' && speed !== undefined ? speed : getEffectiveStat(mon, k)
                 const baseVal = mon.baseStats?.[k]
                 const stage = mon.stages[k]
                 const pct = Math.min(100, Math.round((val / 340) * 100))
@@ -318,7 +332,7 @@ export const SettingsGachaModal: React.FC<SettingsGachaModalProps> = ({
 
   const rollGachaSlot = () => {
     if (!cost) {
-      setGachaBanner('1 Evrim Kristali veya 150 Altın gerekiyor.')
+      setGachaBanner(`1 Evrim Kristali veya ${GACHA_GOLD_COST} altın gerekiyor.`)
       return
     }
     const existingIds = new Set(draftedTeam.map((m) => m.speciesId))
@@ -458,14 +472,13 @@ export const SettingsGachaModal: React.FC<SettingsGachaModalProps> = ({
             </div>
 
             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold text-[var(--muted)]">
-              <Gem className="w-3.5 h-3.5 text-[var(--warn)]" />
-              <span>{crystals} kristal · {gold} altın</span>
+              <span><ItemIcon item="evoCrystal" /> {crystals} kristal · <ItemIcon item="gold" /> {gold} altın</span>
               <span className="ml-auto" data-gacha-pity={gachaState.pity}>
                 İplik {gachaState.pity}/{GACHA_PITY_LIMIT}
               </span>
             </div>
             <div className="mt-1.5" data-gacha-thread={gachaState.pity}>
-              <div className="flex items-center gap-1" aria-hidden="true">
+              <div className="flex items-center gap-px sm:gap-1" aria-hidden="true">
                 {Array.from({ length: GACHA_PITY_LIMIT }, (_, knot) => (
                   <span key={knot}
                     className={`h-2 flex-1 rounded-full border transition-all ${knot < gachaState.pity
@@ -536,7 +549,13 @@ export const SettingsGachaModal: React.FC<SettingsGachaModalProps> = ({
                 >
                   <PokemonSprite speciesId={m.speciesId} name={m.name} side="icon" className="w-11 h-11" />
                   <div className="mt-1 font-bold text-xs text-[var(--ink)]">{m.name}</div>
-                  <div className="text-[11px] text-[var(--muted)]">{m.types.map(type => typeNames[type]).join(' / ')}</div>
+                  <div className="mt-0.5 flex flex-wrap items-center justify-center gap-1 text-[11px] text-[var(--muted)]">
+                    {m.types.map(type => (
+                      <span key={type} className="inline-flex items-center gap-0.5">
+                        <TypeIcon type={type} className="w-3 h-3" />{typeNames[type]}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>

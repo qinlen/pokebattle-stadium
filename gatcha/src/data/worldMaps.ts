@@ -1,9 +1,3 @@
-import aetherImg from '../assets/maps/aether-ruins.jpg'
-import apexImg from '../assets/maps/apex-sanctum.jpg'
-import azureImg from '../assets/maps/azure-coast.jpg'
-import crimsonImg from '../assets/maps/crimson-caldera.jpg'
-import obsidianImg from '../assets/maps/obsidian-mines.jpg'
-import verdantImg from '../assets/maps/verdant-meadow.jpg'
 import { MapNpc, MapTileType, WorldRegion } from '../types/rpg'
 import rawLayouts from './mapLayouts.json'
 
@@ -23,6 +17,7 @@ const LAYOUTS = rawLayouts as Record<string, LayoutEntry>
 const CHAR_MAP: Record<string, MapTileType> = {
   '#': 'wall',
   R: 'wall',
+  X: 'wall', // Formerly open squares still count toward a saved shrine charge.
   '~': 'wall',
   h: 'wall',
   H: 'heal',
@@ -62,6 +57,16 @@ function layoutOf(regionId: string): LayoutEntry {
   return entry
 }
 
+function dimsOf(regionId: string): { width: number; height: number } {
+  const rows = layoutOf(regionId).rows
+  return { width: rows[0]?.length ?? 0, height: rows.length }
+}
+
+// Preserve the visual distinctions between solid tiles (rock, forest, roof and void).
+export function tileCode(region: WorldRegion, x: number, y: number): string | undefined {
+  return LAYOUTS[region.id]?.rows[y]?.[x]
+}
+
 function spawnOf(regionId: string): { x: number; y: number } {
   const [x, y] = layoutOf(regionId).spawn
   return { x, y }
@@ -77,6 +82,10 @@ function placeNpc(regionId: string, def: Omit<MapNpc, 'x' | 'y'>): MapNpc {
 
 export function isWalkableTile(tile: MapTileType | undefined): boolean {
   return !!tile && tile !== 'wall' && tile !== 'water'
+}
+
+export function wasOpenSquare(regionId: string, x: number, y: number): boolean {
+  return LAYOUTS[regionId]?.rows[y]?.[x] === 'X'
 }
 
 export function sanitizePlayerPos(
@@ -103,7 +112,7 @@ export const WORLD_REGIONS: WorldRegion[] = [
     id: 'verdant-meadow',
     order: 1,
     name: 'Verdant Meadow',
-    subtitle: 'Grass, Bug ve Flying Pokémon’ların yaşadığı güneşli başlangıç çayırları',
+    subtitle: 'Çimen, Böcek ve Uçan Pokémon’ların yaşadığı güneşli başlangıç çayırları',
     badgeId: 'meadow-badge',
     badgeName: 'Meadow Badge',
     badgeColor: '#22C55E',
@@ -117,11 +126,9 @@ export const WORLD_REGIONS: WorldRegion[] = [
     commonSpecies: ['pidgey', 'caterpie', 'oddish', 'rattata', 'weedle', 'bellsprout', 'hoppip', 'wurmple', 'bidoof', 'starly'],
     featuredRare: ['bulbasaur', 'scyther', 'eevee', 'pikachu'],
     featuredLegendary: ['virizion', 'shaymin'],
-    width: 12,
-    height: 15,
+    ...dimsOf('verdant-meadow'),
     spawn: spawnOf('verdant-meadow'),
     tiles: parseGrid(layoutOf('verdant-meadow').rows),
-    mapImage: verdantImg,
     ambientSpecies: ['pidgey', 'caterpie', 'oddish'],
     npcs: [
       placeNpc('verdant-meadow', {
@@ -134,7 +141,7 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'caterpie', level: 4 },
           { speciesId: 'pidgey', level: 5 },
         ],
-        rewardGold: 180,
+        rewardGold: 150,
       }),
       placeNpc('verdant-meadow', {
         id: 'meadow-scout-2',
@@ -146,7 +153,32 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'oddish', level: 6 },
           { speciesId: 'eevee', level: 7 },
         ],
+        rewardGold: 200,
+      }),
+      placeNpc('verdant-meadow', {
+        id: 'meadow-ranger-3',
+        name: 'Ranger Iris',
+        title: 'Koruluk İzci',
+        role: 'trainer',
+        quote: 'Doğu koruluğunda yaşayan Pokémon’lar daha hızlı ve çeviktir!',
+        teamSpec: [
+          { speciesId: 'bellsprout', level: 7 },
+          { speciesId: 'starly', level: 8 },
+        ],
         rewardGold: 240,
+      }),
+      placeNpc('verdant-meadow', {
+        id: 'meadow-ace-4',
+        name: 'Ace Trainer Kora',
+        title: 'Orman Uzmanı',
+        role: 'trainer',
+        quote: 'Salon liderine çıkmadan önce gerçek bir üçlü sınava hazır mısın?',
+        teamSpec: [
+          { speciesId: 'scyther', level: 8 },
+          { speciesId: 'bulbasaur', level: 8 },
+          { speciesId: 'eevee', level: 9 },
+        ],
+        rewardGold: 320,
       }),
       placeNpc('verdant-meadow', {
         id: 'meadow-boss',
@@ -159,7 +191,7 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'scyther', level: 10 },
           { speciesId: 'heracross', level: 11 },
         ],
-        rewardGold: 650,
+        rewardGold: 520,
         rewardBadge: {
           id: 'meadow-badge',
           name: 'Meadow Badge',
@@ -173,7 +205,7 @@ export const WORLD_REGIONS: WorldRegion[] = [
     id: 'azure-coast',
     order: 2,
     name: 'Azure Coral Coast',
-    subtitle: 'Water, Electric ve Ice Pokémon’larla dolu gelgit lagünü',
+    subtitle: 'Su, Elektrik ve Buz Pokémon’larla dolu gelgit lagünü',
     badgeId: 'tidal-badge',
     badgeName: 'Tidal Badge',
     badgeColor: '#0EA5E9',
@@ -187,11 +219,9 @@ export const WORLD_REGIONS: WorldRegion[] = [
     commonSpecies: ['psyduck', 'krabby', 'wingull', 'tentacool', 'magikarp', 'poliwag', 'chinchou', 'marill', 'shellder', 'buizel'],
     featuredRare: ['lapras', 'gyarados', 'dratini', 'starmie'],
     featuredLegendary: ['suicune', 'kyogre'],
-    width: 12,
-    height: 15,
+    ...dimsOf('azure-coast'),
     spawn: spawnOf('azure-coast'),
     tiles: parseGrid(layoutOf('azure-coast').rows),
-    mapImage: azureImg,
     ambientSpecies: ['psyduck', 'krabby', 'wingull'],
     npcs: [
       placeNpc('azure-coast', {
@@ -204,7 +234,7 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'tentacool', level: 12 },
           { speciesId: 'poliwhirl', level: 13 },
         ],
-        rewardGold: 320,
+        rewardGold: 260,
       }),
       placeNpc('azure-coast', {
         id: 'coast-ace-2',
@@ -216,7 +246,32 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'chinchou', level: 14 },
           { speciesId: 'starmie', level: 15 },
         ],
-        rewardGold: 410,
+        rewardGold: 320,
+      }),
+      placeNpc('azure-coast', {
+        id: 'coast-fisher-3',
+        name: 'Fisher Jonah',
+        title: 'Derin Su Avcısı',
+        role: 'trainer',
+        quote: 'Doğu kıyısından az önce büyük bir dalga çıktı!',
+        teamSpec: [
+          { speciesId: 'krabby', level: 14 },
+          { speciesId: 'buizel', level: 15 },
+        ],
+        rewardGold: 360,
+      }),
+      placeNpc('azure-coast', {
+        id: 'coast-ace-4',
+        name: 'Ace Trainer Coral',
+        title: 'Mercan Ustası',
+        role: 'trainer',
+        quote: 'Buz ve Su sinerjimi kırabileceksen Captain Marina’yı hak ediyorsun.',
+        teamSpec: [
+          { speciesId: 'shellder', level: 15 },
+          { speciesId: 'poliwhirl', level: 16 },
+          { speciesId: 'dratini', level: 16 },
+        ],
+        rewardGold: 480,
       }),
       placeNpc('azure-coast', {
         id: 'coast-boss',
@@ -229,7 +284,7 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'lapras', level: 18 },
           { speciesId: 'lanturn', level: 18 },
         ],
-        rewardGold: 950,
+        rewardGold: 750,
         rewardBadge: {
           id: 'tidal-badge',
           name: 'Tidal Badge',
@@ -243,7 +298,7 @@ export const WORLD_REGIONS: WorldRegion[] = [
     id: 'obsidian-mines',
     order: 3,
     name: 'Obsidian Crystal Mines',
-    subtitle: 'Rock, Ground, Steel ve Dark Pokémon’ların yaşadığı yeraltı mağaraları',
+    subtitle: 'Kaya, Yer, Çelik ve Karanlık Pokémon’ların yaşadığı yeraltı mağaraları',
     badgeId: 'tectonic-badge',
     badgeName: 'Tectonic Badge',
     badgeColor: '#D97706',
@@ -257,11 +312,9 @@ export const WORLD_REGIONS: WorldRegion[] = [
     commonSpecies: ['geodude', 'diglett', 'zubat', 'onix', 'aron', 'drilbur', 'roggenrola', 'sandshrew', 'woobat', 'nosepass'],
     featuredRare: ['larvitar', 'beldum', 'lucario', 'excadrill'],
     featuredLegendary: ['registeel', 'terrakion'],
-    width: 12,
-    height: 15,
+    ...dimsOf('obsidian-mines'),
     spawn: spawnOf('obsidian-mines'),
     tiles: parseGrid(layoutOf('obsidian-mines').rows),
-    mapImage: obsidianImg,
     ambientSpecies: ['geodude', 'diglett', 'zubat'],
     npcs: [
       placeNpc('obsidian-mines', {
@@ -274,7 +327,7 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'graveler', level: 21 },
           { speciesId: 'onix', level: 22 },
         ],
-        rewardGold: 480,
+        rewardGold: 380,
       }),
       placeNpc('obsidian-mines', {
         id: 'mines-ace-2',
@@ -286,7 +339,32 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'lairon', level: 24 },
           { speciesId: 'absol', level: 25 },
         ],
-        rewardGold: 560,
+        rewardGold: 440,
+      }),
+      placeNpc('obsidian-mines', {
+        id: 'mines-geologist-3',
+        name: 'Geologist Bram',
+        title: 'Kristal Araştırmacısı',
+        role: 'trainer',
+        quote: 'Bu köprünün ötesinde saf cevherden doğan Pokémon’lar dolaşıyor.',
+        teamSpec: [
+          { speciesId: 'graveler', level: 24 },
+          { speciesId: 'magneton', level: 25 },
+        ],
+        rewardGold: 500,
+      }),
+      placeNpc('obsidian-mines', {
+        id: 'mines-ace-4',
+        name: 'Ace Trainer Onyx',
+        title: 'Derin Maden Muhafızı',
+        role: 'trainer',
+        quote: 'Steel ve Rock duvarımı aşacak gücün var mı?',
+        teamSpec: [
+          { speciesId: 'aggron', level: 26 },
+          { speciesId: 'rhydon', level: 26 },
+          { speciesId: 'scizor', level: 27 },
+        ],
+        rewardGold: 660,
       }),
       placeNpc('obsidian-mines', {
         id: 'mines-boss',
@@ -299,7 +377,7 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'excadrill', level: 28 },
           { speciesId: 'tyranitar', level: 29 },
         ],
-        rewardGold: 1350,
+        rewardGold: 1050,
         rewardBadge: {
           id: 'tectonic-badge',
           name: 'Tectonic Badge',
@@ -313,7 +391,7 @@ export const WORLD_REGIONS: WorldRegion[] = [
     id: 'crimson-caldera',
     order: 4,
     name: 'Crimson Magma Caldera',
-    subtitle: 'Fire, Dragon ve Fighting Pokémon’ların hüküm sürdüğü volkanik sırt',
+    subtitle: 'Ateş, Ejderha ve Dövüş Pokémon’ların hüküm sürdüğü volkanik sırt',
     badgeId: 'inferno-badge',
     badgeName: 'Inferno Badge',
     badgeColor: '#EF4444',
@@ -327,11 +405,9 @@ export const WORLD_REGIONS: WorldRegion[] = [
     commonSpecies: ['ponyta', 'growlithe', 'slugma', 'numel', 'magmar', 'vulpix', 'machoke', 'graveler', 'houndour', 'torkoal'],
     featuredRare: ['charizard', 'garchomp', 'volcarona', 'blaziken'],
     featuredLegendary: ['entei', 'heatran', 'reshiram'],
-    width: 12,
-    height: 15,
+    ...dimsOf('crimson-caldera'),
     spawn: spawnOf('crimson-caldera'),
     tiles: parseGrid(layoutOf('crimson-caldera').rows),
-    mapImage: crimsonImg,
     ambientSpecies: ['ponyta', 'growlithe', 'slugma'],
     npcs: [
       placeNpc('crimson-caldera', {
@@ -344,7 +420,7 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'arcanine', level: 32 },
           { speciesId: 'houndoom', level: 33 },
         ],
-        rewardGold: 680,
+        rewardGold: 520,
       }),
       placeNpc('crimson-caldera', {
         id: 'caldera-ace-2',
@@ -356,7 +432,32 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'gabite', level: 35 },
           { speciesId: 'salamence', level: 37 },
         ],
-        rewardGold: 790,
+        rewardGold: 600,
+      }),
+      placeNpc('crimson-caldera', {
+        id: 'caldera-blacksmith-3',
+        name: 'Blacksmith Torin',
+        title: 'Volkan Demircisi',
+        role: 'trainer',
+        quote: 'Bu sıcağın ortasında çelik de irade de dövülür!',
+        teamSpec: [
+          { speciesId: 'torkoal', level: 35 },
+          { speciesId: 'magmar', level: 36 },
+        ],
+        rewardGold: 660,
+      }),
+      placeNpc('crimson-caldera', {
+        id: 'caldera-ace-4',
+        name: 'Ace Trainer Ember',
+        title: 'Kül Komutanı',
+        role: 'trainer',
+        quote: 'Üçlü saldırı düzenimden sağ çıkarsan Ignis Kael seni bekliyor.',
+        teamSpec: [
+          { speciesId: 'blaziken', level: 36 },
+          { speciesId: 'houndoom', level: 37 },
+          { speciesId: 'garchomp', level: 38 },
+        ],
+        rewardGold: 860,
       }),
       placeNpc('crimson-caldera', {
         id: 'caldera-boss',
@@ -369,7 +470,7 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'charizard', level: 40 },
           { speciesId: 'garchomp', level: 41 },
         ],
-        rewardGold: 1850,
+        rewardGold: 1380,
         rewardBadge: {
           id: 'inferno-badge',
           name: 'Inferno Badge',
@@ -383,7 +484,7 @@ export const WORLD_REGIONS: WorldRegion[] = [
     id: 'aether-ruins',
     order: 5,
     name: 'Aether Astral Ruins',
-    subtitle: 'Psychic, Fairy, Ghost ve Steel efsanelerinin uçan tapınağı',
+    subtitle: 'Psişik, Peri, Hayalet ve Çelik efsanelerinin uçan tapınağı',
     badgeId: 'astral-badge',
     badgeName: 'Astral Badge',
     badgeColor: '#A855F7',
@@ -397,11 +498,9 @@ export const WORLD_REGIONS: WorldRegion[] = [
     commonSpecies: ['natu', 'clefairy', 'gastly', 'haunter', 'kadabra', 'bronzong', 'duskull', 'kirlia', 'hypno', 'sigilyph'],
     featuredRare: ['gardevoir', 'gengar', 'metagross', 'dragapult'],
     featuredLegendary: ['lugia', 'mew', 'zacian', 'lunala'],
-    width: 12,
-    height: 15,
+    ...dimsOf('aether-ruins'),
     spawn: spawnOf('aether-ruins'),
     tiles: parseGrid(layoutOf('aether-ruins').rows),
-    mapImage: aetherImg,
     ambientSpecies: ['natu', 'clefairy', 'gastly'],
     npcs: [
       placeNpc('aether-ruins', {
@@ -414,7 +513,7 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'alakazam', level: 44 },
           { speciesId: 'togekiss', level: 45 },
         ],
-        rewardGold: 950,
+        rewardGold: 700,
       }),
       placeNpc('aether-ruins', {
         id: 'aether-ace-2',
@@ -426,7 +525,32 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'gengar', level: 48 },
           { speciesId: 'dragapult', level: 49 },
         ],
-        rewardGold: 1120,
+        rewardGold: 840,
+      }),
+      placeNpc('aether-ruins', {
+        id: 'aether-scholar-3',
+        name: 'Scholar Vesper',
+        title: 'Rün Bilgesi',
+        role: 'trainer',
+        quote: 'Süzülen taşların enerjisini doğru okuyan her zaman bir adım öndedir.',
+        teamSpec: [
+          { speciesId: 'bronzong', level: 48 },
+          { speciesId: 'sigilyph', level: 49 },
+        ],
+        rewardGold: 920,
+      }),
+      placeNpc('aether-ruins', {
+        id: 'aether-ace-4',
+        name: 'Ace Trainer Nova',
+        title: 'Astral Düellocu',
+        role: 'trainer',
+        quote: 'Oracle Lyra’ya ulaşmak için önce ışık ve gölge dengemi aş!',
+        teamSpec: [
+          { speciesId: 'gardevoir', level: 50 },
+          { speciesId: 'gengar', level: 50 },
+          { speciesId: 'metagross', level: 51 },
+        ],
+        rewardGold: 1180,
       }),
       placeNpc('aether-ruins', {
         id: 'aether-boss',
@@ -439,7 +563,7 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'metagross', level: 53 },
           { speciesId: 'aegislash', level: 54 },
         ],
-        rewardGold: 2600,
+        rewardGold: 1900,
         rewardBadge: {
           id: 'astral-badge',
           name: 'Astral Badge',
@@ -467,11 +591,9 @@ export const WORLD_REGIONS: WorldRegion[] = [
     commonSpecies: ['swablu', 'altaria', 'togetic', 'skarmory', 'dragonair', 'noivern', 'flygon', 'salamence', 'braviary', 'staraptor'],
     featuredRare: ['dragonite', 'hydreigon', 'volcarona', 'baxcalibur'],
     featuredLegendary: ['rayquaza', 'mewtwo', 'dialga', 'palkia', 'giratina', 'arceus'],
-    width: 12,
-    height: 15,
+    ...dimsOf('apex-sanctum'),
     spawn: spawnOf('apex-sanctum'),
     tiles: parseGrid(layoutOf('apex-sanctum').rows),
-    mapImage: apexImg,
     ambientSpecies: ['swablu', 'altaria', 'togetic'],
     npcs: [
       placeNpc('apex-sanctum', {
@@ -485,7 +607,33 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'charizard', level: 65 },
           { speciesId: 'snorlax', level: 65 },
         ],
-        rewardGold: 1800,
+        rewardGold: 1250,
+      }),
+      placeNpc('apex-sanctum', {
+        id: 'apex-veteran-2',
+        name: 'Veteran Lance',
+        title: 'Ejderha Ustası',
+        role: 'trainer',
+        quote: 'Zirve rüzgârı yalnızca gerçek ejderha terbiyecilerini taşır!',
+        teamSpec: [
+          { speciesId: 'dragonite', level: 65 },
+          { speciesId: 'salamence', level: 66 },
+          { speciesId: 'flygon', level: 66 },
+        ],
+        rewardGold: 1500,
+      }),
+      placeNpc('apex-sanctum', {
+        id: 'apex-ace-3',
+        name: 'Ace Trainer Steven',
+        title: 'Çelik Stratejist',
+        role: 'trainer',
+        quote: 'Cynthia’nın merdiveninden geçmeden önce son taktik sınavın benim!',
+        teamSpec: [
+          { speciesId: 'skarmory', level: 66 },
+          { speciesId: 'metagross', level: 67 },
+          { speciesId: 'aggron', level: 67 },
+        ],
+        rewardGold: 1750,
       }),
       placeNpc('apex-sanctum', {
         id: 'apex-boss',
@@ -499,7 +647,7 @@ export const WORLD_REGIONS: WorldRegion[] = [
           { speciesId: 'lucario', level: 70 },
           { speciesId: 'garchomp', level: 72 },
         ],
-        rewardGold: 5000,
+        rewardGold: 3500,
         rewardBadge: {
           id: 'apex-badge',
           name: 'Apex Crown Badge',
@@ -544,4 +692,27 @@ export function regionGate(region: WorldRegion, badges: string[]) {
   const goal = !unlocked ? 'Lideri yen · ' + requirement
     : next ? 'Geçit açıldı · ' + next.name : 'Tüm rozetleri topladın · Yolculuk tamamlandı'
   return { unlocked, next, requirement, goal }
+}
+
+/**
+ * Salon liderine meydan okumadan önce bölgedeki normal eğitmenlerin belirli bir kısmını
+ * (Bölge 1–5'te en az 3, Apex Sanctum'da tamamı) yenmeyi zorunlu kılar.
+ */
+export function bossChallengeGate(
+  region: WorldRegion,
+  defeatedNpcIds: readonly string[],
+  badges: readonly string[],
+) {
+  const trainers = region.npcs.filter(npc => npc.role === 'trainer')
+  const total = trainers.length
+  const required = region.order === 6 ? total : Math.min(total, 3)
+  const remainingNpcs = trainers.filter(npc => !defeatedNpcIds.includes(npc.id))
+  const defeated = total - remainingNpcs.length
+  const devBypass = import.meta.env.DEV && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('mapdebug')
+  const unlocked = badges.includes(region.badgeId) || defeated >= required || devBypass
+  const remaining = Math.max(0, required - defeated)
+  const reason = unlocked
+    ? ''
+    : `Salon kilitli: Önce ${remaining} bölge eğitmenini daha yen (${defeated}/${required}).`
+  return { unlocked, defeated, required, total, remaining, remainingNpcs, reason }
 }

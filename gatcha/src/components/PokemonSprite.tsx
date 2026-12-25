@@ -1,14 +1,8 @@
 import React, { useEffect, useMemo } from 'react'
-import fullPokedexJson from '../data/fullPokedex.json'
-import { getSpriteUrls } from '../data/pokemonData'
-import { needsCors, markSpriteBroken, spriteKey, useSpriteSource } from '../utils/spriteLoader'
+import { battleSpritePath, getSpriteUrls } from '../data/pokemonData'
+import { markSpriteBroken, spriteKey, useSpriteSource } from '../utils/spriteLoader'
 import { AVATAR_FILL_TARGET, useSpriteFillScale } from '../utils/spriteFill'
 import { soundEngine } from '../utils/soundEngine'
-
-const SPECIES_DEX_MAP: Record<string, number> = {}
-for (const entry of fullPokedexJson as { speciesId: string; dexNumber: number }[]) {
-  SPECIES_DEX_MAP[entry.speciesId] = entry.dexNumber
-}
 
 interface PokemonSpriteProps {
   speciesId: string
@@ -18,7 +12,9 @@ interface PokemonSpriteProps {
   className?: string
   fainted?: boolean
   shiny?: boolean
+  still?: boolean
   measureFoot?: boolean
+  battle?: boolean
   /** Simge görünümünde artwork'ü sabit dolgu oranına getirir (avatar ızgarası). */
   fillTarget?: number
 }
@@ -37,24 +33,28 @@ export const PokemonSprite: React.FC<PokemonSpriteProps> = ({
   className = 'w-12 h-12',
   fainted = false,
   shiny = false,
+  still = false,
+  measureFoot = false,
+  battle = false,
   fillTarget,
 }) => {
-  const resolvedDex = dexNumber || SPECIES_DEX_MAP[speciesId.toLowerCase()]
 
   useEffect(() => {
-    if (!shiny || side === 'icon') return
+    if (still || !shiny || side === 'icon') return
     soundEngine.playShiny()
-  }, [shiny, side, speciesId])
+  }, [shiny, side, speciesId, still])
 
-  const urls = useMemo(
-    () => getSpriteUrls(speciesId, side, resolvedDex, shiny),
-    [resolvedDex, side, speciesId, shiny],
-  )
+  const battlePath = battle && side !== 'icon' ? battleSpritePath(speciesId, side, dexNumber, shiny) : ''
+  const urls = useMemo(() => {
+    if (!battlePath) return getSpriteUrls(speciesId, side, dexNumber, shiny)
+    const staticFallback = getSpriteUrls(speciesId, side, dexNumber, shiny).primary
+    return { primary: battlePath + (still ? '.png' : '.gif'), fallback: still ? '' : battlePath + '.png', tertiary: staticFallback }
+  }, [battlePath, dexNumber, side, speciesId, shiny, still])
   const chain = useMemo(
     () => [urls.primary, urls.fallback, urls.tertiary].filter(Boolean),
     [urls],
   )
-  const key = spriteKey(speciesId, side, shiny, resolvedDex)
+  const key = battlePath ? 'battle:' + urls.primary : spriteKey(speciesId, side, shiny, dexNumber)
   const { src, status } = useSpriteSource(key, chain)
   const fillScale = useSpriteFillScale(
     side === 'icon' && fillTarget ? src : null,
@@ -84,7 +84,7 @@ export const PokemonSprite: React.FC<PokemonSpriteProps> = ({
     />
   ) : (
     <img
-      crossOrigin={needsCors(src) ? 'anonymous' : undefined}
+      crossOrigin={measureFoot ? 'anonymous' : undefined}
       src={src}
       alt={label}
       draggable={false}
@@ -92,10 +92,11 @@ export const PokemonSprite: React.FC<PokemonSpriteProps> = ({
       onError={() => markSpriteBroken(key, src)}
       data-sprite-state="ready"
       className={`object-contain select-none pointer-events-none transition-all duration-300 ${
-        side === 'back' ? '-scale-x-100' : ''
-      } ${fainted ? 'opacity-25 grayscale translate-y-2' : ''} ${side === 'icon' ? '' : 'sprite-breathe'} ${size}`}
+        side === 'back' && !battlePath ? '-scale-x-100' : ''
+      } ${fainted ? 'opacity-25 grayscale translate-y-2' : ''} ${battlePath || still || side === 'icon' ? '' : 'sprite-breathe'} ${size}`}
       style={{
         filter: side !== 'icon' ? 'drop-shadow(0 5px 8px rgba(15, 23, 42, 0.22))' : undefined,
+        objectPosition: battlePath ? 'center bottom' : undefined,
         transform: side === 'icon' && fillScale !== 1 ? `scale(${fillScale})` : undefined,
       }}
     />
@@ -104,7 +105,7 @@ export const PokemonSprite: React.FC<PokemonSpriteProps> = ({
   return (
     <span className={`relative block ${className}`} title={label} data-shiny="true">
       {body}
-      {side !== 'icon' && (
+      {!still && side !== 'icon' && (
         <span className="shiny-burst" aria-hidden="true">
           <i /><i /><i />
         </span>

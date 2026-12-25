@@ -1,3 +1,4 @@
+import { MoveText } from './MoveIcon'
 import { useState } from 'react'
 import { X } from 'lucide-react'
 
@@ -7,7 +8,7 @@ export function MechanicHint({ enabled, prompt }: { enabled: boolean; prompt: st
   const [open, setOpen] = useState(() => {
     try { return localStorage.getItem(HINT_KEY) !== '1' } catch { return false }
   })
-  if (!open || !enabled) return <span className="battle-prompt" role="status">{prompt}</span>
+  if (!open || !enabled) return <span className="battle-prompt" role="status"><MoveText text={prompt} /></span>
   return (
     <button className="mechanic-hint" aria-label="İpucunu kapat" onClick={() => {
       setOpen(false)

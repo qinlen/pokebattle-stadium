@@ -1,12 +1,30 @@
+import { createPokemonAtLevel } from '../data/fullPokedexDb'
 import { describe, expect, it } from 'vitest'
 import {
-  announcePreparation, applyGiantHit, clearGiantTransient, giantEligible, giantPartsFor,
+  giantMovePlan, prepareGiantMove, announcePreparation, applyGiantHit, clearGiantTransient, giantEligible, giantPartsFor,
   initialGiantState, pickGiantSpecies, preparationResolves, type GiantState,
 } from './giantTargets'
 
 const state = (over: Partial<GiantState> = {}): GiantState => ({ ...initialGiantState('g1', 'charizard', 3), ...over })
 
+it('ilan edilen saldırı üçüncü turda zorunlu olur, kanat kesintisinde seçilemez', () => {
+  const { moves } = createPokemonAtLevel('skarmory', 60)
+  const move = prepareGiantMove(moves)!
+  const prep = announcePreparation(state(), move.id, 1)
+  expect(giantMovePlan(prep, moves, 2).moves).not.toContain(move)
+  expect(giantMovePlan(prep, moves, 3).forced).toBe(move)
+  const cut = applyGiantHit({ state: prep, part: 'wing', hit: true, damage: 1, turn: 2 }).state
+  expect(giantMovePlan(cut, moves, 3).moves).not.toContain(move)
+  expect(giantMovePlan(cut, moves, 3).forced).toBeNull()
+  expect(giantMovePlan(cut, moves, 4).moves).toContain(move)
+})
+
 describe('giantPartsFor', () => {
+  it('Obsidian birleşik olayı zırhlı bir tür seçer, diğer bölgeler ilk uygun türü korur', () => {
+    const pool = ['charizard', 'onix']
+    expect(pickGiantSpecies(pool, 'obsidian-mines')).toBe('onix')
+    expect(pickGiantSpecies(pool, 'crimson-caldera')).toBe('charizard')
+  })
   it('kanatlı ve zırhlı türde üç parça', () => {
     expect(giantPartsFor('charizard')).toEqual(['body', 'wing'])
     expect(giantPartsFor('steelix')).toEqual(['body', 'armor'])
@@ -35,6 +53,15 @@ describe('applyGiantHit', () => {
     expect(s.armorOpen).toBe(false)
     s = applyGiantHit({ state: s, part: 'armor', hit: true, damage: 12, turn: 2 }).state
     expect(s.armorOpen).toBe(true)
+    expect(applyGiantHit({ state: s, part: 'armor', hit: true, damage: 12, turn: 3 }).state.armorHits).toBe(2)
+  })
+
+  it('kırık kalkana vurmak zırh bonusunu tüketmez', () => {
+    const s = state({ parts: ['body', 'armor'], armorOpen: true })
+    const hit = applyGiantHit({ state: s, part: 'body', hit: true, damage: 20, turn: 3, canDamageShield: false })
+    expect(hit.shieldDelta).toBe(0)
+    expect(hit.state.armorOpen).toBe(true)
+    expect(applyGiantHit({ state: hit.state, part: 'body', hit: true, damage: 20, turn: 4 }).shieldDelta).toBe(1)
   })
 
   it('açılmış eklem gövde vuruşunda kalkana +1 ekler', () => {
@@ -45,6 +72,7 @@ describe('applyGiantHit', () => {
     s = result.state
     const second = applyGiantHit({ state: s, part: 'body', hit: true, damage: 20, turn: 4 })
     expect(second.shieldDelta).toBe(0)
+    expect(applyGiantHit({ state: s, part: 'armor', hit: true, damage: 20, turn: 5 }).state.armorHits).toBe(0)
   })
 
   it('kanat vuruşu ilan edilen hazırlığı keser', () => {

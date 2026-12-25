@@ -1,5 +1,8 @@
-import { useLayoutEffect, useRef } from 'react'
+import { BattleBall } from '../ItemIcon'
+import { drawCapture } from './capture'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import type { VfxEvent, VfxSide } from '../../types/vfx'
+import { prefersReducedMotion } from '../../utils/accessibility'
 import { acquireParticlePool, clamp, glow, line, palettes, releaseParticlePool, shard, spark, type ParticlePool, type PooledParticle } from '../move-effects-core'
 import { vfxScale } from '../../utils/vfxQuality'
 
@@ -105,59 +108,6 @@ function drawEvolve(ctx: CanvasRenderingContext2D, ev: VfxEvent, t: number, x: n
   }
 }
 
-function drawCatch(ctx: CanvasRenderingContext2D, t: number, w: number, h: number, scale: number) {
-  const [from, to] = [anchor('player', w, h), anchor('foe', w, h)]
-  const flight = clamp(t / 0.34)
-  const bx = from[0] + (to[0] - from[0]) * flight
-  const by = from[1] + (to[1] - from[1]) * flight - Math.sin(Math.PI * flight) * 120 * scale
-  if (t < 0.36) {
-    glow(ctx, bx, by, 16 * scale, '#ff5a5a', 0.9)
-    ctx.globalAlpha *= 0.95
-    ctx.fillStyle = '#f8fafc'
-    ctx.beginPath()
-    ctx.arc(bx, by, 9 * scale, Math.PI, TAU)
-    ctx.fill()
-    ctx.fillStyle = '#ef4444'
-    ctx.beginPath()
-    ctx.arc(bx, by, 9 * scale, 0, Math.PI)
-    ctx.fill()
-    ctx.fillStyle = '#0f172a'
-    ctx.fillRect(bx - 9 * scale, by - 1.4 * scale, 18 * scale, 2.8 * scale)
-    ctx.beginPath()
-    ctx.arc(bx, by, 3.2 * scale, 0, TAU)
-    ctx.fillStyle = '#f8fafc'
-    ctx.fill()
-    ctx.globalAlpha /= 0.95
-    return
-  }
-  const shakeT = clamp((t - 0.36) / 0.42)
-  const shake = Math.sin(shakeT * Math.PI * 6) * (1 - shakeT) * 12 * scale
-  const cx = to[0] + shake
-  const cy = to[1]
-  glow(ctx, cx, cy, 22 * scale, '#fbbf24', 0.5)
-  ctx.globalAlpha *= 0.95
-  ctx.fillStyle = '#f8fafc'
-  ctx.beginPath()
-  ctx.arc(cx, cy, 10 * scale, Math.PI, TAU)
-  ctx.fill()
-  ctx.fillStyle = '#ef4444'
-  ctx.beginPath()
-  ctx.arc(cx, cy, 10 * scale, 0, Math.PI)
-  ctx.fill()
-  ctx.fillStyle = '#0f172a'
-  ctx.fillRect(cx - 10 * scale, cy - 1.5 * scale, 20 * scale, 3 * scale)
-  ctx.globalAlpha /= 0.95
-  if (t > 0.8) {
-    const star = clamp((t - 0.8) / 0.2)
-    for (let i = 0; i < count(8); i++) {
-      const a = (i / 8) * TAU
-      const r = (14 + star * 46) * scale
-      spark(ctx, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 5 * scale * (1 - star * 0.4), '#fde68a', 1 - star * 0.5)
-    }
-    glow(ctx, cx, cy, 40 * scale * star, '#fbbf24', 1 - star)
-  }
-}
-
 function drawShieldBreak(ctx: CanvasRenderingContext2D, ev: VfxEvent, t: number, x: number, y: number, w: number, h: number, scale: number, pool?: ParticlePool) {
   const flash = Math.exp(-t * 9)
   ctx.globalAlpha *= flash * 0.5
@@ -223,7 +173,7 @@ export function drawEvent(ctx: CanvasRenderingContext2D, ev: VfxEvent, t: number
       drawEvolve(ctx, ev, t, x, y, w, h, scale)
       break
     case 'catch':
-      drawCatch(ctx, t, w, h, scale)
+      drawCapture(ctx, ev, t, w, h)
       break
     case 'shieldBreak':
       drawShieldBreak(ctx, ev, t, x, y, w, h, scale, pool)
@@ -239,7 +189,9 @@ export function drawEvent(ctx: CanvasRenderingContext2D, ev: VfxEvent, t: number
   }
 }
 
-export function VfxLayer({ events }: { events: VfxEvent[] }) {
+export function VfxLayer({ events, foeArt }: { events: VfxEvent[]; foeArt?: RefObject<HTMLDivElement> }) {
+  const ball = useRef<HTMLDivElement>(null)
+  const capture = events.find(ev => ev.capture)?.capture
   const layer = useRef<HTMLCanvasElement>(null)
   const pools = useRef(new Map<string, ParticlePool>())
 
@@ -247,8 +199,9 @@ export function VfxLayer({ events }: { events: VfxEvent[] }) {
     const canvas = layer.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx || events.length === 0) return
-    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reduced = prefersReducedMotion()
     const ratio = Math.min(devicePixelRatio || 1, 1.75)
+    const actor = capture && foeArt?.current
     const registry = pools.current
     let raf = 0
 
@@ -301,7 +254,8 @@ export function VfxLayer({ events }: { events: VfxEvent[] }) {
         }
         alive = true
         ctx.save()
-        drawEvent(ctx, ev, reduced ? 0.55 : raw, w, h, poolFor(ev))
+        if (ev.capture) drawCapture(ctx, ev, raw, w, h, actor, ball.current)
+        else drawEvent(ctx, ev, reduced ? 0.55 : raw, w, h, poolFor(ev))
         ctx.restore()
       }
       if (alive && !reduced) raf = requestAnimationFrame(paint)
@@ -318,18 +272,28 @@ export function VfxLayer({ events }: { events: VfxEvent[] }) {
     }
     return () => {
       cancelAnimationFrame(raf)
+      if (actor) {
+        const body = actor.querySelector<HTMLElement>('[data-battle-side]')
+        body?.style.removeProperty('visibility')
+        body?.style.removeProperty('transform')
+        body?.style.removeProperty('filter')
+        actor.querySelector<HTMLElement>('.contact-shadow')?.style.removeProperty('opacity')
+      }
       if (clearTimer) window.clearTimeout(clearTimer)
       for (const key of registry.keys()) releaseParticlePool(key)
       registry.clear()
     }
-  }, [events])
+  }, [events, foeArt, capture])
 
-  return (
+  return <>
     <canvas
       ref={layer}
       aria-hidden="true"
       data-vfx-count={events.length}
       className="vfx-layer absolute inset-0 w-full h-full z-30 pointer-events-none"
     />
-  )
+    {capture && <div className="capture-ball" ref={ball} data-ball-flight={capture.ball} aria-hidden="true">
+      <BattleBall item={capture.ball} />
+    </div>}
+  </>
 }

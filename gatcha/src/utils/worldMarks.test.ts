@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  activeMarks, addMark, encounterMultiplier, iceBridges, iceCrossing, markAt, markClosing, markFromElements,
+  activeMarks, addMark, encounterMultiplier, iceBridges, iceCrossing, iceCrossingEndsAt, markAt, markClosing, markFromElements,
   markRemainingMs, stepAllowed, MARK_ENCOUNTER_MULTIPLIER, MARK_LIMIT, MARK_TTL_MS, type WorldMark,
 } from './worldMarks'
 import { WORLD_REGIONS } from '../data/worldMaps'
@@ -97,10 +97,16 @@ describe('buz geçişi', () => {  it('Azure kıyısında güvenli geçiş bulur'
     expect(bridge!.to).toEqual({ x: 4, y: 12 })
   })
 
-  it('(6,2)→(9,2) hattını reddeder, karşı kıyıda bölge lideri var', () => {
-    const rejected = iceBridges(azure).find((b) => b.from.x === 6 && b.from.y === 2)
-    expect(rejected).toBeUndefined()
-    expect(azure.npcs.some((n) => n.x === 9 && n.y === 2)).toBe(true)
+  it('bölge lideri veya NPC üzerine inen hiçbir buz hattı üretmez', () => {
+    const bridges = iceBridges(azure)
+    const npcKeys = new Set(azure.npcs.map((n) => `${n.x},${n.y}`))
+    for (const bridge of bridges) {
+      expect(npcKeys.has(`${bridge.from.x},${bridge.from.y}`)).toBe(false)
+      expect(npcKeys.has(`${bridge.to.x},${bridge.to.y}`)).toBe(false)
+    }
+    const boss = azure.npcs.find((n) => n.role === 'boss')!
+    expect(boss).toBeTruthy()
+    expect(bridges.some((b) => (b.from.x === boss.x && b.from.y === boss.y) || (b.to.x === boss.x && b.to.y === boss.y))).toBe(false)
   })
 
   it('buz izi yokken geçiş kapalı', () => {
@@ -111,6 +117,16 @@ describe('buz geçişi', () => {  it('Azure kıyısında güvenli geçiş bulur'
     const marks = addMark([], { regionId: 'azure-coast', x: 2, y: 12, kind: 'ice', now: 0, sourceUid: 'u' })
     const crossing = iceCrossing(azure, marks, 10)
     expect(crossing.size).toBeGreaterThan(0)
+  })
+
+  it('köprü bölgedeki son buz veya sis izi bitene kadar açık kalır', () => {
+    const base = { regionId: azure.id, x: 2, y: 12, sourceUid: 'u' }
+    const first = addMark([], { ...base, kind: 'ice', now: 0 })
+    const local = addMark(first, { ...base, x: 4, kind: 'mist', now: 500 })
+    const marks = addMark(local, { ...base, regionId: 'verdant-meadow', kind: 'ice', now: 900 })
+    expect(iceCrossingEndsAt(marks, azure.id)).toBe(MARK_TTL_MS + 500)
+    expect(iceCrossing(azure, marks, MARK_TTL_MS).has('3,12')).toBe(true)
+    expect(iceCrossing(azure, marks, MARK_TTL_MS + 500).size).toBe(0)
   })
 
   it('süresi biten buz izi geçişi kapatır', () => {
