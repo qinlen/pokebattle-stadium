@@ -1073,3 +1073,21 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 ![Bulut Kayıt Slotları · Dolu Slot 1 (Charmander + Pincurchin) — Pastel (v0.45)](devlog-assets/v0.45/cloud-slots-filled-pastel.png)
 
 ![Bulut Kayıt Slotları · Dolu Slot 1 — Cyber (v0.45)](devlog-assets/v0.45/cloud-slots-filled-cyber.png)
+
+
+---
+
+## v0.46 — Çağırma Sunağı & Olasılıklar Paneli Tam TR/EN Çevirisi ve Yayın Temizliği (25.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* İngilizce modda (`EN`) Çağırma Sunağı ve Olasılıklar panelindeki alt başlıklar, Kader İpliği, Parça Birleştirme Tezgâhı, `Ücretsiz çağır` düğmesi, nadirlik etiketleri, IV dağılımı ve arama kutusu Türkçe kalıyordu. Ayrıca ilk boş `qinlen/pokebattle-stadium-init` deposu açıktı.
+  - *Ne oldu:*
+    - `src/i18n/tr.ts`, `src/i18n/en.ts`, `SummonModal.tsx` ve `SummonOdds.tsx` güncellenerek Çağırma Sunağı ve Olasılıklar panelinin tüm metinleri, nadirlik etiketleri (`Common / Uncommon / Rare / Epic / Legendary`), tür adları ve sayı/yüzde biçimleri %100 TR/EN hâline getirildi.
+    - Boş `qinlen/pokebattle-stadium-init` deposu arşivlendi (`archived: true`).
+    - Güncellenen kaynak kodu `qinlen/pokebattle-stadium` deposuna, canlı üretim derlemesi ise `qinlen/qinlen.github.io` (`https://qinlen.github.io/`) deposuna resmi GitHub Git Data API ile yayınlandı.
+- **Önemli notlar:**
+  - Varsayılan `'tr'` metinleri birebir korunmuştur; kayıt uyumluluğu %100 korunmuştur (`SAVE_SCHEMA_VERSION = 3`).
+  - Doğrulama: `npm run check` (`tsc --noEmit`, `eslint .`, `vitest run`), `npm run build` ve canlı `https://qinlen.github.io/` Playwright duman testi (`dailyBtnText: "Free Summon"`, `failedRequests: []`, `consoleErrors: []`).
+- **Görseller:**
+
+![Canlı Çağırma Sunağı & Olasılıklar — %100 English (v0.46)](devlog-assets/v0.45/live-summon-en.png)

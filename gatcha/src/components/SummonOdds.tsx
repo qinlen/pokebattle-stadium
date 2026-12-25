@@ -1,10 +1,10 @@
+import { useI18n } from '../i18n'
 import { getSpriteUrls } from '../data/pokemonData'
 import { Fragment, useMemo, useState } from 'react'
 import { ChartNoAxesColumn, Search, X } from 'lucide-react'
 import type { EncounterTier } from '../types/battle'
 import { findPokedexTemplate } from '../data/fullPokedexDb'
 import { CRYSTAL_SHINY_ODDS, SHINY_ODDS } from '../data/encounters'
-import { typeNames } from '../data/typeChart'
 import { speciesShare, guaranteedPool, rarityOdds, rarityStyle, GACHA_PITY_LIMIT, type GachaState } from '../utils/gacha'
 import { buildGachaPool } from '../utils/gachaPool'
 import { summonIvBandsFor, summonIvChance } from '../utils/pokemonStats'
@@ -25,6 +25,7 @@ function searchKey(value: string) {
 }
 
 export function SummonOdds({ gacha, payment, badgeCount }: { gacha: GachaState; payment: 'gold' | 'crystal'; badgeCount?: number }) {
+  const { lang, t, typeName } = useI18n()
   const [tier, setTier] = useState<EncounterTier>('Legendary')
   const [showSpecies, setShowSpecies] = useState(true)
   const [query, setQuery] = useState('')
@@ -69,19 +70,23 @@ export function SummonOdds({ gacha, payment, badgeCount }: { gacha: GachaState; 
       }))
     return term ? results.sort((a, b) => a.chance - b.chance) : results
   }, [group, groups, term, payment])
+  const rarityLabel = (rarity: EncounterTier) => t(`rarity.${rarity}` as const)
+  const formatPct = (val: number) => lang === 'en'
+    ? `${val.toLocaleString('en-US', { maximumFractionDigits: 4 })}%`
+    : `%${val.toLocaleString('tr-TR', { maximumFractionDigits: 4 })}`
   const ivChance = summonIvChance(threshold, 100, payment)
   const ivBands = summonIvBandsFor(payment)
   const shinyOdds = payment === 'crystal' ? CRYSTAL_SHINY_ODDS : SHINY_ODDS
   return <section data-gacha-odds data-odds-payment={payment} className="summon-odds">
     <div className="odds-title">
-      <h4><ChartNoAxesColumn size={19} />Olasılıklar</h4>
+      <h4><ChartNoAxesColumn size={19} />{t('odds.title')}</h4>
       <div>
-        <button type="button" aria-pressed={showSpecies} onClick={() => setShowSpecies(true)}>Pokémon listesi</button>
-        <button type="button" aria-pressed={!showSpecies} onClick={() => setShowSpecies(false)}>IV dağılımı</button>
+        <button type="button" aria-pressed={showSpecies} onClick={() => setShowSpecies(true)}>{t('odds.listTab')}</button>
+        <button type="button" aria-pressed={!showSpecies} onClick={() => setShowSpecies(false)}>{t('odds.ivTab')}</button>
       </div>
     </div>
     {paidReady !== trialReady && <div className="mb-2 grid grid-cols-2 gap-1">
-      {['Koleksiyon', 'Deneme'].map((title, i) => <button key={title} type="button" aria-pressed={trial === !!i}
+      {[t('odds.collectionTab'), t('odds.trialTab')].map((title, i) => <button key={title} type="button" aria-pressed={trial === !!i}
         onClick={() => setTrial(!!i)} className="min-h-10 rounded-lg text-sm font-bold aria-pressed:bg-[var(--paper)] aria-pressed:text-[var(--accent)]">{title}</button>)}
     </div>}
     <div className="summon-tiers">
@@ -91,56 +96,56 @@ export function SummonOdds({ gacha, payment, badgeCount }: { gacha: GachaState; 
         return <button key={row.rarity} type="button" data-tier={row.rarity} aria-pressed={active}
           disabled={!row.entries.length} onClick={() => { setTier(row.rarity); setQuery(''); setId('') }}
           style={{'--tier': style.border, '--shade':style.bg} as React.CSSProperties}>
-          <b>{row.entries.length ? chanceText(row.chance) : 'Kilitli'}</b>
-          <span>{row.label}</span>
-          <small>{row.entries.length} tür</small>
+          <b>{row.entries.length ? chanceText(row.chance) : t('odds.locked')}</b>
+          <span>{rarityLabel(row.rarity)}</span>
+          <small>{t('odds.speciesCount', { count: row.entries.length })}</small>
         </button>
       })}
     </div>
     <div className="summon-shiny-odds" data-shiny-odds={shinyOdds}>
       <b><ItemIcon item="shiny" />Shiny</b>
-      <span>Tekli <b>1/{shinyOdds}</b></span>
-      <span>10'luda en az bir <b>{chanceText(1 - (1 - 1 / shinyOdds) ** 10)}</b></span>
+      <span>{t('odds.single')} <b>1/{shinyOdds}</b></span>
+      <span>{t('odds.tenAtLeastOne')} <b>{chanceText(1 - (1 - 1 / shinyOdds) ** 10)}</b></span>
     </div>
     {guarantee && gacha.pinnedType && !guaranteed[0]?.types?.includes(gacha.pinnedType) &&
-      <p className="text-xs">Seçili türde efsanevi yok. Tüm efsaneviler çekilişe katılır.</p>}
+      <p className="text-xs">{t('odds.noPinnedLegend')}</p>}
     {!showSpecies && <div className="summon-iv summon-scroll">
-      <p className="text-sm font-extrabold">{group.label} · {chanceText(group.chance)}</p>
+      <p className="text-sm font-extrabold">{rarityLabel(selected)} · {chanceText(group.chance)}</p>
       <table data-iv-bands={selected} className="mt-1 w-full text-right text-xs tabular-nums">
         <thead className="text-[var(--muted)]"><tr>
-          <th className="text-left">IV</th><th>Kademede</th><th>Tek çekiliş</th>
+          <th className="text-left">IV</th><th>{t('odds.colInTier')}</th><th>{t('odds.colPerPull')}</th>
         </tr></thead>
         <tbody>{ivBands.map(({ min, max }) => {
           const share = summonIvChance(min, max, payment)
           return <tr key={min} className="border-b border-[var(--rule)] last:border-0">
-            <th scope="row" className="py-1 text-left font-semibold">%{min}{max !== min && '–' + max}</th>
+            <th scope="row" className="py-1 text-left font-semibold">{lang === 'en' ? `${min}${max !== min ? '–' + max : ''}%` : `%${min}${max !== min ? '–' + max : ''}`}</th>
             <td><span className="odds-bar" style={{width: share*100+'%'}}/>{chanceText(share)}</td>
-            <td className="font-bold">{'%' + (100 * group.chance * share).toLocaleString('tr-TR', { maximumFractionDigits: 4 })}</td>
+            <td className="font-bold">{formatPct(100 * group.chance * share)}</td>
           </tr>
         })}</tbody>
       </table>
-      <p className="mt-1 text-[11px] leading-4 text-[var(--muted)]">Oranlar Shiny bonusundan öncedir. Shiny Pokémon’larda en az üç IV 31, kalanlar en az 21 olur.</p>
+      <p className="mt-1 text-[11px] leading-4 text-[var(--muted)]">{t('odds.ivNote')}</p>
     </div>}
     {showSpecies && <div className="summon-list">
       <div className="flex items-center gap-2 rounded-xl border border-[var(--rule)] bg-[var(--paper)] px-3 focus-within:border-[var(--accent)] focus-within:ring-1 focus-within:ring-[var(--accent)]">
         <Search size={16} aria-hidden="true" className="shrink-0 text-[var(--muted)]" />
-        <input aria-label="Pokémon ara" placeholder={guarantee ? 'Garanti havuzunda ara' : 'Tüm kademelerde Pokémon ara'}
+        <input aria-label={t('odds.searchAria')} placeholder={guarantee ? t('odds.searchGuaranteed') : t('odds.searchAll')}
           value={query} onChange={e => { setQuery(e.target.value); setId('') }}
           className="min-h-10 min-w-0 flex-1 bg-transparent text-sm text-[var(--ink)] placeholder:text-[var(--muted)]" />
-        {query && <button type="button" aria-label="Aramayı temizle" onClick={() => { setQuery(''); setId('') }}
+        {query && <button type="button" aria-label={t('odds.clearSearch')} onClick={() => { setQuery(''); setId('') }}
           className="-mr-2 grid size-9 place-items-center rounded-lg hover:bg-[var(--soft)]"><X size={16} /></button>}
       </div>
       <p role="status" className="my-2 text-xs text-[var(--muted)]">
-        {term ? rows.length + ' sonuç' : group.label} · Sıradaki çağırmanın oranları
+        {term ? t('odds.resultsCount', { count: rows.length }) : rarityLabel(selected)} · {t('odds.nextPullRates')}
       </p>
       <div key={selected + term} className="odds-table summon-scroll">
         <table data-species-odds={selected} className="w-full table-fixed text-right text-xs tabular-nums">
           <thead className="sticky top-0 z-10 bg-[var(--soft)] text-[var(--muted)]">
-            <tr><th className="w-[45%] px-2 py-2 text-left">Pokémon</th><th>Kademede</th><th className="pr-2">Tek çekiliş</th></tr>
+            <tr><th className="w-[45%] px-2 py-2 text-left">Pokémon</th><th>{t('odds.colInTier')}</th><th className="pr-2">{t('odds.colPerPull')}</th></tr>
           </thead>
           <tbody>
-          {!rows.length && <tr><td colSpan={3} className="p-5 text-center text-[var(--muted)]">Bu çağırmada eşleşen Pokémon yok.</td></tr>}
-          {rows.map(({ mon: chosen, share, chance, label }) => {
+          {!rows.length && <tr><td colSpan={3} className="p-5 text-center text-[var(--muted)]">{t('odds.empty')}</td></tr>}
+          {rows.map(({ mon: chosen, share, chance }) => {
             const open = id === chosen.speciesId
             return <Fragment key={chosen.speciesId}>
               <tr data-species={chosen.speciesId} className="border-t border-[var(--rule)] hover:bg-[var(--soft)]">
@@ -149,7 +154,7 @@ export function SummonOdds({ gacha, payment, badgeCount }: { gacha: GachaState; 
                     className="flex min-h-12 w-full items-center gap-1.5 px-2 text-left font-bold [overflow-wrap:anywhere]">
                     <span aria-hidden="true" className="text-[var(--accent)]">{open ? '−' : '+'}</span>
                     <SummonPortrait id={chosen.speciesId} name={chosen.name} />
-                    <span className="min-w-0">{chosen.name}{term && <small className="block text-[11px] text-[var(--muted)]">{label}</small>}</span>
+                    <span className="min-w-0">{chosen.name}{term && <small className="block text-[11px] text-[var(--muted)]">{rarityLabel(chosen.rarity)}</small>}</span>
                   </button>
                 </th>
                 <td>{chanceText(share)}</td>
@@ -160,20 +165,20 @@ export function SummonOdds({ gacha, payment, badgeCount }: { gacha: GachaState; 
                       <PokemonSprite speciesId={chosen.speciesId} name={chosen.name} side="front" dexNumber={findPokedexTemplate(chosen.speciesId)?.dexNumber} className="h-12 w-12 shrink-0" />
                       <div className="min-w-0 flex-1">
                         <b>{chosen.name}</b>
-                        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[var(--muted)]">{chosen.types.map(t => (
-                          <span key={t} className="inline-flex items-center gap-1"><TypeIcon type={t} className="w-3 h-3" />{typeNames[t]}</span>
+                        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[var(--muted)]">{chosen.types.map(tp => (
+                          <span key={tp} className="inline-flex items-center gap-1"><TypeIcon type={tp} className="w-3 h-3" />{typeName(tp)}</span>
                         ))}</p>
                       </div>
                     </div>
                     <div className="mt-3 space-y-2 text-xs tabular-nums">
-                      <label className="flex items-center justify-between gap-2">En düşük IV
-                        <select aria-label="En düşük IV" className="min-h-9 rounded-lg px-2 bg-[var(--soft)] text-[var(--ink)] font-bold"
+                      <label className="flex items-center justify-between gap-2">{t('odds.minIv')}
+                        <select aria-label={t('odds.minIv')} className="min-h-9 rounded-lg px-2 bg-[var(--soft)] text-[var(--ink)] font-bold"
                           value={threshold} onChange={e => setThreshold(Number(e.target.value))}>
-                          {[50, 60, 70, 80, 90, 95, 99, 100].map(v => <option key={v} value={v}>%{v}</option>)}
+                          {[50, 60, 70, 80, 90, 95, 99, 100].map(v => <option key={v} value={v}>{lang === 'en' ? `${v}%` : `%${v}`}</option>)}
                         </select>
                       </label>
-                      <p className="flex flex-wrap justify-between gap-1"><span>Shiny bonusu öncesi IV ≥ %{threshold}</span><b>{chanceText(ivChance)}</b></p>
-                      <p data-combined-chance className="flex flex-wrap justify-between gap-1 border-t border-[var(--rule)] pt-2"><span>Tek çekilişte ikisi birlikte</span><b>{chanceText(chance * ivChance)}</b></p>
+                      <p className="flex flex-wrap justify-between gap-1"><span>{t('odds.ivBeforeShiny', { threshold })}</span><b>{chanceText(ivChance)}</b></p>
+                      <p data-combined-chance className="flex flex-wrap justify-between gap-1 border-t border-[var(--rule)] pt-2"><span>{t('odds.combinedPerPull')}</span><b>{chanceText(chance * ivChance)}</b></p>
                     </div>
               </td></tr>}
             </Fragment>

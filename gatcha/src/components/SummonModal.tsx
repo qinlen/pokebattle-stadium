@@ -68,7 +68,7 @@ export const SummonModal: React.FC<SummonModalProps> = ({
   onPinType,
   onClose,
 }) => {
-  const { t } = useI18n()
+  const { lang, t, typeName, formatNumber } = useI18n()
   const { available, pending, next, failed } = dailySummon
   const [banner, setBanner] = useState<'daily' | 'gold' | 'crystal' | 'orb'>(() => available || !next ? 'daily' : 'gold')
   const [count, setCount] = useState<1 | 10>(1)
@@ -96,11 +96,23 @@ export const SummonModal: React.FC<SummonModalProps> = ({
   const style = rarityStyle(individual && speciesTier(individual.speciesId))
   const cost = gachaCost({ evoCrystal: crystals, gold, summonOrb: summonOrbs }, payment, amount)
   const price = orb
-    ? amount * GACHA_ORB_COST + ' küre'
+    ? `${amount * GACHA_ORB_COST} ${t('summon.unitOrb')}`
     : payment === 'crystal'
-      ? amount * GACHA_CRYSTAL_COST + ' kristal'
-      : gachaGoldPrice(amount).toLocaleString('tr-TR') + ' altın'
+      ? `${amount * GACHA_CRYSTAL_COST} ${t('summon.unitCrystal')}`
+      : `${formatNumber(gachaGoldPrice(amount))} ${t('summon.unitGold')}`
   const tierInfo = gachaTierForBadges(badgeCount)
+  const tierLabelText = lang === 'en'
+    ? (tierInfo.tier === 1 ? t('summon.tierApprentice')
+      : tierInfo.tier === 2 ? t('summon.tierScout')
+      : tierInfo.tier === 3 ? t('summon.tierRegional')
+      : t('summon.tierFull'))
+    : tierInfo.label
+  const tierDescText = lang === 'en'
+    ? (tierInfo.tier === 1 ? t('summon.tierApprenticeDesc')
+      : tierInfo.tier === 2 ? t('summon.tierScoutDesc')
+      : tierInfo.tier === 3 ? t('summon.tierRegionalDesc')
+      : t('summon.tierFullDesc'))
+    : tierInfo.desc
   const odds = rarityOdds(payment)
   const legendaryChance = odds.find(row => row.rarity === 'Legendary')?.percent ?? 0
   const epicChance = odds.find(row => row.rarity === 'Epic')?.percent ?? 0
@@ -118,17 +130,17 @@ export const SummonModal: React.FC<SummonModalProps> = ({
     setIndex(0)
   }
 
-  return <div role="dialog" aria-modal="true" aria-label="Çağırma" className="summon-overlay" onClick={onClose}>
+  return <div role="dialog" aria-modal="true" aria-label={t('summon.ariaDialog')} className="summon-overlay" onClick={onClose}>
     <div className="summon-hall" data-mode={banner} data-odds={showOdds} onClick={e => e.stopPropagation()}>
       <header className="summon-header">
         <h3><Altar gold={!special} size={38} />{t('summon.title')}</h3>
         <div className="summon-wallet">
-          <span title="Altın"><ItemIcon item="gold" />{gold.toLocaleString('tr-TR')}<span className="sr-only"> altın</span></span>
-          <span title="Evrim Kristali"><ItemIcon item="evoCrystal" />{crystals}<span className="sr-only"> kristal</span></span>
-          <span title="Çağırma Parçası" data-wallet-shard={summonShards}><ItemIcon item="summonShard" />{summonShards}<span className="sr-only"> parça</span></span>
-          <span title="Özel Çağırma Küresi" data-wallet-orb={summonOrbs}><ItemIcon item="summonOrb" />{summonOrbs}<span className="sr-only"> küre</span></span>
+          <span title={t('summon.walletGold')}><ItemIcon item="gold" />{formatNumber(gold)}<span className="sr-only"> {t('summon.unitGold')}</span></span>
+          <span title={t('summon.walletCrystal')}><ItemIcon item="evoCrystal" />{crystals}<span className="sr-only"> {t('summon.unitCrystal')}</span></span>
+          <span title={t('summon.walletShard')} data-wallet-shard={summonShards}><ItemIcon item="summonShard" />{summonShards}<span className="sr-only"> {t('summon.unitShard')}</span></span>
+          <span title={t('summon.walletOrb')} data-wallet-orb={summonOrbs}><ItemIcon item="summonOrb" />{summonOrbs}<span className="sr-only"> {t('summon.unitOrb')}</span></span>
         </div>
-        <button data-back type="button" aria-label="Kapat" className="summon-close" disabled={pending} onClick={onClose}><X size={18}/></button>
+        <button data-back type="button" aria-label={t('common.close')} className="summon-close" disabled={pending} onClick={onClose}><X size={18}/></button>
       </header>
       {batch && current && <SummonReveal key={index} source={oddsPayment} variant={banner === 'daily' ? 'emerald' : orb ? 'violet' : undefined} mon={current.mon} trial={batch.trial} position={index + 1}
         onSkip={batch.results.length > 1 ? () => setIndex(batch.results.length) : undefined}
@@ -147,7 +159,7 @@ export const SummonModal: React.FC<SummonModalProps> = ({
                 onClick={() => { setBanner(kind); setShowResult(false); setClaimError(false) }}>
                 <ItemIcon item={kind === 'daily' ? 'gift' : kind === 'gold' ? 'gold' : kind === 'crystal' ? 'evoCrystal' : 'summonOrb'} />
                 <span>{kind === 'daily' ? t('summon.bannerDaily') : kind === 'gold' ? t('summon.bannerGold') : kind === 'crystal' ? t('summon.bannerCrystal') : t('summon.bannerOrb')}</span>
-                {kind === 'crystal' && <em className="banner-tag">Özel</em>}
+                {kind === 'crystal' && <em className="banner-tag">{t('summon.tagSpecial')}</em>}
                 {kind === 'daily' && next && (available ? <i aria-label="Ücretsiz hak hazır" /> : <Check size={14}/>)}
                 {kind === 'orb' && orbReady && <i aria-label="Küre veya birleştirme hazır" />}
               </button>)}
@@ -156,40 +168,42 @@ export const SummonModal: React.FC<SummonModalProps> = ({
             <img alt="" className="summon-landscape" src={shrineScene} />
             {individual && showResult ? (
               <div data-summon-result={individual.speciesId} className="summon-outcome">
-                <button type="button" aria-label="Sonucu gizle" className="summon-close" onClick={() => setShowResult(false)}><X size={16} /></button>
+                <button type="button" aria-label={t('summon.hideResult')} className="summon-close" onClick={() => setShowResult(false)}><X size={16} /></button>
                 <div className="summon-portrait">
                   <PokemonSprite speciesId={individual.speciesId} name={individual.name} shiny={individual.shiny}
                     side="front" dexNumber={individual.dexNumber} still className="w-full h-full" />
-                  <span style={{ background: style.bg, color: style.color }}>{style.label}{(preview ?? lastResult)?.guaranteed && ' · Garanti'}</span>
+                  <span style={{ background: style.bg, color: style.color }}>
+                    {t(`rarity.${speciesTier(individual.speciesId)}` as const)}{(preview ?? lastResult)?.guaranteed && ` ${t('summon.guaranteedTag')}`}
+                  </span>
                 </div>
                 <div className="summon-details">
-                  <small>{preview ? 'Deneme · Kaydedilmedi' : inParty ? 'Takıma katıldı' : 'PC kutusu · ' + (pcIndex + 1)}</small>
+                  <small>{preview ? t('summon.resultTrial') : inParty ? t('summon.resultParty') : t('summon.resultPc', { index: pcIndex + 1 })}</small>
                   <h4>{individual.shiny && <ItemIcon item="shiny" />}{individual.name}</h4>
                   <IndividualSummary mon={individual} />
                   <IndividualOdds mon={individual} payment={oddsPayment} />
                   <div>
-                    {!preview && <button type="button" data-inspect-summon onClick={() => onInspect(individual.uid)}>{inParty ? 'İncele' : 'PC’de incele'}</button>}
-                    {batch?.results.length === 10 && <button type="button" onClick={() => setIndex(batch.results.length)}>10 sonucu gör</button>}
+                    {!preview && <button type="button" data-inspect-summon onClick={() => onInspect(individual.uid)}>{inParty ? t('summon.inspect') : t('summon.inspectPc')}</button>}
+                    {batch?.results.length === 10 && <button type="button" onClick={() => setIndex(batch.results.length)}>{t('summon.seeTen')}</button>}
                   </div>
                 </div>
               </div>
             ) : <>
               <SummonFocus variant={banner === 'daily' ? 'emerald' : special ? 'violet' : 'gold'} paused={revealing} />
               <span className="summon-mode-badge" data-mode-badge={banner}>
-                {daily ? 'Günlük çağırma' : orb ? 'Parça · Özel küre' : special ? 'Kristal · Özel çağırma' : 'Altın · Standart çağırma'}
+                {daily ? t('summon.badgeDaily') : orb ? t('summon.badgeOrb') : special ? t('summon.badgeCrystal') : t('summon.badgeGold')}
               </span>
               <span className="summon-tier-badge" data-gacha-tier={tierInfo.tier}>
-                {tierInfo.label}{tierInfo.nextBadge ? ` · ${tierInfo.nextBadge} rozette genişler` : ''}
+                {tierLabelText}{tierInfo.nextBadge ? ` · ${t('summon.tierExpandsAt', { badges: tierInfo.nextBadge })}` : ''}
               </span>
               <div className="summon-title">
-                <small>{guarantee ? 'Efsanevi garantisi hazır' : daily ? 'Günde iki kez' : !tierInfo.allowLegendary ? tierInfo.label : special ? `Özel çağırma · Efsanevi %${legendaryChance}` : 'Tüm kademeler'}</small>
-                <h4>{daily ? 'Günlük çağırma' : orb ? 'Özel Küre çağırması' : special ? 'Kristalle çağırma' : 'Altınla çağırma'}</h4>
-                <p>{guarantee ? 'Bir sonraki çağırmada Efsanevi bir Pokémon gelecek.' :
-                  daily ? 'Bir Pokémon ' + (party.length < 4 ? 'takımına katılır.' : 'PC kutuna gider.') :
+                <small>{guarantee ? t('summon.guaranteeReady') : daily ? t('summon.twiceDaily') : !tierInfo.allowLegendary ? tierLabelText : special ? t('summon.specialOddsLine', { leg: legendaryChance }) : t('summon.allTiers')}</small>
+                <h4>{daily ? t('summon.titleDaily') : orb ? t('summon.titleOrb') : special ? t('summon.titleCrystal') : t('summon.titleGold')}</h4>
+                <p>{guarantee ? t('summon.descGuarantee') :
+                  daily ? (party.length < 4 ? t('summon.descDailyParty') : t('summon.descDailyPc')) :
                     !tierInfo.allowLegendary
-                      ? `${poolSize} Pokémon · ${tierInfo.desc}`
-                      : special ? `Efsanevi %${legendaryChance} · Destansı %${epicChance} · Shiny 1/${CRYSTAL_SHINY_ODDS} · Yüksek IV`
-                        : `${poolSize} Pokémon · Destansı %${epicChance} · Efsanevi %${legendaryChance}`}</p>
+                      ? t('summon.descTierLocked', { count: poolSize, desc: tierDescText })
+                      : special ? t('summon.descSpecial', { leg: legendaryChance, epic: epicChance, shiny: CRYSTAL_SHINY_ODDS })
+                        : t('summon.descGold', { count: poolSize, epic: epicChance, leg: legendaryChance })}</p>
               </div>
             </>}
           </div>
@@ -199,10 +213,10 @@ export const SummonModal: React.FC<SummonModalProps> = ({
                 <div className="shard-forge-head">
                   <span className="shard-forge-title">
                     <ItemIcon item="summonShard" />
-                    <b>Parça Birleştirme Tezgâhı</b>
+                    <b>{t('summon.forgeTitle')}</b>
                   </span>
                   <span className="shard-forge-count" data-shard-progress>
-                    {summonShards}/{SUMMON_SHARDS_PER_ORB} parça
+                    {t('summon.forgeProgress', { have: summonShards, need: SUMMON_SHARDS_PER_ORB })}
                   </span>
                 </div>
                 <div className="shard-forge-bar">
@@ -215,7 +229,7 @@ export const SummonModal: React.FC<SummonModalProps> = ({
                     disabled={!canCraftSummonOrb(summonShards) || pending || revealing}
                     onClick={() => onCraftOrb?.(1)}
                   >
-                    <Combine size={14} /> 1 Küre Birleştir ({SUMMON_SHARDS_PER_ORB} Parça)
+                    <Combine size={14} /> {t('summon.forgeOne', { need: SUMMON_SHARDS_PER_ORB })}
                   </button>
                   {craftable >= 2 && (
                     <button
@@ -224,57 +238,59 @@ export const SummonModal: React.FC<SummonModalProps> = ({
                       disabled={pending || revealing}
                       onClick={() => onCraftOrb?.(craftable)}
                     >
-                      Tümünü Birleştir ({craftable} Küre)
+                      {t('summon.forgeAll', { count: craftable })}
                     </button>
                   )}
                 </div>
-                <small className="shard-forge-hint">Savaş ganimetleri ve görev ödüllerinden düşer · {SUMMON_SHARDS_PER_ORB} parça = 1 Özel Çağırma Küresi</small>
+                <small className="shard-forge-hint">{t('summon.forgeHint', { need: SUMMON_SHARDS_PER_ORB })}</small>
               </div>
             )}
             <div className="summon-thread">
-              <div><b data-gacha-pity={gacha.pity}>Kader İpliği <em>{gacha.pity}/{GACHA_PITY_LIMIT}</em></b>
-                <span>{guarantee ? 'Sıradaki Efsanevi' : 'Efsanevi garantisine ' + (GACHA_PITY_LIMIT - gacha.pity) + ' çağırma'}</span></div>
+              <div><b data-gacha-pity={gacha.pity}>{t('summon.threadTitle')} <em>{gacha.pity}/{GACHA_PITY_LIMIT}</em></b>
+                <span>{guarantee ? t('summon.threadReady') : t('summon.threadLeft', { left: GACHA_PITY_LIMIT - gacha.pity })}</span></div>
               <div data-gacha-thread={gacha.pity}><i style={{width: threadFill(gacha.pity) * 100 + '%'}} /></div>
             </div>
             <div className="summon-options">
-              <label>Garantide öncelikli tür
+              <label>{t('summon.pinnedType')}
                 <select data-summon-pin={gacha.pinnedType ?? 'none'} value={gacha.pinnedType ?? ''} disabled={pending}
                   onChange={event => onPinType((event.target.value || null) as PokemonType | null)}>
-                  <option value="">Tümü</option>
-                  {(Object.keys(typeNames) as PokemonType[]).map(type => <option key={type} value={type}>{typeNames[type]}</option>)}
+                  <option value="">{t('summon.all')}</option>
+                  {(Object.keys(typeNames) as PokemonType[]).map(type => <option key={type} value={type}>{typeName(type)}</option>)}
                 </select>
               </label>
-              {daily ? <span><Clock3 size={14}/> Yenilenme 00.00 ve 12.00 UTC</span> :
+              {daily ? <span><Clock3 size={14}/> {t('summon.resetHours')}</span> :
                 <div className="summon-count">
                   {([1,10] as const).map(n => <button key={n} data-summon-count={n} aria-pressed={count === n}
-                    type="button" onClick={() => setCount(n)}>{n === 1 ? 'Tekli' : '10’lu'}</button>)}
+                    type="button" onClick={() => setCount(n)}>{n === 1 ? t('summon.countOne') : t('summon.countTen')}</button>)}
                 </div>}
             </div>
             {daily && failed ? <button type="button" className="summon-action" onClick={() => { setClaimError(false); void dailySummon.refresh() }}>
-              Sunucu saatini tekrar doğrula
+              {t('summon.reverifyServer')}
             </button> : daily ? <button type="button" className="summon-action" data-summon-daily disabled={!available || pending || revealing} onClick={() => pull(false)}>
-              {pending || !next ? 'Sunucu doğrulanıyor…' : available ? <><ItemIcon item="gift" /> Ücretsiz çağır</> : <><Check size={20}/> Sonraki hak {next.getUTCHours() === 12 ? '12.00' : '00.00'} UTC</>}
+              {pending || !next ? t('summon.verifyingServer') : available ? <><ItemIcon item="gift" /> {t('summon.freeCall')}</> : <><Check size={20}/> {t('summon.nextResetAt', { time: next.getUTCHours() === 12 ? (lang === 'en' ? '12:00' : '12.00') : (lang === 'en' ? '00:00' : '00.00') })}</>}
             </button> :
               <button type="button" className="summon-action" data-summon-pull data-summon-cost={cost ? cost.amount + ' ' + cost.kind : 'none'}
                 disabled={!cost || revealing} onClick={() => pull(false)}>
-                <Sparkles size={18}/>{cost ? (amount === 10 ? '10 kez çağır' : 'Çağır') : orb ? 'Özel küre yetersiz' : payment === 'crystal' ? 'Kristal yetersiz' : 'Altın yetersiz'}
+                <Sparkles size={18}/>{cost ? (amount === 10 ? t('summon.pullTen') : t('summon.pullOne')) : orb ? t('summon.notEnoughOrb') : payment === 'crystal' ? t('summon.notEnoughCrystal') : t('summon.notEnoughGold')}
                 <span><ItemIcon item={orb ? 'summonOrb' : payment === 'crystal' ? 'evoCrystal' : 'gold'} />{price}</span>
               </button>}
-            {daily && claimError && available && <p role="alert">Hak güncellendi. Kaydını kontrol edip tekrar dene.</p>}
+            {daily && claimError && available && <p role="alert">{t('summon.claimRefreshed')}</p>}
             <div className="summon-trial">
-              {daily ? <span>{failed ? 'Bağlantı gerekli.' : available || !next ? 'Garantiye sayılır.' : 'Hak kullanıldı.'}</span> :
+              {daily ? <span>{failed ? t('summon.connRequired') : available || !next ? t('summon.countsTowardPity') : t('summon.usedDaily')}</span> :
                 <span data-after-payment>
                   {cost
-                    ? 'Kalan ' + (orb
-                      ? summonOrbs - cost.amount + ' küre'
-                      : payment === 'crystal'
-                        ? crystals - cost.amount + ' kristal'
-                        : (gold - cost.amount).toLocaleString('tr-TR') + ' altın')
-                    : 'Bakiye yetersiz'}
+                    ? t('summon.remainingBalance', {
+                        amount: orb
+                          ? `${summonOrbs - cost.amount} ${t('summon.unitOrb')}`
+                          : payment === 'crystal'
+                            ? `${crystals - cost.amount} ${t('summon.unitCrystal')}`
+                            : `${formatNumber(gold - cost.amount)} ${t('summon.unitGold')}`,
+                      })
+                    : t('summon.insufficientBalance')}
                 </span>}
               <button type="button" data-summon-trial disabled={revealing || pending} onClick={() => pull(true)}>
-                {amount === 10 ? '10 kez dene' : 'Deneme yap'} <span>· Kaydedilmez</span>
-                <b data-trial-pity={trialPity}>{trialPity + 1 >= GACHA_PITY_LIMIT ? 'Garanti' : trialPity + '/' + GACHA_PITY_LIMIT}</b>
+                {amount === 10 ? t('summon.trialTen') : t('summon.trialOne')} <span>{t('summon.notSaved')}</span>
+                <b data-trial-pity={trialPity}>{trialPity + 1 >= GACHA_PITY_LIMIT ? t('summon.guaranteeShort') : trialPity + '/' + GACHA_PITY_LIMIT}</b>
               </button>
             </div>
           </div>
