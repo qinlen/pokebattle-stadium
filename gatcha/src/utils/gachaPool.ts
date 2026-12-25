@@ -11,6 +11,36 @@ import { softLevelCapForBadges } from './progression'
 export type SummonResult = { mon: PokemonInstance; guaranteed: boolean; placedInParty: boolean }
 export type SummonPull = (payment: 'gold' | 'crystal' | 'orb', trial: boolean, count: 1 | 10, daily?: boolean) => Promise<SummonResult[] | undefined>
 
+export interface ServerSummonGrant {
+  speciesId: string
+  rarity: EncounterTier
+  shiny: boolean
+  guaranteed: boolean
+  ivs: PokemonInstance['ivs']
+}
+
+/** Sunucu (rpc_gacha_pull) tarafından belirlenen türü, shiny ve IV değerlerini yeniden zar atmadan oluşturur. */
+export function createSummonFromServer(grant: ServerSummonGrant, level: number, caughtBiome: string): PokemonInstance {
+  const clampIv = (v: unknown) => Math.max(0, Math.min(31, Math.floor(Number(v) || 0)))
+  const ivs: PokemonInstance['ivs'] = {
+    hp: clampIv(grant.ivs?.hp),
+    atk: clampIv(grant.ivs?.atk),
+    def: clampIv(grant.ivs?.def),
+    spa: clampIv(grant.ivs?.spa),
+    spd: clampIv(grant.ivs?.spd),
+    spe: clampIv(grant.ivs?.spe),
+  }
+  const mon = createPokemonAtLevel(grant.speciesId, level, {
+    revealed: true,
+    isPlayerOwned: true,
+    caughtBall: 'pokeball',
+    caughtBiome,
+    ivs,
+  })
+  mon.shiny = Boolean(grant.shiny)
+  return mon
+}
+
 export interface GachaPoolEntry {
   speciesId: string
   name: string

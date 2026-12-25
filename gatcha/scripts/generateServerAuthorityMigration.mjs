@@ -1,0 +1,1844 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+const FORME_SUFFIXES = [
+  'megax', 'megay', 'mega', 'alola', 'galar', 'hisui', 'paldea',
+  'origin', 'therian', 'sky', 'black', 'white', 'resolute', 'blade',
+  'unbound', 'duskmane', 'dawnwings', 'crowned', 'rapidstrike',
+]
+
+function isAlternateFormId(speciesId) {
+  const id = speciesId.toLowerCase()
+  return FORME_SUFFIXES.some((suffix) => id.endsWith(suffix) && id.length > suffix.length)
+}
+
+function sqlStr(value) {
+  return `'${String(value).replace(/'/g, "''")}'`
+}
+
+const fullPokedex = JSON.parse(readFileSync(resolve('src/data/fullPokedex.json'), 'utf8'))
+const rpgData = JSON.parse(readFileSync(resolve('src/data/rpgData.json'), 'utf8'))
+const worldMapsSrc = readFileSync(resolve('src/data/worldMaps.ts'), 'utf8')
+const shopSrc = readFileSync(resolve('src/data/shop.ts'), 'utf8')
+const avatarSrc = readFileSync(resolve('src/utils/avatarUnlock.ts'), 'utf8')
+
+// Extract WORLD_REGIONS metadata
+const regionIds = [...worldMapsSrc.matchAll(/^\s{4}id:\s*'([^']+)'/gm)].map((m) => m[1])
+const badgeIds = [...worldMapsSrc.matchAll(/^\s{4}badgeId:\s*'([^']+)'/gm)].map((m) => m[1])
+const extractSpeciesLists = (field) => {
+  const out = new Set()
+  const re = new RegExp(`${field}:\\s*\\[([^\\]]+)\\]`, 'g')
+  for (const m of worldMapsSrc.matchAll(re)) {
+    for (const s of m[1].matchAll(/'([^']+)'/g)) out.add(s[1])
+  }
+  return out
+}
+const featuredRare = extractSpeciesLists('featuredRare')
+const commonSpecies = extractSpeciesLists('commonSpecies')
+const legends = new Set(rpgData.legendary)
+
+// Extract trainer NPC IDs (role: 'trainer')
+const trainerNpcIds = []
+for (const m of worldMapsSrc.matchAll(/id:\s*'([^']+)'[\s\S]{0,160}?role:\s*'trainer'/g)) {
+  trainerNpcIds.push(m[1])
+}
+
+// Extract SHOP_CATALOG
+const shopItems = []
+for (const m of shopSrc.matchAll(/\{\s*key:\s*'([^']+)'[^\n]*?cost:\s*(\d+)[^\n]*?minBadges:\s*(\d+)\s*\}/g)) {
+  const cost = Number(m[2])
+  shopItems.push({
+    key: m[1],
+    cost,
+    minBadges: Number(m[3]),
+    sellPrice: Math.floor(cost * 0.5),
+  })
+}
+
+// Extract STARTER_BY_GEN IDs
+const starterIds = []
+for (const m of avatarSrc.matchAll(/ids:\s*\[([^\]]+)\]/g)) {
+  for (const s of m[1].matchAll(/'([^']+)'/g)) starterIds.push(s[1])
+}
+
+// Sanity checks
+if (regionIds.length !== 6) throw new Error(`Expected 6 regions, got ${regionIds.length}`)
+if (badgeIds.length !== 6) throw new Error(`Expected 6 badges, got ${badgeIds.length}`)
+if (shopItems.length !== 12) throw new Error(`Expected 12 shop items, got ${shopItems.length}`)
+if (starterIds.length < 25) throw new Error(`Expected >=25 starters, got ${starterIds.length}`)
+if (trainerNpcIds.length < 15) throw new Error(`Expected >=15 trainers, got ${trainerNpcIds.length}`)
+
+// Replicate speciesTier + buildGachaPool exactly
+function computeTier(mon) {
+  const power = mon.bst ?? 0
+  if (legends.has(mon.dexNumber)) return 'Legendary'
+  if (featuredRare.has(mon.speciesId) || power >= 550) return 'Epic'
+  if (commonSpecies.has(mon.speciesId)) return 'Common'
+  if (power >= 490) return 'Rare'
+  if (power >= 370) return 'Uncommon'
+  return 'Common'
+}
+
+const validSpeciesMap = new Map()
+const gachaSpeciesMap = new Map()
+
+for (const mon of fullPokedex) {
+  if (!mon?.speciesId) continue
+  const rarity = computeTier(mon)
+  if (!validSpeciesMap.has(mon.speciesId)) {
+    validSpeciesMap.set(mon.speciesId, rarity)
+  }
+  if (!isAlternateFormId(mon.speciesId) && !gachaSpeciesMap.has(mon.speciesId)) {
+    const bst = Number.isFinite(mon.bst) ? Math.round(mon.bst) : 500
+    const summonWeight = 1 / (1 + 2 ** ((bst - 500) / 60))
+    const crystalWeight = summonWeight ** 1.5
+    gachaSpeciesMap.set(mon.speciesId, {
+      speciesId: mon.speciesId,
+      rarity,
+      types: Array.isArray(mon.types) ? mon.types : [],
+      bst,
+      summonWeight,
+      crystalWeight,
+    })
+  }
+}
+
+const shopRowsSql = shopItems
+  .map((item) => `  (${sqlStr(item.key)}, ${item.cost}, ${item.minBadges}, ${item.sellPrice})`)
+  .join(',\n')
+
+const regionRowsSql = regionIds.map((id) => `  (${sqlStr(id)})`).join(',\n')
+const badgeRowsSql = badgeIds.map((id) => `  (${sqlStr(id)})`).join(',\n')
+const starterRowsSql = [...new Set(starterIds)].map((id) => `  (${sqlStr(id)})`).join(',\n')
+const trainerRowsSql = [...new Set(trainerNpcIds)].map((id) => `  (${sqlStr(id)})`).join(',\n')
+
+const RARITY_SHORT = { Common: 'C', Uncommon: 'U', Rare: 'R', Epic: 'E', Legendary: 'L' }
+
+const altOnlyEntries = [...validSpeciesMap.entries()].filter(([id]) => !gachaSpeciesMap.has(id))
+const compactGacha = [...gachaSpeciesMap.values()]
+  .map((s) => `${s.speciesId}|${RARITY_SHORT[s.rarity]}|${s.bst}|${s.types.join(',')}`)
+  .join(';')
+const compactAlts = altOnlyEntries
+  .map(([id, rarity]) => `${id}|${RARITY_SHORT[rarity]}`)
+  .join(';')
+
+const sql = `-- PokéBattle Stadium v0.47: Level 1 + Level 2 Anti-Cheat & Server-Authoritative Ranked Economy
+-- Generated by scripts/generateServerAuthorityMigration.mjs
+-- DO NOT EDIT catalogs by hand; regenerate if shop.ts, worldMaps.ts, avatarUnlock.ts, or fullPokedex.json change.
+
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+
+-- 1. Authoritative server catalogs (private schema — unreadable/unwritable via Data API)
+create table if not exists private.shop_catalog (
+  item_key text primary key,
+  cost integer not null check (cost > 0),
+  min_badges integer not null check (min_badges >= 0),
+  sell_price integer not null check (sell_price >= 0)
+);
+
+create table if not exists private.valid_regions (
+  region_id text primary key
+);
+
+create table if not exists private.valid_badges (
+  badge_id text primary key
+);
+
+create table if not exists private.valid_starters (
+  species_id text primary key
+);
+
+create table if not exists private.valid_trainers (
+  npc_id text primary key
+);
+
+create table if not exists private.valid_species (
+  species_id text primary key,
+  rarity text not null check (rarity in ('Common','Uncommon','Rare','Epic','Legendary'))
+);
+
+create table if not exists private.gacha_species (
+  species_id text primary key,
+  rarity text not null check (rarity in ('Common','Uncommon','Rare','Epic','Legendary')),
+  types text[] not null default '{}'::text[],
+  bst integer not null check (bst >= 0),
+  summon_weight double precision not null check (summon_weight > 0),
+  crystal_weight double precision not null check (crystal_weight > 0)
+);
+
+create table if not exists private.anti_cheat_events (
+  id bigserial primary key,
+  user_id uuid not null,
+  slot smallint not null,
+  severity text not null check (severity in ('warn','block','flag')),
+  code text not null,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_anti_cheat_events_user_time
+  on private.anti_cheat_events (user_id, created_at desc);
+
+insert into private.shop_catalog (item_key, cost, min_badges, sell_price) values
+${shopRowsSql}
+on conflict (item_key) do update set
+  cost = excluded.cost,
+  min_badges = excluded.min_badges,
+  sell_price = excluded.sell_price;
+
+insert into private.valid_regions (region_id) values
+${regionRowsSql}
+on conflict (region_id) do nothing;
+
+insert into private.valid_badges (badge_id) values
+${badgeRowsSql}
+on conflict (badge_id) do nothing;
+
+insert into private.valid_starters (species_id) values
+${starterRowsSql}
+on conflict (species_id) do nothing;
+
+insert into private.valid_trainers (npc_id) values
+${trainerRowsSql}
+on conflict (npc_id) do nothing;
+
+-- Compact seed for gacha_species (exact weight formula: 1 / (1 + 2^((bst - 500) / 60)))
+insert into private.gacha_species (species_id, rarity, types, bst, summon_weight, crystal_weight)
+select
+  parts[1],
+  case parts[2]
+    when 'L' then 'Legendary'
+    when 'E' then 'Epic'
+    when 'R' then 'Rare'
+    when 'U' then 'Uncommon'
+    else 'Common'
+  end,
+  case when coalesce(parts[4], '') = '' then '{}'::text[] else string_to_array(parts[4], ',') end,
+  parts[3]::integer,
+  (1.0 / (1.0 + power(2.0, (parts[3]::double precision - 500.0) / 60.0))),
+  power(1.0 / (1.0 + power(2.0, (parts[3]::double precision - 500.0) / 60.0)), 1.5)
+from (
+  select string_to_array(entry, '|') as parts
+  from unnest(string_to_array(${sqlStr(compactGacha)}, ';')) as entry
+) sub
+on conflict (species_id) do update set
+  rarity = excluded.rarity,
+  types = excluded.types,
+  bst = excluded.bst,
+  summon_weight = excluded.summon_weight,
+  crystal_weight = excluded.crystal_weight;
+
+insert into private.valid_species (species_id, rarity)
+select species_id, rarity from private.gacha_species
+on conflict (species_id) do update set rarity = excluded.rarity;
+
+insert into private.valid_species (species_id, rarity)
+select
+  parts[1],
+  case parts[2]
+    when 'L' then 'Legendary'
+    when 'E' then 'Epic'
+    when 'R' then 'Rare'
+    when 'U' then 'Uncommon'
+    else 'Common'
+  end
+from (
+  select string_to_array(entry, '|') as parts
+  from unnest(string_to_array(${sqlStr(compactAlts)}, ';')) as entry
+) sub
+on conflict (species_id) do update set rarity = excluded.rarity;
+
+-- 2. Private helpers
+create or replace function private.default_inventory()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'gold', 400,
+    'pokeball', 8,
+    'greatball', 2,
+    'ultraball', 0,
+    'masterball', 0,
+    'potion', 5,
+    'superPotion', 2,
+    'hyperPotion', 0,
+    'revive', 1,
+    'skillShard', 1,
+    'evoCrystal', 0,
+    'xpCandyS', 0,
+    'xpCandyM', 0,
+    'xpCandyL', 0,
+    'summonShard', 0,
+    'summonOrb', 0
+  );
+$$;
+
+create or replace function private.safe_nonneg_int(p_val jsonb, p_default integer default 0)
+returns integer
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_num numeric;
+begin
+  if p_val is null or jsonb_typeof(p_val) <> 'number' then
+    return p_default;
+  end if;
+  v_num := (p_val #>> '{}')::numeric;
+  if v_num < 0 or v_num <> trunc(v_num) or v_num > 2000000000 then
+    return p_default;
+  end if;
+  return v_num::integer;
+exception when others then
+  return p_default;
+end;
+$$;
+
+create or replace function private.normalize_inventory(p_inv jsonb)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_base jsonb := private.default_inventory();
+  v_key text;
+  v_res jsonb := '{}'::jsonb;
+begin
+  if p_inv is null or jsonb_typeof(p_inv) <> 'object' then
+    return v_base;
+  end if;
+  for v_key in select jsonb_object_keys(v_base) loop
+    v_res := jsonb_set(v_res, array[v_key], to_jsonb(private.safe_nonneg_int(p_inv->v_key, (v_base->>v_key)::integer)));
+  end loop;
+  return v_res;
+end;
+$$;
+
+create or replace function private.trainer_level_from_xp(p_xp integer)
+returns integer
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_level integer := 1;
+  v_rem integer := greatest(0, coalesce(p_xp, 0));
+  v_need integer;
+begin
+  while v_level < 50 loop
+    v_need := round(90 + 35 * (v_level - 1) + 4.5 * (v_level - 1) * (v_level - 1))::integer;
+    exit when v_rem < v_need;
+    v_rem := v_rem - v_need;
+    v_level := v_level + 1;
+  end loop;
+  return v_level;
+end;
+$$;
+
+create or replace function private.compute_career_stats(p_save jsonb)
+returns table (
+  trainer_level integer,
+  career_score integer,
+  badges_count integer,
+  pokedex_caught integer,
+  tower_best_floor integer,
+  total_wins integer,
+  playtime_ms bigint,
+  summary jsonb
+)
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_badges_count integer := 0;
+  v_trainer_wins integer := 0;
+  v_completed_quests integer := 0;
+  v_pokedex_caught integer := 0;
+  v_mastery_count integer := 0;
+  v_tower_best integer := 0;
+  v_eggs_hatched integer := 0;
+  v_fishing_chain integer := 0;
+  v_total_wins integer := 0;
+  v_playtime_ms bigint := 0;
+  v_xp integer := 0;
+  v_level integer := 1;
+  v_party_species jsonb := '[]'::jsonb;
+  v_trainer_name text;
+  v_region_id text;
+  v_avatar text;
+begin
+  if jsonb_typeof(p_save->'badges') = 'array' then
+    v_badges_count := jsonb_array_length(p_save->'badges');
+  end if;
+
+  if jsonb_typeof(p_save->'defeatedNpcIds') = 'array' then
+    select count(*)::integer into v_trainer_wins
+    from jsonb_array_elements_text(p_save->'defeatedNpcIds') as d(npc_id)
+    join private.valid_trainers vt on vt.npc_id = d.npc_id;
+  end if;
+
+  if jsonb_typeof(p_save->'journal'->'entries') = 'object' then
+    select count(*)::integer into v_completed_quests
+    from jsonb_each(p_save->'journal'->'entries') as e(k, v)
+    where jsonb_typeof(v) = 'object' and coalesce((v->>'finished')::boolean, false) = true;
+  end if;
+
+  if jsonb_typeof(p_save->'pokedex') = 'object' then
+    select count(*)::integer into v_pokedex_caught
+    from jsonb_each_text(p_save->'pokedex') as px(k, v)
+    where v = 'caught';
+  end if;
+
+  if jsonb_typeof(p_save->'mastery') = 'object' then
+    select coalesce(sum(case when jsonb_typeof(v) = 'array' then jsonb_array_length(v) else 0 end), 0)::integer
+    into v_mastery_count
+    from jsonb_each(p_save->'mastery') as m(k, v);
+  end if;
+
+  v_tower_best := private.safe_nonneg_int(p_save->'tower'->'bestFloor', 0);
+  v_eggs_hatched := private.safe_nonneg_int(p_save->'eggsHatched', 0);
+  v_fishing_chain := private.safe_nonneg_int(p_save->'fishingBestChain', 0);
+  v_total_wins := least(999999, private.safe_nonneg_int(p_save->'trainerProfile'->'totalWins', 0));
+
+  if jsonb_typeof(p_save->'playtimeMs') = 'number' then
+    v_playtime_ms := greatest(0, least(3600000000, trunc((p_save->>'playtimeMs')::numeric)::bigint));
+  end if;
+
+  v_xp := greatest(0, round(
+    v_trainer_wins * 65 +
+    v_badges_count * 450 +
+    v_completed_quests * 55 +
+    v_pokedex_caught * 18 +
+    v_mastery_count * 90 +
+    v_tower_best * 75 +
+    v_eggs_hatched * 35 +
+    v_fishing_chain * 15 +
+    least(2000, v_total_wins * 4)
+  )::integer);
+
+  v_level := private.trainer_level_from_xp(v_xp);
+
+  if jsonb_typeof(p_save->'party') = 'array' then
+    select coalesce(jsonb_agg(m->>'speciesId'), '[]'::jsonb)
+    into v_party_species
+    from (
+      select value as m
+      from jsonb_array_elements(p_save->'party') with ordinality as t(value, ord)
+      order by ord
+      limit 4
+    ) sub
+    where jsonb_typeof(m->'speciesId') = 'string';
+  end if;
+
+  v_trainer_name := coalesce(nullif(left(trim(coalesce(p_save->>'trainerName', '')), 24), ''), 'Eğitmen');
+  v_region_id := coalesce(nullif(p_save->>'regionId', ''), 'verdant-meadow');
+  v_avatar := case when jsonb_typeof(p_save->'avatarSpeciesId') = 'string' then left(p_save->>'avatarSpeciesId', 48) else null end;
+
+  return query select
+    v_level,
+    v_xp,
+    v_badges_count,
+    v_pokedex_caught,
+    v_tower_best,
+    v_total_wins,
+    v_playtime_ms,
+    jsonb_build_object(
+      'trainerName', v_trainer_name,
+      'trainerLevel', v_level,
+      'badgesCount', v_badges_count,
+      'regionId', v_region_id,
+      'playtimeMs', v_playtime_ms,
+      'partySpecies', v_party_species,
+      'avatarSpeciesId', v_avatar
+    );
+end;
+$$;
+
+create or replace function private.validate_mon_array(p_list jsonb)
+returns text
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_mon jsonb;
+  v_species text;
+  v_level numeric;
+  v_max_hp numeric;
+  v_cur_hp numeric;
+  v_iv_key text;
+  v_iv_val numeric;
+  v_ev_key text;
+  v_ev_val numeric;
+  v_ev_sum numeric;
+  v_rank_key text;
+  v_rank_val numeric;
+begin
+  for v_mon in select value from jsonb_array_elements(p_list) loop
+    if jsonb_typeof(v_mon) <> 'object' then
+      return 'invalid_pokemon';
+    end if;
+    v_species := v_mon->>'speciesId';
+    if v_species is null or not exists (select 1 from private.valid_species where species_id = v_species) then
+      return 'invalid_species';
+    end if;
+    if jsonb_typeof(v_mon->'level') <> 'number' then
+      return 'invalid_level';
+    end if;
+    v_level := (v_mon->>'level')::numeric;
+    if v_level <> trunc(v_level) or v_level < 1 or v_level > 100 then
+      return 'invalid_level';
+    end if;
+    if jsonb_typeof(v_mon->'maxHp') <> 'number' or jsonb_typeof(v_mon->'currentHp') <> 'number' then
+      return 'invalid_stats';
+    end if;
+    v_max_hp := (v_mon->>'maxHp')::numeric;
+    v_cur_hp := (v_mon->>'currentHp')::numeric;
+    if v_max_hp < 1 or v_max_hp > 9999 or v_cur_hp < 0 or v_cur_hp > v_max_hp + 0.5 then
+      return 'invalid_stats';
+    end if;
+    if jsonb_typeof(v_mon->'ivs') = 'object' then
+      for v_iv_key in select unnest(array['hp','atk','def','spa','spd','spe']) loop
+        if v_mon->'ivs' ? v_iv_key then
+          if jsonb_typeof(v_mon->'ivs'->v_iv_key) <> 'number' then
+            return 'invalid_ivs';
+          end if;
+          v_iv_val := (v_mon->'ivs'->>v_iv_key)::numeric;
+          if v_iv_val <> trunc(v_iv_val) or v_iv_val < 0 or v_iv_val > 31 then
+            return 'invalid_ivs';
+          end if;
+        end if;
+      end loop;
+    end if;
+    if jsonb_typeof(v_mon->'evs') = 'object' then
+      v_ev_sum := 0;
+      for v_ev_key in select unnest(array['hp','atk','def','spa','spd','spe']) loop
+        if v_mon->'evs' ? v_ev_key then
+          if jsonb_typeof(v_mon->'evs'->v_ev_key) <> 'number' then
+            return 'invalid_evs';
+          end if;
+          v_ev_val := (v_mon->'evs'->>v_ev_key)::numeric;
+          if v_ev_val <> trunc(v_ev_val) or v_ev_val < 0 or v_ev_val > 252 then
+            return 'invalid_evs';
+          end if;
+          v_ev_sum := v_ev_sum + v_ev_val;
+        end if;
+      end loop;
+      if v_ev_sum > 510 then
+        return 'invalid_evs';
+      end if;
+    end if;
+    if jsonb_typeof(v_mon->'skillRanks') = 'object' then
+      for v_rank_key in select jsonb_object_keys(v_mon->'skillRanks') loop
+        if jsonb_typeof(v_mon->'skillRanks'->v_rank_key) <> 'number' then
+          return 'invalid_skill_rank';
+        end if;
+        v_rank_val := (v_mon->'skillRanks'->>v_rank_key)::numeric;
+        if v_rank_val <> trunc(v_rank_val) or v_rank_val < 1 or v_rank_val > 3 then
+          return 'invalid_skill_rank';
+        end if;
+      end loop;
+    end if;
+  end loop;
+  return null;
+end;
+$$;
+
+create or replace function private.validate_save_structure(p_save jsonb)
+returns text
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_err text;
+  v_region text;
+  v_badge text;
+  v_badge_count integer;
+  v_unique_badges integer;
+  v_inv jsonb;
+  v_base jsonb := private.default_inventory();
+  v_key text;
+  v_val numeric;
+  v_cap numeric;
+begin
+  if p_save is null or jsonb_typeof(p_save) <> 'object' then
+    return 'invalid_schema';
+  end if;
+  if octet_length(p_save::text) > 1500000 then
+    return 'payload_too_large';
+  end if;
+  if coalesce(private.safe_nonneg_int(p_save->'schemaVersion', 0), 0) <> 3 then
+    return 'invalid_schema';
+  end if;
+
+  v_region := p_save->>'regionId';
+  if v_region is null or not exists (select 1 from private.valid_regions where region_id = v_region) then
+    return 'invalid_region';
+  end if;
+
+  if jsonb_typeof(p_save->'badges') <> 'array' then
+    return 'invalid_badge';
+  end if;
+  v_badge_count := jsonb_array_length(p_save->'badges');
+  if v_badge_count > 6 then
+    return 'invalid_badge';
+  end if;
+  select count(distinct b) into v_unique_badges
+  from jsonb_array_elements_text(p_save->'badges') as t(b);
+  if v_unique_badges <> v_badge_count then
+    return 'invalid_badge';
+  end if;
+  for v_badge in select jsonb_array_elements_text(p_save->'badges') loop
+    if not exists (select 1 from private.valid_badges where badge_id = v_badge) then
+      return 'invalid_badge';
+    end if;
+  end loop;
+
+  if jsonb_typeof(p_save->'party') <> 'array' then
+    return 'invalid_party';
+  end if;
+  if jsonb_array_length(p_save->'party') < 1 or jsonb_array_length(p_save->'party') > 4 then
+    return 'invalid_party';
+  end if;
+  v_err := private.validate_mon_array(p_save->'party');
+  if v_err is not null then return v_err; end if;
+
+  if p_save ? 'pcBox' and jsonb_typeof(p_save->'pcBox') <> 'null' then
+    if jsonb_typeof(p_save->'pcBox') <> 'array' or jsonb_array_length(p_save->'pcBox') > 300 then
+      return 'invalid_party';
+    end if;
+    v_err := private.validate_mon_array(p_save->'pcBox');
+    if v_err is not null then return v_err; end if;
+  end if;
+
+  v_inv := p_save->'inventory';
+  if v_inv is null or jsonb_typeof(v_inv) <> 'object' then
+    return 'invalid_inventory';
+  end if;
+  for v_key in select jsonb_object_keys(v_base) loop
+    if not (v_inv ? v_key) then
+      continue;
+    end if;
+    if jsonb_typeof(v_inv->v_key) <> 'number' then
+      return 'invalid_inventory';
+    end if;
+    v_val := (v_inv->>v_key)::numeric;
+    if v_val <> trunc(v_val) or v_val < 0 then
+      return 'invalid_inventory';
+    end if;
+    v_cap := case v_key
+      when 'gold' then 2000000
+      when 'masterball' then 50
+      when 'evoCrystal' then 200
+      when 'summonOrb' then 200
+      when 'summonShard' then 3000
+      else 999
+    end;
+    if v_val > v_cap then
+      return 'inventory_ceiling';
+    end if;
+  end loop;
+
+  return null;
+end;
+$$;
+
+-- 3. Harden public.game_saves
+alter table public.game_saves
+  add column if not exists is_flagged boolean not null default false,
+  add column if not exists flag_reason text,
+  add column if not exists last_verified_at timestamptz not null default now(),
+  add column if not exists server_economy jsonb not null default '{}'::jsonb;
+
+update public.game_saves
+set server_economy = jsonb_build_object(
+  'inventory', private.normalize_inventory(save_data->'inventory'),
+  'gacha', jsonb_build_object(
+    'pulls', private.safe_nonneg_int(save_data->'gacha'->'pulls', 0),
+    'pity', least(59, private.safe_nonneg_int(save_data->'gacha'->'pity', 0)),
+    'pinnedType', save_data->'gacha'->'pinnedType',
+    'lastDailyDate', save_data->'gacha'->'lastDailyDate'
+  ),
+  'sales_total', private.safe_nonneg_int(save_data->'traces'->'sales', 0),
+  'recent_grants', '[]'::jsonb
+)
+where server_economy = '{}'::jsonb;
+
+-- CRITICAL: Clients may never INSERT or UPDATE game_saves directly!
+revoke insert, update on table public.game_saves from authenticated;
+revoke all on table public.game_saves from anon;
+drop policy if exists game_saves_insert_own on public.game_saves;
+drop policy if exists game_saves_update_own on public.game_saves;
+
+-- 4. Economy Ledger (append-only audit trail)
+create table if not exists public.economy_ledger (
+  id bigserial primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  slot smallint not null check (slot between 1 and 3),
+  action text not null,
+  delta_gold integer not null default 0,
+  payload jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_economy_ledger_user_slot_time
+  on public.economy_ledger (user_id, slot, created_at desc);
+
+alter table public.economy_ledger enable row level security;
+revoke all on table public.economy_ledger from anon, authenticated;
+grant select on table public.economy_ledger to authenticated;
+
+drop policy if exists economy_ledger_select_own on public.economy_ledger;
+create policy economy_ledger_select_own
+  on public.economy_ledger for select
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+-- 5. Verified-only Leaderboard Entries
+create table if not exists public.leaderboard_entries (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  slot smallint not null check (slot between 1 and 3),
+  username text not null,
+  trainer_name text not null,
+  avatar_species_id text,
+  trainer_level integer not null default 1,
+  career_score integer not null default 0,
+  badges_count integer not null default 0,
+  pokedex_caught integer not null default 0,
+  tower_best_floor integer not null default 0,
+  total_wins integer not null default 0,
+  playtime_ms bigint not null default 0,
+  is_verified boolean not null default true,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, slot)
+);
+
+create index if not exists idx_leaderboard_verified_score
+  on public.leaderboard_entries (career_score desc, tower_best_floor desc, pokedex_caught desc)
+  where is_verified = true;
+
+alter table public.leaderboard_entries enable row level security;
+revoke all on table public.leaderboard_entries from anon, authenticated;
+grant select on table public.leaderboard_entries to anon, authenticated;
+
+drop policy if exists leaderboard_select_verified on public.leaderboard_entries;
+create policy leaderboard_select_verified
+  on public.leaderboard_entries for select
+  to anon, authenticated
+  using (is_verified = true);
+
+create or replace function private.refresh_leaderboard(
+  p_user_id uuid,
+  p_slot smallint,
+  p_save jsonb,
+  p_is_flagged boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_username text;
+  v_stats record;
+begin
+  select username into v_username from public.profiles where id = p_user_id;
+  if v_username is null then
+    v_username := 'trainer_' || left(replace(p_user_id::text, '-', ''), 6);
+  end if;
+
+  select * into v_stats from private.compute_career_stats(p_save);
+
+  insert into public.leaderboard_entries (
+    user_id, slot, username, trainer_name, avatar_species_id,
+    trainer_level, career_score, badges_count, pokedex_caught,
+    tower_best_floor, total_wins, playtime_ms, is_verified, updated_at
+  ) values (
+    p_user_id,
+    p_slot,
+    v_username,
+    coalesce(v_stats.summary->>'trainerName', 'Eğitmen'),
+    v_stats.summary->>'avatarSpeciesId',
+    v_stats.trainer_level,
+    v_stats.career_score,
+    v_stats.badges_count,
+    v_stats.pokedex_caught,
+    v_stats.tower_best_floor,
+    v_stats.total_wins,
+    v_stats.playtime_ms,
+    not coalesce(p_is_flagged, false),
+    now()
+  )
+  on conflict (user_id, slot) do update set
+    username = excluded.username,
+    trainer_name = excluded.trainer_name,
+    avatar_species_id = excluded.avatar_species_id,
+    trainer_level = excluded.trainer_level,
+    career_score = excluded.career_score,
+    badges_count = excluded.badges_count,
+    pokedex_caught = excluded.pokedex_caught,
+    tower_best_floor = excluded.tower_best_floor,
+    total_wins = excluded.total_wins,
+    playtime_ms = excluded.playtime_ms,
+    is_verified = excluded.is_verified,
+    updated_at = now();
+
+  return v_stats.summary;
+end;
+$$;
+
+create or replace function private.cleanup_leaderboard_on_slot_delete()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from public.leaderboard_entries
+  where user_id = old.user_id and slot = old.slot;
+  return old;
+end;
+$$;
+
+drop trigger if exists trg_game_saves_cleanup_leaderboard on public.game_saves;
+create trigger trg_game_saves_cleanup_leaderboard
+  after delete on public.game_saves
+  for each row execute function private.cleanup_leaderboard_on_slot_delete();
+
+-- 6. Public RPC Functions (Server-Authoritative Economy & Anti-Cheat Gatekeepers)
+
+create or replace function public.rpc_create_cloud_slot(
+  p_slot smallint,
+  p_save_data jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := (select auth.uid());
+  v_err text;
+  v_starter text;
+  v_starter_level integer;
+  v_default_inv jsonb := private.default_inventory();
+  v_default_gacha jsonb := '{"pulls":0,"pity":0}'::jsonb;
+  v_clean_save jsonb;
+  v_summary jsonb;
+  v_economy jsonb;
+  v_updated_at timestamptz;
+  v_playtime bigint := 0;
+begin
+  if v_user_id is null then
+    raise exception 'not_authenticated';
+  end if;
+  if p_slot is null or p_slot not between 1 and 3 then
+    return jsonb_build_object('ok', false, 'rejected', true, 'flagged', false, 'code', 'invalid_slot');
+  end if;
+
+  v_err := private.validate_save_structure(p_save_data);
+  if v_err is not null then
+    return jsonb_build_object('ok', false, 'rejected', true, 'flagged', true, 'code', v_err);
+  end if;
+
+  -- Clean starter invariants (blocks local save injection into new slots)
+  if jsonb_array_length(p_save_data->'party') <> 1 then
+    return jsonb_build_object('ok', false, 'rejected', true, 'flagged', true, 'code', 'starter_party_invalid');
+  end if;
+  v_starter := p_save_data->'party'->0->>'speciesId';
+  v_starter_level := private.safe_nonneg_int(p_save_data->'party'->0->'level', 0);
+  if not exists (select 1 from private.valid_starters where species_id = v_starter) or v_starter_level <> 5 then
+    return jsonb_build_object('ok', false, 'rejected', true, 'flagged', true, 'code', 'starter_invalid');
+  end if;
+  if p_save_data ? 'pcBox' and jsonb_typeof(p_save_data->'pcBox') = 'array' and jsonb_array_length(p_save_data->'pcBox') > 0 then
+    return jsonb_build_object('ok', false, 'rejected', true, 'flagged', true, 'code', 'starter_pcbox_invalid');
+  end if;
+  if jsonb_array_length(p_save_data->'badges') > 0 then
+    return jsonb_build_object('ok', false, 'rejected', true, 'flagged', true, 'code', 'starter_badges_invalid');
+  end if;
+  if jsonb_typeof(p_save_data->'playtimeMs') = 'number' then
+    v_playtime := trunc((p_save_data->>'playtimeMs')::numeric)::bigint;
+  end if;
+  if v_playtime < 0 or v_playtime > 60000 then
+    return jsonb_build_object('ok', false, 'rejected', true, 'flagged', true, 'code', 'starter_playtime_invalid');
+  end if;
+
+  -- Force authoritative starting inventory and gacha state
+  v_clean_save := jsonb_set(p_save_data, '{inventory}', v_default_inv, true);
+  v_clean_save := jsonb_set(v_clean_save, '{gacha}', v_default_gacha, true);
+  v_clean_save := jsonb_set(v_clean_save, '{schemaVersion}', '3'::jsonb, true);
+
+  v_economy := jsonb_build_object(
+    'inventory', v_default_inv,
+    'gacha', jsonb_build_object('pulls', 0, 'pity', 0, 'pinnedType', null, 'lastDailyDate', null),
+    'sales_total', 0,
+    'recent_grants', '[]'::jsonb
+  );
+
+  select summary into v_summary from private.compute_career_stats(v_clean_save);
+
+  begin
+    insert into public.game_saves (
+      user_id, slot, schema_version, revision, summary, save_data, server_economy, is_flagged, flag_reason, last_verified_at
+    ) values (
+      v_user_id, p_slot, 3, 1, v_summary, v_clean_save, v_economy, false, null, now()
+    )
+    returning updated_at into v_updated_at;
+  exception when unique_violation then
+    return jsonb_build_object('ok', false, 'conflict', true, 'reason', 'slot_exists');
+  end;
+
+  insert into public.economy_ledger (user_id, slot, action, delta_gold, payload)
+  values (v_user_id, p_slot, 'init_slot', 400, jsonb_build_object('starter', v_starter));
+
+  perform private.refresh_leaderboard(v_user_id, p_slot, v_clean_save, false);
+
+  return jsonb_build_object(
+    'ok', true,
+    'revision', 1,
+    'updated_at', v_updated_at,
+    'inventory', v_default_inv,
+    'gacha', v_default_gacha
+  );
+end;
+$$;
+
+create or replace function public.rpc_sync_cloud_save(
+  p_slot smallint,
+  p_expected_revision integer,
+  p_save_data jsonb,
+  p_force boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := (select auth.uid());
+  v_row public.game_saves%rowtype;
+  v_err text;
+  v_dt_sec numeric;
+  v_old_inv jsonb;
+  v_new_inv jsonb;
+  v_old_playtime bigint := 0;
+  v_new_playtime bigint := 0;
+  v_old_gold integer;
+  v_new_gold integer;
+  v_gold_delta integer;
+  v_max_gold_delta integer;
+  v_crystal_delta integer;
+  v_orb_delta integer;
+  v_shard_delta integer;
+  v_masterball_delta integer;
+  v_old_badges integer;
+  v_new_badges integer;
+  v_old_tower integer;
+  v_new_tower integer;
+  v_candy_allowance integer;
+  v_level_spike boolean := false;
+  v_unexplained_legends integer := 0;
+  v_recent_grants jsonb;
+  v_kept_grants jsonb := '[]'::jsonb;
+  v_srv_gacha jsonb;
+  v_merged_gacha jsonb;
+  v_pinned jsonb;
+  v_clean_save jsonb;
+  v_new_economy jsonb;
+  v_summary jsonb;
+  v_next_rev integer;
+  v_updated_at timestamptz;
+  v_flag_code text := null;
+  v_flag_hard boolean := true;
+  v_all_new_uids text[];
+  v_grant jsonb;
+  v_grant_species text;
+begin
+  if v_user_id is null then
+    raise exception 'not_authenticated';
+  end if;
+  if p_slot is null or p_slot not between 1 and 3 then
+    return jsonb_build_object('ok', false, 'rejected', true, 'flagged', false, 'code', 'invalid_slot');
+  end if;
+
+  select * into v_row
+  from public.game_saves
+  where user_id = v_user_id and slot = p_slot
+  for update;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'conflict', true, 'reason', 'slot_missing');
+  end if;
+
+  if not coalesce(p_force, false) and p_expected_revision is not null and v_row.revision <> p_expected_revision then
+    return jsonb_build_object('ok', false, 'conflict', true, 'reason', 'revision_mismatch');
+  end if;
+
+  v_err := private.validate_save_structure(p_save_data);
+  if v_err is not null then
+    insert into private.anti_cheat_events (user_id, slot, severity, code, details)
+    values (v_user_id, p_slot, 'flag', v_err, jsonb_build_object('revision', v_row.revision));
+    update public.game_saves set is_flagged = true, flag_reason = v_err where id = v_row.id;
+    update public.leaderboard_entries set is_verified = false, updated_at = now() where user_id = v_user_id and slot = p_slot;
+    return jsonb_build_object('ok', false, 'rejected', true, 'flagged', true, 'code', v_err);
+  end if;
+
+  v_dt_sec := greatest(10, least(86400, extract(epoch from (now() - v_row.updated_at))));
+  v_old_inv := private.normalize_inventory(coalesce(nullif(v_row.server_economy->'inventory', 'null'::jsonb), v_row.save_data->'inventory'));
+  v_new_inv := private.normalize_inventory(p_save_data->'inventory');
+
+  if jsonb_typeof(v_row.save_data->'playtimeMs') = 'number' then
+    v_old_playtime := trunc((v_row.save_data->>'playtimeMs')::numeric)::bigint;
+  end if;
+  if jsonb_typeof(p_save_data->'playtimeMs') = 'number' then
+    v_new_playtime := trunc((p_save_data->>'playtimeMs')::numeric)::bigint;
+  end if;
+
+  -- Delta checks (Level 1 + Level 2)
+  if v_new_playtime < v_old_playtime - 10000 then
+    v_flag_code := 'playtime_regression';
+  end if;
+
+  if v_flag_code is null then
+    v_old_gold := (v_old_inv->>'gold')::integer;
+    v_new_gold := (v_new_inv->>'gold')::integer;
+    v_gold_delta := v_new_gold - v_old_gold;
+    v_max_gold_delta := 15000 + floor(v_dt_sec * 45)::integer;
+    if v_gold_delta > v_max_gold_delta then
+      v_flag_code := case when v_gold_delta > 50000 then 'gold_spike' else 'gold_velocity' end;
+      v_flag_hard := (v_gold_delta > 50000);
+    end if;
+  end if;
+
+  if v_flag_code is null then
+    v_crystal_delta := (v_new_inv->>'evoCrystal')::integer - (v_old_inv->>'evoCrystal')::integer;
+    if v_crystal_delta > 5 then
+      v_flag_code := 'crystal_spike';
+    end if;
+  end if;
+
+  if v_flag_code is null then
+    v_orb_delta := (v_new_inv->>'summonOrb')::integer - (v_old_inv->>'summonOrb')::integer;
+    if v_orb_delta > 3 then
+      v_flag_code := 'orb_spike';
+    end if;
+  end if;
+
+  if v_flag_code is null then
+    v_shard_delta := (v_new_inv->>'summonShard')::integer - (v_old_inv->>'summonShard')::integer;
+    if v_shard_delta > (30 + floor(v_dt_sec * 0.25)::integer) then
+      v_flag_code := 'shard_spike';
+    end if;
+  end if;
+
+  if v_flag_code is null then
+    v_masterball_delta := (v_new_inv->>'masterball')::integer - (v_old_inv->>'masterball')::integer;
+    if v_masterball_delta > 2 then
+      v_flag_code := 'masterball_spike';
+    end if;
+  end if;
+
+  if v_flag_code is null then
+    v_old_badges := case when jsonb_typeof(v_row.save_data->'badges') = 'array' then jsonb_array_length(v_row.save_data->'badges') else 0 end;
+    v_new_badges := jsonb_array_length(p_save_data->'badges');
+    if (v_new_badges - v_old_badges) > (case when v_dt_sec < 60 then 1 else 2 end) then
+      v_flag_code := 'badge_spike';
+    end if;
+  end if;
+
+  if v_flag_code is null then
+    v_old_tower := private.safe_nonneg_int(v_row.save_data->'tower'->'bestFloor', 0);
+    v_new_tower := private.safe_nonneg_int(p_save_data->'tower'->'bestFloor', 0);
+    if (v_new_tower - v_old_tower) > (10 + floor(v_dt_sec / 60)::integer) then
+      v_flag_code := 'tower_spike';
+    end if;
+  end if;
+
+  if v_flag_code is null then
+    v_candy_allowance :=
+      greatest(0, (v_old_inv->>'xpCandyL')::integer - (v_new_inv->>'xpCandyL')::integer) +
+      greatest(0, (v_old_inv->>'xpCandyM')::integer - (v_new_inv->>'xpCandyM')::integer) +
+      greatest(0, (v_old_inv->>'xpCandyS')::integer - (v_new_inv->>'xpCandyS')::integer);
+
+    with old_mons as (
+      select value->>'uid' as uid, private.safe_nonneg_int(value->'level', 1) as lvl
+      from jsonb_array_elements(coalesce(v_row.save_data->'party', '[]'::jsonb) || coalesce(v_row.save_data->'pcBox', '[]'::jsonb))
+      where jsonb_typeof(value) = 'object' and value ? 'uid'
+    ),
+    new_mons as (
+      select value->>'uid' as uid, private.safe_nonneg_int(value->'level', 1) as lvl
+      from jsonb_array_elements(coalesce(p_save_data->'party', '[]'::jsonb) || coalesce(p_save_data->'pcBox', '[]'::jsonb))
+      where jsonb_typeof(value) = 'object' and value ? 'uid'
+    )
+    select exists (
+      select 1
+      from new_mons n
+      join old_mons o on o.uid = n.uid
+      where (n.lvl - o.lvl) > (15 + v_candy_allowance + floor(v_dt_sec / 30)::integer)
+    ) into v_level_spike;
+
+    if v_level_spike then
+      v_flag_code := 'level_spike';
+    end if;
+  end if;
+
+  v_recent_grants := coalesce(v_row.server_economy->'recent_grants', '[]'::jsonb);
+
+  if v_flag_code is null then
+    with old_legs as (
+      select value->>'uid' as uid, value->>'speciesId' as species_id
+      from jsonb_array_elements(coalesce(v_row.save_data->'party', '[]'::jsonb) || coalesce(v_row.save_data->'pcBox', '[]'::jsonb)) m
+      join private.valid_species vs on vs.species_id = (m->>'speciesId') and vs.rarity = 'Legendary'
+    ),
+    new_legs as (
+      select value->>'uid' as uid, value->>'speciesId' as species_id
+      from jsonb_array_elements(coalesce(p_save_data->'party', '[]'::jsonb) || coalesce(p_save_data->'pcBox', '[]'::jsonb)) m
+      join private.valid_species vs on vs.species_id = (m->>'speciesId') and vs.rarity = 'Legendary'
+    ),
+    added_by_species as (
+      select species_id, count(*)::integer as cnt
+      from new_legs n
+      where not exists (select 1 from old_legs o where o.uid = n.uid)
+      group by species_id
+    ),
+    granted_by_species as (
+      select g->>'speciesId' as species_id, count(*)::integer as cnt
+      from jsonb_array_elements(v_recent_grants) g
+      group by g->>'speciesId'
+    )
+    select coalesce(sum(greatest(0, a.cnt - coalesce(gr.cnt, 0))), 0)::integer
+    into v_unexplained_legends
+    from added_by_species a
+    left join granted_by_species gr on gr.species_id = a.species_id;
+
+    if v_unexplained_legends > 2 then
+      v_flag_code := 'legendary_injection';
+    end if;
+  end if;
+
+  if v_flag_code is not null then
+    insert into private.anti_cheat_events (user_id, slot, severity, code, details)
+    values (
+      v_user_id,
+      p_slot,
+      case when v_flag_hard then 'flag' else 'block' end,
+      v_flag_code,
+      jsonb_build_object(
+        'dt_sec', round(v_dt_sec),
+        'old_gold', coalesce((v_old_inv->>'gold')::integer, 0),
+        'new_gold', coalesce((v_new_inv->>'gold')::integer, 0),
+        'unexplained_legends', v_unexplained_legends
+      )
+    );
+    if v_flag_hard then
+      update public.game_saves set is_flagged = true, flag_reason = v_flag_code where id = v_row.id;
+      update public.leaderboard_entries set is_verified = false, updated_at = now() where user_id = v_user_id and slot = p_slot;
+    end if;
+    return jsonb_build_object('ok', false, 'rejected', true, 'flagged', v_flag_hard, 'code', v_flag_code);
+  end if;
+
+  -- Preserve server-authoritative gacha counters (client may only update pinnedType)
+  v_srv_gacha := coalesce(v_row.server_economy->'gacha', '{"pulls":0,"pity":0}'::jsonb);
+  v_pinned := case
+    when jsonb_typeof(p_save_data->'gacha'->'pinnedType') = 'string' then p_save_data->'gacha'->'pinnedType'
+    else 'null'::jsonb
+  end;
+  v_merged_gacha := jsonb_build_object(
+    'pulls', private.safe_nonneg_int(v_srv_gacha->'pulls', 0),
+    'pity', least(59, private.safe_nonneg_int(v_srv_gacha->'pity', 0))
+  );
+  if v_srv_gacha ? 'lastDailyDate' and jsonb_typeof(v_srv_gacha->'lastDailyDate') = 'string' then
+    v_merged_gacha := jsonb_set(v_merged_gacha, '{lastDailyDate}', v_srv_gacha->'lastDailyDate');
+  end if;
+  if v_pinned <> 'null'::jsonb then
+    v_merged_gacha := jsonb_set(v_merged_gacha, '{pinnedType}', v_pinned);
+  end if;
+
+  -- Consume matched recent_grants once synced into roster
+  select coalesce(array_agg(m->>'speciesId'), array[]::text[])
+  into v_all_new_uids
+  from jsonb_array_elements(coalesce(p_save_data->'party', '[]'::jsonb) || coalesce(p_save_data->'pcBox', '[]'::jsonb)) m;
+
+  for v_grant in select value from jsonb_array_elements(v_recent_grants) loop
+    v_grant_species := v_grant->>'speciesId';
+    if not (v_grant_species = any(v_all_new_uids)) then
+      v_kept_grants := v_kept_grants || jsonb_build_array(v_grant);
+    end if;
+  end loop;
+
+  v_clean_save := jsonb_set(p_save_data, '{inventory}', v_new_inv, true);
+  v_clean_save := jsonb_set(v_clean_save, '{gacha}', v_merged_gacha, true);
+  v_clean_save := jsonb_set(v_clean_save, '{schemaVersion}', '3'::jsonb, true);
+
+  v_new_economy := jsonb_build_object(
+    'inventory', v_new_inv,
+    'gacha', jsonb_build_object(
+      'pulls', private.safe_nonneg_int(v_merged_gacha->'pulls', 0),
+      'pity', least(59, private.safe_nonneg_int(v_merged_gacha->'pity', 0)),
+      'pinnedType', v_merged_gacha->'pinnedType',
+      'lastDailyDate', v_merged_gacha->'lastDailyDate'
+    ),
+    'sales_total', private.safe_nonneg_int(v_row.server_economy->'sales_total', 0),
+    'recent_grants', v_kept_grants
+  );
+
+  v_next_rev := v_row.revision + 1;
+  select summary into v_summary from private.compute_career_stats(v_clean_save);
+
+  update public.game_saves set
+    schema_version = 3,
+    revision = v_next_rev,
+    summary = v_summary,
+    save_data = v_clean_save,
+    server_economy = v_new_economy,
+    last_verified_at = now()
+  where id = v_row.id
+  returning updated_at into v_updated_at;
+
+  perform private.refresh_leaderboard(v_user_id, p_slot, v_clean_save, v_row.is_flagged);
+
+  return jsonb_build_object(
+    'ok', true,
+    'revision', v_next_rev,
+    'updated_at', v_updated_at,
+    'is_flagged', v_row.is_flagged,
+    'inventory', v_new_inv,
+    'gacha', v_merged_gacha
+  );
+end;
+$$;
+
+create or replace function public.rpc_shop_buy(
+  p_slot smallint,
+  p_item_key text,
+  p_count integer default 1
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := (select auth.uid());
+  v_row public.game_saves%rowtype;
+  v_item private.shop_catalog%rowtype;
+  v_stats record;
+  v_inv jsonb;
+  v_unit_cost integer;
+  v_total_cost integer;
+  v_gold integer;
+  v_next_qty integer;
+  v_next_rev integer;
+  v_updated_at timestamptz;
+begin
+  if v_user_id is null then
+    raise exception 'not_authenticated';
+  end if;
+  if p_slot is null or p_slot not between 1 and 3 then
+    return jsonb_build_object('ok', false, 'error', 'invalid_slot');
+  end if;
+  if p_count is null or p_count < 1 or p_count > 99 then
+    return jsonb_build_object('ok', false, 'error', 'invalid_count');
+  end if;
+
+  select * into v_item from private.shop_catalog where item_key = p_item_key;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'invalid_item');
+  end if;
+
+  select * into v_row
+  from public.game_saves
+  where user_id = v_user_id and slot = p_slot
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'slot_missing');
+  end if;
+
+  select * into v_stats from private.compute_career_stats(v_row.save_data);
+  if v_stats.badges_count < v_item.min_badges then
+    return jsonb_build_object('ok', false, 'error', 'item_locked');
+  end if;
+
+  v_unit_cost := case when v_stats.trainer_level >= 5 then greatest(1, round(v_item.cost * 0.95)::integer) else v_item.cost end;
+  v_total_cost := v_unit_cost * p_count;
+
+  v_inv := private.normalize_inventory(coalesce(nullif(v_row.server_economy->'inventory', 'null'::jsonb), v_row.save_data->'inventory'));
+  v_gold := (v_inv->>'gold')::integer;
+  if v_gold < v_total_cost then
+    return jsonb_build_object('ok', false, 'error', 'insufficient_gold');
+  end if;
+
+  v_next_qty := (v_inv->>p_item_key)::integer + p_count;
+  v_inv := jsonb_set(v_inv, '{gold}', to_jsonb(v_gold - v_total_cost));
+  v_inv := jsonb_set(v_inv, array[p_item_key], to_jsonb(least(999, v_next_qty)));
+
+  v_next_rev := v_row.revision + 1;
+  update public.game_saves set
+    revision = v_next_rev,
+    save_data = jsonb_set(save_data, '{inventory}', v_inv, true),
+    server_economy = jsonb_set(server_economy, '{inventory}', v_inv, true),
+    last_verified_at = now()
+  where id = v_row.id
+  returning updated_at into v_updated_at;
+
+  insert into public.economy_ledger (user_id, slot, action, delta_gold, payload)
+  values (v_user_id, p_slot, 'shop_buy', -v_total_cost, jsonb_build_object('item', p_item_key, 'count', p_count, 'unit_cost', v_unit_cost));
+
+  return jsonb_build_object(
+    'ok', true,
+    'inventory', v_inv,
+    'total_cost', v_total_cost,
+    'revision', v_next_rev,
+    'updated_at', v_updated_at
+  );
+end;
+$$;
+
+create or replace function public.rpc_shop_sell(
+  p_slot smallint,
+  p_item_key text,
+  p_count integer default 1
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := (select auth.uid());
+  v_row public.game_saves%rowtype;
+  v_item private.shop_catalog%rowtype;
+  v_inv jsonb;
+  v_qty integer;
+  v_earned integer;
+  v_new_gold integer;
+  v_sales_total integer;
+  v_next_rev integer;
+  v_updated_at timestamptz;
+  v_traces jsonb;
+  v_save jsonb;
+  v_economy jsonb;
+begin
+  if v_user_id is null then
+    raise exception 'not_authenticated';
+  end if;
+  if p_slot is null or p_slot not between 1 and 3 then
+    return jsonb_build_object('ok', false, 'error', 'invalid_slot');
+  end if;
+  if p_count is null or p_count < 1 or p_count > 999 then
+    return jsonb_build_object('ok', false, 'error', 'invalid_count');
+  end if;
+
+  select * into v_item from private.shop_catalog where item_key = p_item_key;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'not_sellable');
+  end if;
+
+  select * into v_row
+  from public.game_saves
+  where user_id = v_user_id and slot = p_slot
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'slot_missing');
+  end if;
+
+  v_inv := private.normalize_inventory(coalesce(nullif(v_row.server_economy->'inventory', 'null'::jsonb), v_row.save_data->'inventory'));
+  v_qty := (v_inv->>p_item_key)::integer;
+  if v_qty < p_count then
+    return jsonb_build_object('ok', false, 'error', 'insufficient_stock');
+  end if;
+
+  v_earned := v_item.sell_price * p_count;
+  v_new_gold := least(2000000, (v_inv->>'gold')::integer + v_earned);
+  v_inv := jsonb_set(v_inv, '{gold}', to_jsonb(v_new_gold));
+  v_inv := jsonb_set(v_inv, array[p_item_key], to_jsonb(v_qty - p_count));
+
+  v_sales_total := private.safe_nonneg_int(v_row.server_economy->'sales_total', private.safe_nonneg_int(v_row.save_data->'traces'->'sales', 0)) + v_earned;
+  v_traces := case when jsonb_typeof(v_row.save_data->'traces') = 'object' then v_row.save_data->'traces' else '{"traces":0,"sales":0,"supports":0}'::jsonb end;
+  v_traces := jsonb_set(v_traces, '{sales}', to_jsonb(v_sales_total), true);
+
+  v_save := jsonb_set(v_row.save_data, '{inventory}', v_inv, true);
+  v_save := jsonb_set(v_save, '{traces}', v_traces, true);
+  v_economy := jsonb_set(v_row.server_economy, '{inventory}', v_inv, true);
+  v_economy := jsonb_set(v_economy, '{sales_total}', to_jsonb(v_sales_total), true);
+
+  v_next_rev := v_row.revision + 1;
+  update public.game_saves set
+    revision = v_next_rev,
+    save_data = v_save,
+    server_economy = v_economy,
+    last_verified_at = now()
+  where id = v_row.id
+  returning updated_at into v_updated_at;
+
+  insert into public.economy_ledger (user_id, slot, action, delta_gold, payload)
+  values (v_user_id, p_slot, 'shop_sell', v_earned, jsonb_build_object('item', p_item_key, 'count', p_count, 'unit_price', v_item.sell_price));
+
+  return jsonb_build_object(
+    'ok', true,
+    'inventory', v_inv,
+    'earned_gold', v_earned,
+    'sales_total', v_sales_total,
+    'revision', v_next_rev,
+    'updated_at', v_updated_at
+  );
+end;
+$$;
+
+create or replace function public.rpc_craft_summon_orb(
+  p_slot smallint,
+  p_amount integer default 1
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := (select auth.uid());
+  v_row public.game_saves%rowtype;
+  v_inv jsonb;
+  v_shards integer;
+  v_orbs integer;
+  v_cost integer;
+  v_next_rev integer;
+  v_updated_at timestamptz;
+begin
+  if v_user_id is null then
+    raise exception 'not_authenticated';
+  end if;
+  if p_slot is null or p_slot not between 1 and 3 then
+    return jsonb_build_object('ok', false, 'error', 'invalid_slot');
+  end if;
+  if p_amount is null or p_amount < 1 or p_amount > 100 then
+    return jsonb_build_object('ok', false, 'error', 'invalid_amount');
+  end if;
+
+  select * into v_row
+  from public.game_saves
+  where user_id = v_user_id and slot = p_slot
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'slot_missing');
+  end if;
+
+  v_inv := private.normalize_inventory(coalesce(nullif(v_row.server_economy->'inventory', 'null'::jsonb), v_row.save_data->'inventory'));
+  v_shards := (v_inv->>'summonShard')::integer;
+  v_orbs := (v_inv->>'summonOrb')::integer;
+  v_cost := p_amount * 15;
+  if v_shards < v_cost then
+    return jsonb_build_object('ok', false, 'error', 'insufficient_shards');
+  end if;
+
+  v_inv := jsonb_set(v_inv, '{summonShard}', to_jsonb(v_shards - v_cost));
+  v_inv := jsonb_set(v_inv, '{summonOrb}', to_jsonb(least(200, v_orbs + p_amount)));
+
+  v_next_rev := v_row.revision + 1;
+  update public.game_saves set
+    revision = v_next_rev,
+    save_data = jsonb_set(save_data, '{inventory}', v_inv, true),
+    server_economy = jsonb_set(server_economy, '{inventory}', v_inv, true),
+    last_verified_at = now()
+  where id = v_row.id
+  returning updated_at into v_updated_at;
+
+  insert into public.economy_ledger (user_id, slot, action, delta_gold, payload)
+  values (v_user_id, p_slot, 'craft_orb', 0, jsonb_build_object('amount', p_amount, 'shards_spent', v_cost));
+
+  return jsonb_build_object(
+    'ok', true,
+    'inventory', v_inv,
+    'revision', v_next_rev,
+    'updated_at', v_updated_at
+  );
+end;
+$$;
+
+create or replace function public.rpc_gacha_pull(
+  p_slot smallint,
+  p_payment text,
+  p_count integer default 1,
+  p_daily boolean default false,
+  p_pinned_type text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := (select auth.uid());
+  v_row public.game_saves%rowtype;
+  v_now_ms bigint := (floor(extract(epoch from now()) * 1000))::bigint;
+  v_window bigint := (v_now_ms / 43200000) * 43200000;
+  v_inserted integer := 0;
+  v_inv jsonb;
+  v_gacha jsonb;
+  v_pulls integer;
+  v_pity integer;
+  v_last_daily text;
+  v_delta_gold integer := 0;
+  v_gold_cost integer;
+  v_badges_count integer := 0;
+  v_max_bst integer := 480;
+  v_allow_epic boolean := false;
+  v_allow_leg boolean := false;
+  v_i integer;
+  v_guaranteed boolean;
+  v_chosen_rarity text;
+  v_roll double precision;
+  v_total_w double precision;
+  v_acc double precision;
+  v_pick record;
+  v_picked boolean := false;
+  v_pick_species text;
+  v_pick_rarity text;
+  v_shiny boolean;
+  v_ivs jsonb;
+  v_iv_min integer;
+  v_iv_arr integer[];
+  v_perfect_idx integer[];
+  v_idx integer;
+  v_pulls_out jsonb := '[]'::jsonb;
+  v_recent_grants jsonb;
+  v_new_gacha jsonb;
+  v_new_economy jsonb;
+  v_new_save jsonb;
+  v_next_rev integer;
+  v_updated_at timestamptz;
+  v_w_common double precision;
+  v_w_uncommon double precision;
+  v_w_rare double precision;
+  v_w_epic double precision;
+  v_w_leg double precision;
+  v_bucket_total double precision;
+  v_has_bucket boolean;
+begin
+  if v_user_id is null then
+    raise exception 'not_authenticated';
+  end if;
+  if p_slot is null or p_slot not between 1 and 3 then
+    return jsonb_build_object('ok', false, 'error', 'invalid_slot');
+  end if;
+  if p_payment not in ('gold','crystal','orb') then
+    return jsonb_build_object('ok', false, 'error', 'invalid_payment');
+  end if;
+  if p_daily then
+    if p_payment <> 'gold' or p_count <> 1 then
+      return jsonb_build_object('ok', false, 'error', 'invalid_daily_params');
+    end if;
+  elsif p_count not in (1, 10) then
+    return jsonb_build_object('ok', false, 'error', 'invalid_count');
+  end if;
+
+  select * into v_row
+  from public.game_saves
+  where user_id = v_user_id and slot = p_slot
+  for update;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'slot_missing');
+  end if;
+
+  v_inv := private.normalize_inventory(coalesce(nullif(v_row.server_economy->'inventory', 'null'::jsonb), v_row.save_data->'inventory'));
+  v_gacha := coalesce(v_row.server_economy->'gacha', v_row.save_data->'gacha', '{}'::jsonb);
+  v_pulls := private.safe_nonneg_int(v_gacha->'pulls', 0);
+  v_pity := least(59, private.safe_nonneg_int(v_gacha->'pity', 0));
+  v_last_daily := case when jsonb_typeof(v_gacha->'lastDailyDate') = 'string' then v_gacha->>'lastDailyDate' else null end;
+
+  if p_daily then
+    insert into public.daily_summon_claims (user_id, window_start, save_id)
+    values (v_user_id, v_window, coalesce(nullif(v_row.save_data->>'saveId', ''), 'slot-' || p_slot::text))
+    on conflict (user_id, window_start) do nothing;
+    get diagnostics v_inserted = row_count;
+    if v_inserted = 0 then
+      return jsonb_build_object('ok', false, 'error', 'already_claimed', 'now_ms', v_now_ms);
+    end if;
+    v_last_daily := to_char(to_timestamp(v_window / 1000.0) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS".000Z"');
+  else
+    if p_payment = 'orb' then
+      if (v_inv->>'summonOrb')::integer < p_count then
+        return jsonb_build_object('ok', false, 'error', 'insufficient_funds');
+      end if;
+      v_inv := jsonb_set(v_inv, '{summonOrb}', to_jsonb((v_inv->>'summonOrb')::integer - p_count));
+    elsif p_payment = 'crystal' then
+      if (v_inv->>'evoCrystal')::integer < p_count then
+        return jsonb_build_object('ok', false, 'error', 'insufficient_funds');
+      end if;
+      v_inv := jsonb_set(v_inv, '{evoCrystal}', to_jsonb((v_inv->>'evoCrystal')::integer - p_count));
+    else
+      v_gold_cost := case when p_count = 10 then 16500 else 1800 end;
+      if (v_inv->>'gold')::integer < v_gold_cost then
+        return jsonb_build_object('ok', false, 'error', 'insufficient_funds');
+      end if;
+      v_inv := jsonb_set(v_inv, '{gold}', to_jsonb((v_inv->>'gold')::integer - v_gold_cost));
+      v_delta_gold := -v_gold_cost;
+    end if;
+  end if;
+
+  if jsonb_typeof(v_row.save_data->'badges') = 'array' then
+    v_badges_count := jsonb_array_length(v_row.save_data->'badges');
+  end if;
+
+  if v_badges_count >= 4 then
+    v_max_bst := 9999; v_allow_epic := true; v_allow_leg := true;
+  elsif v_badges_count >= 2 then
+    v_max_bst := 600; v_allow_epic := true; v_allow_leg := true;
+  elsif v_badges_count >= 1 then
+    v_max_bst := 550; v_allow_epic := true; v_allow_leg := false;
+  else
+    v_max_bst := 480; v_allow_epic := false; v_allow_leg := false;
+  end if;
+
+  v_recent_grants := coalesce(v_row.server_economy->'recent_grants', '[]'::jsonb);
+
+  for v_i in 1..p_count loop
+    v_guaranteed := (v_pity + 1) >= 60;
+    v_picked := false;
+    v_pick_species := null;
+    v_pick_rarity := null;
+
+    if v_guaranteed then
+      -- Guaranteed Legendary (pinnedType honored when available)
+      if p_pinned_type is not null and p_pinned_type <> '' then
+        select coalesce(sum(case when p_payment = 'gold' then summon_weight else crystal_weight end), 0)
+        into v_total_w
+        from private.gacha_species
+        where bst <= v_max_bst and rarity = 'Legendary' and v_allow_leg and (p_pinned_type = any(types));
+        if v_total_w > 0 then
+          v_roll := random() * v_total_w;
+          v_acc := 0;
+          for v_pick in
+            select species_id, rarity, (case when p_payment = 'gold' then summon_weight else crystal_weight end) as w
+            from private.gacha_species
+            where bst <= v_max_bst and rarity = 'Legendary' and v_allow_leg and (p_pinned_type = any(types))
+            order by species_id
+          loop
+            v_pick_species := v_pick.species_id;
+            v_pick_rarity := v_pick.rarity;
+            v_picked := true;
+            v_acc := v_acc + v_pick.w;
+            exit when v_roll < v_acc;
+          end loop;
+        end if;
+      end if;
+
+      if not v_picked then
+        select coalesce(sum(case when p_payment = 'gold' then summon_weight else crystal_weight end), 0)
+        into v_total_w
+        from private.gacha_species
+        where bst <= v_max_bst and rarity = 'Legendary' and v_allow_leg;
+        if v_total_w > 0 then
+          v_roll := random() * v_total_w;
+          v_acc := 0;
+          for v_pick in
+            select species_id, rarity, (case when p_payment = 'gold' then summon_weight else crystal_weight end) as w
+            from private.gacha_species
+            where bst <= v_max_bst and rarity = 'Legendary' and v_allow_leg
+            order by species_id
+          loop
+            v_pick_species := v_pick.species_id;
+            v_pick_rarity := v_pick.rarity;
+            v_picked := true;
+            v_acc := v_acc + v_pick.w;
+            exit when v_roll < v_acc;
+          end loop;
+        end if;
+      end if;
+    end if;
+
+    if not v_picked then
+      -- Bucket selection matching bannerWeights in src/utils/gacha.ts
+      v_w_common := case when p_payment = 'gold' then 55 else 0 end;
+      v_w_uncommon := case when p_payment = 'gold' then 25 else 35 end;
+      v_w_rare := case when p_payment = 'gold' then 16 else 45 end;
+      v_w_epic := case when v_allow_epic then (case when p_payment = 'gold' then 3 else 15 end) else 0 end;
+      v_w_leg := case when v_allow_leg then (case when p_payment = 'gold' then 1 else 5 end) else 0 end;
+
+      -- Ensure bucket exists in pool
+      select exists (select 1 from private.gacha_species where bst <= v_max_bst and rarity = 'Rare') into v_has_bucket;
+      if not v_has_bucket then v_w_rare := 0; end if;
+
+      v_bucket_total := v_w_common + v_w_uncommon + v_w_rare + v_w_epic + v_w_leg;
+      v_roll := random() * greatest(1, v_bucket_total);
+      if v_roll < v_w_common then v_chosen_rarity := 'Common';
+      elsif v_roll < v_w_common + v_w_uncommon then v_chosen_rarity := 'Uncommon';
+      elsif v_roll < v_w_common + v_w_uncommon + v_w_rare then v_chosen_rarity := 'Rare';
+      elsif v_roll < v_w_common + v_w_uncommon + v_w_rare + v_w_epic then v_chosen_rarity := 'Epic';
+      else v_chosen_rarity := 'Legendary';
+      end if;
+
+      select coalesce(sum(case when p_payment = 'gold' then summon_weight else crystal_weight end), 0)
+      into v_total_w
+      from private.gacha_species
+      where bst <= v_max_bst and rarity = v_chosen_rarity
+        and (rarity <> 'Epic' or v_allow_epic)
+        and (rarity <> 'Legendary' or v_allow_leg);
+
+      if v_total_w <= 0 then
+        v_chosen_rarity := 'Common';
+        select coalesce(sum(case when p_payment = 'gold' then summon_weight else crystal_weight end), 0)
+        into v_total_w
+        from private.gacha_species
+        where bst <= v_max_bst and rarity = 'Common';
+      end if;
+
+      v_roll := random() * v_total_w;
+      v_acc := 0;
+      for v_pick in
+        select species_id, rarity, (case when p_payment = 'gold' then summon_weight else crystal_weight end) as w
+        from private.gacha_species
+        where bst <= v_max_bst and rarity = v_chosen_rarity
+        order by species_id
+      loop
+        v_pick_species := v_pick.species_id;
+        v_pick_rarity := v_pick.rarity;
+        v_picked := true;
+        v_acc := v_acc + v_pick.w;
+        exit when v_roll < v_acc;
+      end loop;
+    end if;
+
+    -- Server-side shiny & IV roll
+    v_shiny := random() < (1.0 / (case when p_payment = 'gold' then 256.0 else 128.0 end));
+    v_iv_min := case when p_payment = 'gold' then 0 else 12 end;
+    v_iv_arr := array[
+      v_iv_min + floor(random() * (32 - v_iv_min))::integer,
+      v_iv_min + floor(random() * (32 - v_iv_min))::integer,
+      v_iv_min + floor(random() * (32 - v_iv_min))::integer,
+      v_iv_min + floor(random() * (32 - v_iv_min))::integer,
+      v_iv_min + floor(random() * (32 - v_iv_min))::integer,
+      v_iv_min + floor(random() * (32 - v_iv_min))::integer
+    ];
+    if v_shiny then
+      select array_agg(i) into v_perfect_idx
+      from (select generate_series(1, 6) as i order by random() limit 3) s;
+      foreach v_idx in array v_perfect_idx loop
+        v_iv_arr[v_idx] := 31;
+      end loop;
+    end if;
+    v_ivs := jsonb_build_object(
+      'hp', v_iv_arr[1], 'atk', v_iv_arr[2], 'def', v_iv_arr[3],
+      'spa', v_iv_arr[4], 'spd', v_iv_arr[5], 'spe', v_iv_arr[6]
+    );
+
+    v_pulls := v_pulls + 1;
+    v_pity := case when v_guaranteed or v_pick_rarity = 'Legendary' then 0 else v_pity + 1 end;
+
+    v_pulls_out := v_pulls_out || jsonb_build_array(jsonb_build_object(
+      'speciesId', v_pick_species,
+      'rarity', v_pick_rarity,
+      'shiny', v_shiny,
+      'guaranteed', v_guaranteed,
+      'ivs', v_ivs
+    ));
+
+    if v_pick_rarity = 'Legendary' then
+      v_recent_grants := v_recent_grants || jsonb_build_array(jsonb_build_object('speciesId', v_pick_species));
+    end if;
+  end loop;
+
+  v_new_gacha := jsonb_build_object('pulls', v_pulls, 'pity', v_pity);
+  if v_last_daily is not null then
+    v_new_gacha := jsonb_set(v_new_gacha, '{lastDailyDate}', to_jsonb(v_last_daily));
+  end if;
+  if p_pinned_type is not null and p_pinned_type <> '' then
+    v_new_gacha := jsonb_set(v_new_gacha, '{pinnedType}', to_jsonb(p_pinned_type));
+  end if;
+
+  v_new_save := jsonb_set(v_row.save_data, '{inventory}', v_inv, true);
+  v_new_save := jsonb_set(v_new_save, '{gacha}', v_new_gacha, true);
+  v_new_economy := jsonb_build_object(
+    'inventory', v_inv,
+    'gacha', v_new_gacha,
+    'sales_total', private.safe_nonneg_int(v_row.server_economy->'sales_total', 0),
+    'recent_grants', v_recent_grants
+  );
+
+  v_next_rev := v_row.revision + 1;
+  update public.game_saves set
+    revision = v_next_rev,
+    save_data = v_new_save,
+    server_economy = v_new_economy,
+    last_verified_at = now()
+  where id = v_row.id
+  returning updated_at into v_updated_at;
+
+  insert into public.economy_ledger (user_id, slot, action, delta_gold, payload)
+  values (
+    v_user_id, p_slot,
+    case when p_daily then 'gacha_daily' else 'gacha_pull' end,
+    v_delta_gold,
+    jsonb_build_object('payment', p_payment, 'count', p_count, 'pulls', v_pulls_out)
+  );
+
+  return jsonb_build_object(
+    'ok', true,
+    'pulls', v_pulls_out,
+    'inventory', v_inv,
+    'gacha', v_new_gacha,
+    'revision', v_next_rev,
+    'updated_at', v_updated_at,
+    'now_ms', v_now_ms
+  );
+end;
+$$;
+
+create or replace function public.rpc_get_leaderboard(p_limit integer default 50)
+returns setof public.leaderboard_entries
+language sql
+security invoker
+stable
+set search_path = ''
+as $$
+  select *
+  from public.leaderboard_entries
+  where is_verified = true
+  order by career_score desc, tower_best_floor desc, pokedex_caught desc
+  limit greatest(1, least(100, coalesce(p_limit, 50)));
+$$;
+
+-- 7. Explicit execute grants
+revoke all on function public.rpc_create_cloud_slot(smallint, jsonb) from public, anon;
+revoke all on function public.rpc_sync_cloud_save(smallint, integer, jsonb, boolean) from public, anon;
+revoke all on function public.rpc_shop_buy(smallint, text, integer) from public, anon;
+revoke all on function public.rpc_shop_sell(smallint, text, integer) from public, anon;
+revoke all on function public.rpc_craft_summon_orb(smallint, integer) from public, anon;
+revoke all on function public.rpc_gacha_pull(smallint, text, integer, boolean, text) from public, anon;
+revoke all on function public.rpc_get_leaderboard(integer) from public;
+
+grant execute on function public.rpc_create_cloud_slot(smallint, jsonb) to authenticated;
+grant execute on function public.rpc_sync_cloud_save(smallint, integer, jsonb, boolean) to authenticated;
+grant execute on function public.rpc_shop_buy(smallint, text, integer) to authenticated;
+grant execute on function public.rpc_shop_sell(smallint, text, integer) to authenticated;
+grant execute on function public.rpc_craft_summon_orb(smallint, integer) to authenticated;
+grant execute on function public.rpc_gacha_pull(smallint, text, integer, boolean, text) to authenticated;
+grant execute on function public.rpc_get_leaderboard(integer) to anon, authenticated;
+`
+
+mkdirSync(resolve('supabase/migrations'), { recursive: true })
+const outPath = resolve('supabase/migrations/0002_server_authority_and_anticheat.sql')
+writeFileSync(outPath, sql, 'utf8')
+console.log(
+  JSON.stringify(
+    {
+      outPath,
+      bytes: Buffer.byteLength(sql, 'utf8'),
+      regions: regionIds.length,
+      badges: badgeIds.length,
+      trainers: new Set(trainerNpcIds).size,
+      shopItems: shopItems.length,
+      starters: new Set(starterIds).size,
+      validSpecies: validSpeciesMap.size,
+      gachaSpecies: gachaSpeciesMap.size,
+    },
+    null,
+    2,
+  ),
+)

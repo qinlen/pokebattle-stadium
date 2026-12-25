@@ -62,6 +62,12 @@ export function translateAuthError(message: string, lang: AppLanguage = 'tr'): s
     if (lower.includes('email not confirmed')) return 'Please confirm your email address before signing in.'
     if (lower.includes('user already registered')) return 'This email address is already registered.'
     if (lower.includes('password should be at least')) return 'Password must be at least 6 characters.'
+    if (lower.includes('email rate limit') || lower.includes('over_email_send_rate_limit')) {
+      return 'Verification email limit reached (hourly quota). Please try again later or disable Confirm Email in Supabase Auth.'
+    }
+    if (lower.includes('email_address_not_authorized')) {
+      return 'Built-in email service only sends to project team members. Disable Confirm Email or configure Custom SMTP.'
+    }
     if (lower.includes('rate limit')) return 'Too many attempts. Please wait a moment.'
     if (lower.includes('duplicate key') || lower.includes('profiles_username_key')) return 'This username is already taken.'
     if (lower.includes('network') || lower.includes('fetch')) return 'Could not reach the server. Check your internet connection.'
@@ -71,6 +77,12 @@ export function translateAuthError(message: string, lang: AppLanguage = 'tr'): s
   if (lower.includes('email not confirmed')) return 'Giriş yapmadan önce e-posta adresini onayla.'
   if (lower.includes('user already registered')) return 'Bu e-posta adresi zaten kayıtlı.'
   if (lower.includes('password should be at least')) return 'Şifre en az 6 karakter olmalıdır.'
+  if (lower.includes('email rate limit') || lower.includes('over_email_send_rate_limit')) {
+    return 'Doğrulama e-postası saatlik kotası doldu. Daha sonra tekrar dene veya Supabase Auth ayarından "Confirm email" seçeneğini kapat.'
+  }
+  if (lower.includes('email_address_not_authorized')) {
+    return 'Ücretsiz dahili e-posta servisi yalnızca proje ekibine mail gönderir. "Confirm email" kapatılmalı veya özel SMTP bağlanmalıdır.'
+  }
   if (lower.includes('rate limit')) return 'Çok fazla deneme yapıldı. Lütfen biraz bekle.'
   if (lower.includes('duplicate key') || lower.includes('profiles_username_key')) return 'Bu kullanıcı adı zaten kullanılıyor.'
   if (lower.includes('network') || lower.includes('fetch')) return 'Sunucuya bağlanılamadı. İnternet bağlantını kontrol et.'

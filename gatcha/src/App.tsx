@@ -268,7 +268,7 @@ import {
   type SaveSnapshot,
 } from './utils/saveHistory'
 import { GACHA_STORAGE_KEY, claimDaily, gachaCost, loadGachaState, rollGacha, saveGachaState, type GachaState } from './utils/gacha'
-import { buildGachaPool, createSummon, resolveSummonLevel, speciesTier, type SummonPull, type SummonResult } from './utils/gachaPool'
+import { buildGachaPool, createSummon, createSummonFromServer, resolveSummonLevel, speciesTier, type SummonPull, type SummonResult } from './utils/gachaPool'
 import {
   INITIAL_INVENTORY,
   LEGACY_BACKUP_KEY,
@@ -303,6 +303,10 @@ import {
   readActiveSlot,
   readSaveOwner,
   saveCloudSlot,
+  serverCraftSummonOrb,
+  serverGachaPull,
+  serverShopBuy,
+  serverShopSell,
   writeActiveSlot,
   writeSaveOwner,
   type CloudSaveSlot,
@@ -478,6 +482,9 @@ export function App() {
   const [cloudConflict, setCloudConflict] = useState<{ remote: CloudSaveSlot | null; payload: PersistedRpg } | null>(null)
   const [cloudTick, setCloudTick] = useState(0)
   const lastSavedPayloadRef = useRef<PersistedRpg | null>(null)
+  const cloudDebounceRef = useRef<number | null>(null)
+  const economyBusyRef = useRef(false)
+  const pushCloudRef = useRef<((overridePayload?: PersistedRpg) => Promise<boolean>) | null>(null)
 
   const handleChangeLanguage = useCallback((next: AppLanguage) => {
     setI18nLang(next)
@@ -899,6 +906,10 @@ export function App() {
   }, [playing])
 
   const handleRestoreSnapshot = useCallback((id: string) => {
+    if (cloudUser) {
+      setMapBanner(t('settings.rankedImportLocked'))
+      return
+    }
     if (!window.confirm('Bu yedeğe dönülsün mü? Mevcut ilerleme yeni bir anlık görüntü olarak saklanır.')) return
     const raw = loadSnapshots().find(item => item.id === id)?.raw
     const replacement = raw && prepareReplacement(raw)
@@ -910,7 +921,7 @@ export function App() {
       replacingSave.current = true
       window.location.reload()
     } catch { setSaveError(true) }
-  }, [qaActive])
+  }, [cloudUser, qaActive, t])
 
   const handleExportSave = useCallback(() => {
     try {
@@ -934,6 +945,7 @@ export function App() {
   }, [readExploration])
 
   const handleImportSaveJson = useCallback((text: string) => {
+    if (cloudUser) return t('settings.rankedImportLocked')
     const pkg = importSaveJson(text)
     if (qaActive) return 'Test oturumunda kayıt yüklenemez.'
     const replacement = pkg && prepareReplacement(pkg.save, pkg.exploration)
@@ -950,9 +962,10 @@ export function App() {
     } catch {
       return 'Kayıt yazılamadı.'
     }
-  }, [qaActive])
+  }, [cloudUser, qaActive, t])
 
   const handleImportSave = useCallback((code: string) => {
+    if (cloudUser) return t('settings.rankedImportLocked')
     const pkg = importSavePackage(code)
     if (qaActive) return 'Test oturumunda kayıt yüklenemez.'
     const replacement = pkg && prepareReplacement(pkg.save, pkg.exploration)
@@ -969,7 +982,7 @@ export function App() {
     } catch {
       return 'Kayıt yazılamadı.'
     }
-  }, [qaActive])
+  }, [cloudUser, qaActive, t])
 
   // Battle Arena State
   const [difficulty, setDifficulty] = useState<BotDifficulty>('Easy')
@@ -1501,35 +1514,151 @@ export function App() {
     setMapBanner('')
     setScreen('map')
     soundEngine.playSendOut()
+
+    if (cloudUser && !qaActive) {
+      const starterPayload: PersistedRpg = {
+        schemaVersion: SAVE_SCHEMA_VERSION,
+        saveId: starter.uid,
+        trainerName: name,
+        avatarSpeciesId: avatar,
+        regionId: WORLD_REGIONS[0].id,
+        playerPos: WORLD_REGIONS[0].spawn,
+        party: [starter],
+        pcBox: [],
+        badges: [],
+        defeatedNpcIds: [],
+        collectedLoot: [],
+        inventory: INITIAL_INVENTORY,
+        pokedex: { [starter.speciesId]: 'caught' },
+        journal: restorePartner(emptyJournal(), [starter]),
+        gacha: { pulls: 0, pity: 0 },
+        playtimeMs: 0,
+      }
+      lastSavedPayloadRef.current = starterPayload
+      void (async () => {
+        setCloudSyncStatus('syncing')
+        const res = await saveCloudSlot(cloudUser.id, activeSlot, starterPayload, null)
+        if (res.ok) {
+          cloudRevisionRef.current = res.revision
+          try { sessionStorage.setItem('pokebattle.slotRev', String(res.revision)) } catch { /* ignore */ }
+          setCloudSyncStatus('saved')
+        } else if (res.conflict) {
+          setCloudSyncStatus('conflict')
+          setCloudConflict({ remote: res.remote, payload: starterPayload })
+        } else if (res.rejected) {
+          setCloudSyncStatus('error')
+          setMapBanner(t('cloud.integrityRejected', { code: res.code }))
+        } else {
+          setCloudSyncStatus(res.offline ? 'offline' : 'error')
+        }
+      })()
+    }
   }
 
-  const handleGachaPull: SummonPull = async (payment, trial, count, daily = false) => {
-    if (dailySummon.pending) return
-    let initial = gacha
-    if (daily) {
-      if (trial || payment !== 'gold' || count !== 1 || !dailySummon.available || !flushSave.current?.()) return
-      const verified = await dailySummon.claim()
-      if (!verified) return
-      const claimed = claimDaily(gacha, payment, trial, count, verified)
-      if (!claimed) return
-      initial = claimed
+  const ensureCloudSyncedBeforeAction = useCallback(async () => {
+    if (!cloudUser || qaActive) return true
+    if (cloudDebounceRef.current !== null) {
+      window.clearTimeout(cloudDebounceRef.current)
+      cloudDebounceRef.current = null
     }
-    const cost = daily || trial ? null : gachaCost(inventory, payment, count)
-    if (!daily && !trial && !cost) return
-    const pool = buildGachaPool(badges.length)
+    flushSave.current?.()
+    if (!pushCloudRef.current) return false
+    return pushCloudRef.current(lastSavedPayloadRef.current ?? undefined)
+  }, [cloudUser, qaActive])
+
+  const handleGachaPull: SummonPull = async (payment, trial, count, daily = false) => {
+    if (dailySummon.pending || economyBusyRef.current) return
     const partyLevels = rpgParty.map(m => m.level)
-    let state = initial
-    const results = Array.from({ length: count }, (_, index) => {
-      const roll = rollGacha(pool, state, Math.random, payment, trial)
-      state = roll.state
-      const level = resolveSummonLevel(currentRegion, partyLevels, badges.length)
-      const mon = createSummon(roll.pick.speciesId, level, currentRegion.name, payment)
-      return { mon, guaranteed: roll.guaranteed, placedInParty: !trial && rpgParty.length + index < 4 }
-    })
+
     if (trial) {
+      const pool = buildGachaPool(badges.length)
+      let state = gacha
+      const results = Array.from({ length: count }, () => {
+        const roll = rollGacha(pool, state, Math.random, payment, true)
+        state = roll.state
+        const level = resolveSummonLevel(currentRegion, partyLevels, badges.length)
+        const mon = createSummon(roll.pick.speciesId, level, currentRegion.name, payment)
+        return { mon, guaranteed: roll.guaranteed, placedInParty: false }
+      })
       setGacha(state)
       return results
     }
+
+    // Level 2 — Cloud users execute gacha RNG, pity & daily lock strictly on Supabase server
+    if (cloudUser && !qaActive) {
+      if (daily && (payment !== 'gold' || count !== 1 || !dailySummon.available)) return
+      const costCheck = daily ? null : gachaCost(inventory, payment, count)
+      if (!daily && !costCheck) return
+      economyBusyRef.current = true
+      try {
+        const synced = await ensureCloudSyncedBeforeAction()
+        if (!synced) {
+          setMapBanner(t('cloud.serverEconomyError', { error: 'sync_required' }))
+          return
+        }
+        const srv = await serverGachaPull(activeSlot, payment, count, daily, gacha.pinnedType ?? null)
+        if (!srv.ok) {
+          if (daily) void dailySummon.refresh()
+          setMapBanner(t('cloud.serverEconomyError', { error: srv.error }))
+          return
+        }
+        cloudRevisionRef.current = srv.revision
+        try { sessionStorage.setItem('pokebattle.slotRev', String(srv.revision)) } catch { /* ignore */ }
+        const results = srv.pulls.map((grant, index) => {
+          const level = resolveSummonLevel(currentRegion, partyLevels, badges.length)
+          const mon = createSummonFromServer(grant, level, currentRegion.name)
+          return { mon, guaranteed: grant.guaranteed, placedInParty: rpgParty.length + index < 4 }
+        })
+        const additions = results.filter(r => r.placedInParty).map(r => r.mon)
+        const boxed = results.filter(r => !r.placedInParty).map(r => r.mon)
+        const party = additions.length ? [...rpgParty, ...additions] : rpgParty
+        const box = boxed.length ? [...pcBox, ...boxed] : pcBox
+        const pokedex = { ...pokedexDiscovery }
+        for (const { mon } of results) pokedex[mon.speciesId] = 'caught'
+        setGacha(srv.gacha)
+        setInventory(srv.inventory)
+        setRpgParty(party)
+        setPcBox(box)
+        setPokedexDiscovery(pokedex)
+        setGachaResult(results[results.length - 1])
+        flushSave.current?.({ gacha: srv.gacha, party, pcBox: box, pokedex })
+        if (daily) void dailySummon.refresh()
+        if (pushCloudRef.current && lastSavedPayloadRef.current) {
+          void pushCloudRef.current({
+            ...lastSavedPayloadRef.current,
+            inventory: srv.inventory,
+            gacha: srv.gacha,
+            party,
+            pcBox: box,
+            pokedex,
+          })
+        }
+        return results
+      } finally {
+        economyBusyRef.current = false
+      }
+    }
+
+    let initial = gacha
+    if (daily) {
+      if (payment !== 'gold' || count !== 1 || !dailySummon.available || !flushSave.current?.()) return
+      const verified = await dailySummon.claim()
+      if (!verified) return
+      const claimed = claimDaily(gacha, payment, false, count, verified)
+      if (!claimed) return
+      initial = claimed
+    }
+    const cost = daily ? null : gachaCost(inventory, payment, count)
+    if (!daily && !cost) return
+    const pool = buildGachaPool(badges.length)
+    let state = initial
+    const results = Array.from({ length: count }, (_, index) => {
+      const roll = rollGacha(pool, state, Math.random, payment, false)
+      state = roll.state
+      const level = resolveSummonLevel(currentRegion, partyLevels, badges.length)
+      const mon = createSummon(roll.pick.speciesId, level, currentRegion.name, payment)
+      return { mon, guaranteed: roll.guaranteed, placedInParty: rpgParty.length + index < 4 }
+    })
     const additions = results.filter(r => r.placedInParty).map(r => r.mon)
     const boxed = results.filter(r => !r.placedInParty).map(r => r.mon)
     const party = additions.length ? [...rpgParty, ...additions] : rpgParty
@@ -1554,6 +1683,32 @@ export function App() {
   const handleCraftSummonOrb = (amount = 1) => {
     const next = craftSummonOrbs(inventory, amount)
     if (!next) return
+    if (cloudUser && !qaActive) {
+      if (economyBusyRef.current) return
+      economyBusyRef.current = true
+      void (async () => {
+        try {
+          const synced = await ensureCloudSyncedBeforeAction()
+          if (!synced) {
+            setMapBanner(t('cloud.serverEconomyError', { error: 'sync_required' }))
+            return
+          }
+          const srv = await serverCraftSummonOrb(activeSlot, amount)
+          if (!srv.ok) {
+            setMapBanner(t('cloud.serverEconomyError', { error: srv.error }))
+            return
+          }
+          cloudRevisionRef.current = srv.revision
+          try { sessionStorage.setItem('pokebattle.slotRev', String(srv.revision)) } catch { /* ignore */ }
+          setInventory(srv.inventory)
+          soundEngine.playLevelUp()
+          announce(`${amount} Özel Çağırma Küresi birleştirildi!`)
+        } finally {
+          economyBusyRef.current = false
+        }
+      })()
+      return
+    }
     setInventory(next)
     soundEngine.playLevelUp()
     announce(`${amount} Özel Çağırma Küresi birleştirildi!`)
@@ -3047,6 +3202,32 @@ export function App() {
     const discounted = entry ? effectiveShopCost(entry.cost, trainerLevelInfo.level) : -1
     const charge = discounted * qty
     if (screen !== 'map' || !entry || (cost !== discounted && cost !== entry.cost) || !isShopItemUnlocked(itemKey, badges.length) || charge <= 0 || inventory.gold < charge) return
+    if (cloudUser && !qaActive) {
+      if (economyBusyRef.current) return
+      economyBusyRef.current = true
+      void (async () => {
+        try {
+          const synced = await ensureCloudSyncedBeforeAction()
+          if (!synced) {
+            setMapBanner(t('cloud.serverEconomyError', { error: 'sync_required' }))
+            return
+          }
+          const srv = await serverShopBuy(activeSlot, itemKey, qty)
+          if (!srv.ok) {
+            setMapBanner(t('cloud.serverEconomyError', { error: srv.error }))
+            return
+          }
+          cloudRevisionRef.current = srv.revision
+          try { sessionStorage.setItem('pokebattle.slotRev', String(srv.revision)) } catch { /* ignore */ }
+          soundEngine.playClick()
+          setJournal(advance(book.current, currentRegion.id, { buy: true }))
+          setInventory(srv.inventory)
+        } finally {
+          economyBusyRef.current = false
+        }
+      })()
+      return
+    }
     soundEngine.playClick()
     setJournal(advance(book.current, currentRegion.id, { buy: true }))
     setInventory((inv) => inv.gold < charge ? inv : ({
@@ -3060,6 +3241,32 @@ export function App() {
     const expected = sellPrice(itemKey)
     if (screen !== 'map' || expected === null || expected !== price || !Number.isInteger(count) || count < 1) return
     if (inventory[itemKey] < count) return
+    if (cloudUser && !qaActive) {
+      if (economyBusyRef.current) return
+      economyBusyRef.current = true
+      void (async () => {
+        try {
+          const synced = await ensureCloudSyncedBeforeAction()
+          if (!synced) {
+            setMapBanner(t('cloud.serverEconomyError', { error: 'sync_required' }))
+            return
+          }
+          const srv = await serverShopSell(activeSlot, itemKey, count)
+          if (!srv.ok) {
+            setMapBanner(t('cloud.serverEconomyError', { error: srv.error }))
+            return
+          }
+          cloudRevisionRef.current = srv.revision
+          try { sessionStorage.setItem('pokebattle.slotRev', String(srv.revision)) } catch { /* ignore */ }
+          soundEngine.playClick()
+          setInventory(srv.inventory)
+          setTraces(prev => ({ ...prev, sales: srv.salesTotal ?? prev.sales + price * count }))
+        } finally {
+          economyBusyRef.current = false
+        }
+      })()
+      return
+    }
     const amount = price * count
     const stock = { ...inventory, gold: inventory.gold + amount, [itemKey]: inventory[itemKey] - count }
     const next = { ...traces, sales: traces.sales + amount }
@@ -4351,27 +4558,50 @@ export function App() {
   }
 
   // Bulut senkronizasyonu: giriş yapılmış hesapta arka planda (4 sn gecikmeyle) Supabase'e yazar.
-  const pushCloudNow = useCallback(async (overridePayload?: PersistedRpg) => {
+  const pushCloudNow = useCallback(async (overridePayload?: PersistedRpg): Promise<boolean> => {
     const payload = overridePayload ?? lastSavedPayloadRef.current
-    if (!cloudUser || !payload || qaActive || saveBlocked) return
+    if (!cloudUser || !payload || qaActive || saveBlocked) return false
+    if (cloudDebounceRef.current !== null) {
+      window.clearTimeout(cloudDebounceRef.current)
+      cloudDebounceRef.current = null
+    }
     setCloudSyncStatus('syncing')
     const res = await saveCloudSlot(cloudUser.id, activeSlot, payload, cloudRevisionRef.current)
     if (res.ok) {
       cloudRevisionRef.current = res.revision
       try { sessionStorage.setItem('pokebattle.slotRev', String(res.revision)) } catch { /* ignore */ }
+      if (res.gacha) setGacha(res.gacha)
       setCloudSyncStatus('saved')
+      return true
     } else if (res.conflict) {
       setCloudSyncStatus('conflict')
       setCloudConflict({ remote: res.remote, payload })
+      return false
+    } else if (res.rejected) {
+      setCloudSyncStatus('error')
+      setMapBanner(t('cloud.integrityRejected', { code: res.code }))
+      return false
     } else {
       setCloudSyncStatus(res.offline ? 'offline' : 'error')
+      return false
     }
-  }, [cloudUser, activeSlot, qaActive, saveBlocked])
+  }, [cloudUser, activeSlot, qaActive, saveBlocked, t])
+
+  pushCloudRef.current = pushCloudNow
 
   useEffect(() => {
     if (!cloudUser || !playing || qaActive || saveBlocked || cloudTick === 0) return
-    const timer = window.setTimeout(() => { void pushCloudNow() }, 4000)
-    return () => window.clearTimeout(timer)
+    if (cloudDebounceRef.current !== null) window.clearTimeout(cloudDebounceRef.current)
+    cloudDebounceRef.current = window.setTimeout(() => {
+      cloudDebounceRef.current = null
+      void pushCloudNow()
+    }, 4000)
+    return () => {
+      if (cloudDebounceRef.current !== null) {
+        window.clearTimeout(cloudDebounceRef.current)
+        cloudDebounceRef.current = null
+      }
+    }
   }, [cloudUser, playing, qaActive, saveBlocked, cloudTick, pushCloudNow])
 
   const handleOpenTitleScreen = useCallback(async () => {
@@ -4447,25 +4677,6 @@ export function App() {
     replacingSave.current = true
     window.location.reload()
   }, [cloudUser])
-
-  const handleImportGuestToSlot = useCallback(async (slot: SaveSlotNumber) => {
-    if (!cloudUser || !saved) return
-    const res = await saveCloudSlot(cloudUser.id, slot, saved, null)
-    if (res.ok) {
-      writeSaveOwner(cloudUser.id)
-      writeActiveSlot(slot)
-      setActiveSlot(slot)
-      cloudRevisionRef.current = res.revision
-      try {
-        sessionStorage.setItem('pokebattle.slotRev', String(res.revision))
-        sessionStorage.setItem('pokebattle.enter', 'map')
-      } catch { /* ignore */ }
-      replacingSave.current = true
-      window.location.reload()
-    } else {
-      await refreshCloudSlots(cloudUser.id)
-    }
-  }, [cloudUser, saved, refreshCloudSlots])
 
   const handleDeleteCloudSlot = useCallback(async (slot: SaveSlotNumber) => {
     if (!cloudUser) return
@@ -4612,7 +4823,6 @@ export function App() {
           onSignOut={handleSignOut}
           onPlayGuest={handlePlayGuest}
           onSelectCloudSlot={handleSelectCloudSlot}
-          onImportGuestToSlot={handleImportGuestToSlot}
           onDeleteCloudSlot={handleDeleteCloudSlot}
           onImportBackupJson={handleImportSaveJson}
         />

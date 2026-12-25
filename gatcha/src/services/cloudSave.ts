@@ -1,3 +1,7 @@
+import type { EncounterTier, PokemonInstance, PokemonType } from '../types/battle'
+import type { InventoryState } from '../types/rpg'
+import type { GachaState } from '../utils/gacha'
+import type { ServerSummonGrant } from '../utils/gachaPool'
 import { SAVE_SCHEMA_VERSION, type PersistedRpg } from '../utils/saveSchema'
 import { trainerLevelProgress } from '../utils/trainerProfile'
 import { supabase } from './supabaseClient'
@@ -25,13 +29,41 @@ export interface CloudSaveSlot {
   schemaVersion: number
   updatedAt: string
   summary: CloudSaveSummary
+  isFlagged?: boolean
+  flagReason?: string | null
   saveData?: PersistedRpg
 }
 
+export interface LeaderboardEntry {
+  userId: string
+  slot: SaveSlotNumber
+  username: string
+  trainerName: string
+  avatarSpeciesId: string | null
+  trainerLevel: number
+  careerScore: number
+  badgesCount: number
+  pokedexCaught: number
+  towerBestFloor: number
+  totalWins: number
+  playtimeMs: number
+  isVerified: boolean
+  updatedAt: string
+}
+
 export type SaveCloudResult =
-  | { ok: true; revision: number; updatedAt: string }
+  | { ok: true; revision: number; updatedAt: string; isFlagged?: boolean; inventory?: InventoryState; gacha?: GachaState }
   | { ok: false; conflict: true; remote: CloudSaveSlot | null }
-  | { ok: false; conflict: false; offline: boolean; error: string }
+  | { ok: false; conflict: false; rejected: true; flagged: boolean; code: string; error: string }
+  | { ok: false; conflict: false; rejected?: false; offline: boolean; error: string }
+
+export type ServerEconomyResult =
+  | { ok: true; inventory: InventoryState; revision: number; updatedAt: string; totalCost?: number; earnedGold?: number; salesTotal?: number }
+  | { ok: false; error: string; offline: boolean }
+
+export type ServerGachaPullResult =
+  | { ok: true; pulls: ServerSummonGrant[]; inventory: InventoryState; gacha: GachaState; revision: number; updatedAt: string; nowMs: number }
+  | { ok: false; error: string; offline: boolean }
 
 export function readSaveOwner(): string | null {
   try {
@@ -120,7 +152,7 @@ export async function listCloudSlots(userId: string): Promise<{ slots: CloudSave
   if (!supabase) return { slots: [], offline: true, error: 'Bulut servisi yapılandırılmamış.' }
   const { data, error } = await supabase
     .from('game_saves')
-    .select('slot, revision, schema_version, updated_at, summary')
+    .select('slot, revision, schema_version, updated_at, summary, is_flagged, flag_reason')
     .eq('user_id', userId)
     .order('slot', { ascending: true })
   if (error) {
@@ -132,6 +164,8 @@ export async function listCloudSlots(userId: string): Promise<{ slots: CloudSave
     schemaVersion: Number(row.schema_version) || SAVE_SCHEMA_VERSION,
     updatedAt: String(row.updated_at),
     summary: normalizeSummary(row.summary),
+    isFlagged: Boolean(row.is_flagged),
+    flagReason: typeof row.flag_reason === 'string' ? row.flag_reason : null,
   }))
   return { slots }
 }
@@ -140,7 +174,7 @@ export async function loadCloudSlot(userId: string, slot: SaveSlotNumber): Promi
   if (!supabase) return null
   const { data, error } = await supabase
     .from('game_saves')
-    .select('slot, revision, schema_version, updated_at, summary, save_data')
+    .select('slot, revision, schema_version, updated_at, summary, is_flagged, flag_reason, save_data')
     .eq('user_id', userId)
     .eq('slot', slot)
     .maybeSingle()
@@ -151,7 +185,66 @@ export async function loadCloudSlot(userId: string, slot: SaveSlotNumber): Promi
     schemaVersion: Number(data.schema_version) || SAVE_SCHEMA_VERSION,
     updatedAt: String(data.updated_at),
     summary: normalizeSummary(data.summary),
+    isFlagged: Boolean(data.is_flagged),
+    flagReason: typeof data.flag_reason === 'string' ? data.flag_reason : null,
     saveData: data.save_data as PersistedRpg,
+  }
+}
+
+interface RpcSyncResponse {
+  ok?: boolean
+  conflict?: boolean
+  rejected?: boolean
+  flagged?: boolean
+  code?: string
+  reason?: string
+  revision?: number
+  updated_at?: string
+  is_flagged?: boolean
+  inventory?: InventoryState
+  gacha?: GachaState
+}
+
+async function mapSyncRpcResult(
+  userId: string,
+  slot: SaveSlotNumber,
+  data: unknown,
+  error: { message?: string } | null,
+): Promise<SaveCloudResult> {
+  if (error) {
+    return { ok: false, conflict: false, offline: isNetworkFailure(error), error: error.message ?? 'Bulut kaydı doğrulanamadı.' }
+  }
+  const res = (data && typeof data === 'object' ? data : {}) as RpcSyncResponse
+  if (res.ok) {
+    return {
+      ok: true,
+      revision: Number(res.revision) || 1,
+      updatedAt: String(res.updated_at ?? new Date().toISOString()),
+      isFlagged: Boolean(res.is_flagged),
+      inventory: res.inventory,
+      gacha: res.gacha,
+    }
+  }
+  if (res.conflict) {
+    const remote = await loadCloudSlot(userId, slot)
+    return { ok: false, conflict: true, remote }
+  }
+  if (res.rejected) {
+    const code = typeof res.code === 'string' ? res.code : 'integrity_rejected'
+    return {
+      ok: false,
+      conflict: false,
+      rejected: true,
+      flagged: Boolean(res.flagged),
+      code,
+      error: code,
+    }
+  }
+  return {
+    ok: false,
+    conflict: false,
+    offline: false,
+    error: typeof res.reason === 'string' ? res.reason : 'Bulut kaydı güncellenemedi.',
   }
 }
 
@@ -162,59 +255,22 @@ export async function saveCloudSlot(
   expectedRevision: number | null,
 ): Promise<SaveCloudResult> {
   if (!supabase) return { ok: false, conflict: false, offline: true, error: 'Bulut servisi yapılandırılmamış.' }
-  const summary = extractSaveSummary(payload)
 
   if (expectedRevision === null) {
-    const { data, error } = await supabase
-      .from('game_saves')
-      .insert({
-        user_id: userId,
-        slot,
-        schema_version: SAVE_SCHEMA_VERSION,
-        revision: 1,
-        summary,
-        save_data: payload,
-      })
-      .select('revision, updated_at')
-      .single()
-    if (!error && data) {
-      return { ok: true, revision: Number(data.revision) || 1, updatedAt: String(data.updated_at) }
-    }
-    if (error && (error.code === '23505' || error.message.toLowerCase().includes('duplicate'))) {
-      const remote = await loadCloudSlot(userId, slot)
-      return { ok: false, conflict: true, remote }
-    }
-    return {
-      ok: false,
-      conflict: false,
-      offline: isNetworkFailure(error),
-      error: error?.message ?? 'Bulut kaydı oluşturulamadı.',
-    }
-  }
-
-  const nextRevision = expectedRevision + 1
-  const { data, error } = await supabase
-    .from('game_saves')
-    .update({
-      schema_version: SAVE_SCHEMA_VERSION,
-      revision: nextRevision,
-      summary,
-      save_data: payload,
+    const { data, error } = await supabase.rpc('rpc_create_cloud_slot', {
+      p_slot: slot,
+      p_save_data: payload,
     })
-    .eq('user_id', userId)
-    .eq('slot', slot)
-    .eq('revision', expectedRevision)
-    .select('revision, updated_at')
-    .maybeSingle()
+    return mapSyncRpcResult(userId, slot, data, error)
+  }
 
-  if (error) {
-    return { ok: false, conflict: false, offline: isNetworkFailure(error), error: error.message }
-  }
-  if (!data) {
-    const remote = await loadCloudSlot(userId, slot)
-    return { ok: false, conflict: true, remote }
-  }
-  return { ok: true, revision: Number(data.revision) || nextRevision, updatedAt: String(data.updated_at) }
+  const { data, error } = await supabase.rpc('rpc_sync_cloud_save', {
+    p_slot: slot,
+    p_expected_revision: expectedRevision,
+    p_save_data: payload,
+    p_force: false,
+  })
+  return mapSyncRpcResult(userId, slot, data, error)
 }
 
 export async function forceSaveCloudSlot(
@@ -224,32 +280,13 @@ export async function forceSaveCloudSlot(
   baseRevision = 1,
 ): Promise<SaveCloudResult> {
   if (!supabase) return { ok: false, conflict: false, offline: true, error: 'Bulut servisi yapılandırılmamış.' }
-  const summary = extractSaveSummary(payload)
-  const nextRevision = Math.max(1, baseRevision) + 1
-  const { data, error } = await supabase
-    .from('game_saves')
-    .upsert(
-      {
-        user_id: userId,
-        slot,
-        schema_version: SAVE_SCHEMA_VERSION,
-        revision: nextRevision,
-        summary,
-        save_data: payload,
-      },
-      { onConflict: 'user_id,slot' },
-    )
-    .select('revision, updated_at')
-    .single()
-  if (error || !data) {
-    return {
-      ok: false,
-      conflict: false,
-      offline: isNetworkFailure(error),
-      error: error?.message ?? 'Bulut kaydı güncellenemedi.',
-    }
-  }
-  return { ok: true, revision: Number(data.revision) || nextRevision, updatedAt: String(data.updated_at) }
+  const { data, error } = await supabase.rpc('rpc_sync_cloud_save', {
+    p_slot: slot,
+    p_expected_revision: Math.max(1, baseRevision),
+    p_save_data: payload,
+    p_force: true,
+  })
+  return mapSyncRpcResult(userId, slot, data, error)
 }
 
 export async function deleteCloudSlot(userId: string, slot: SaveSlotNumber): Promise<{ ok: boolean; error?: string }> {
@@ -261,4 +298,128 @@ export async function deleteCloudSlot(userId: string, slot: SaveSlotNumber): Pro
     .eq('slot', slot)
   if (error) return { ok: false, error: error.message }
   return { ok: true }
+}
+
+// Level 2 — Server-Authoritative Economy & Gacha RPCs
+export async function serverShopBuy(slot: SaveSlotNumber, itemKey: string, count = 1): Promise<ServerEconomyResult> {
+  if (!supabase) return { ok: false, offline: true, error: 'Bulut servisi yapılandırılmamış.' }
+  const { data, error } = await supabase.rpc('rpc_shop_buy', {
+    p_slot: slot,
+    p_item_key: itemKey,
+    p_count: count,
+  })
+  if (error) return { ok: false, offline: isNetworkFailure(error), error: error.message }
+  const res = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>
+  if (!res.ok || !res.inventory) {
+    return { ok: false, offline: false, error: String(res.error ?? 'purchase_failed') }
+  }
+  return {
+    ok: true,
+    inventory: res.inventory as InventoryState,
+    revision: Number(res.revision) || 1,
+    updatedAt: String(res.updated_at ?? new Date().toISOString()),
+    totalCost: Number(res.total_cost) || 0,
+  }
+}
+
+export async function serverShopSell(slot: SaveSlotNumber, itemKey: string, count = 1): Promise<ServerEconomyResult> {
+  if (!supabase) return { ok: false, offline: true, error: 'Bulut servisi yapılandırılmamış.' }
+  const { data, error } = await supabase.rpc('rpc_shop_sell', {
+    p_slot: slot,
+    p_item_key: itemKey,
+    p_count: count,
+  })
+  if (error) return { ok: false, offline: isNetworkFailure(error), error: error.message }
+  const res = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>
+  if (!res.ok || !res.inventory) {
+    return { ok: false, offline: false, error: String(res.error ?? 'sell_failed') }
+  }
+  return {
+    ok: true,
+    inventory: res.inventory as InventoryState,
+    revision: Number(res.revision) || 1,
+    updatedAt: String(res.updated_at ?? new Date().toISOString()),
+    earnedGold: Number(res.earned_gold) || 0,
+    salesTotal: Number(res.sales_total) || 0,
+  }
+}
+
+export async function serverCraftSummonOrb(slot: SaveSlotNumber, amount = 1): Promise<ServerEconomyResult> {
+  if (!supabase) return { ok: false, offline: true, error: 'Bulut servisi yapılandırılmamış.' }
+  const { data, error } = await supabase.rpc('rpc_craft_summon_orb', {
+    p_slot: slot,
+    p_amount: amount,
+  })
+  if (error) return { ok: false, offline: isNetworkFailure(error), error: error.message }
+  const res = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>
+  if (!res.ok || !res.inventory) {
+    return { ok: false, offline: false, error: String(res.error ?? 'craft_failed') }
+  }
+  return {
+    ok: true,
+    inventory: res.inventory as InventoryState,
+    revision: Number(res.revision) || 1,
+    updatedAt: String(res.updated_at ?? new Date().toISOString()),
+  }
+}
+
+export async function serverGachaPull(
+  slot: SaveSlotNumber,
+  payment: 'gold' | 'crystal' | 'orb',
+  count: 1 | 10,
+  daily: boolean,
+  pinnedType: PokemonType | null,
+): Promise<ServerGachaPullResult> {
+  if (!supabase) return { ok: false, offline: true, error: 'Bulut servisi yapılandırılmamış.' }
+  const { data, error } = await supabase.rpc('rpc_gacha_pull', {
+    p_slot: slot,
+    p_payment: payment,
+    p_count: count,
+    p_daily: daily,
+    p_pinned_type: pinnedType ?? null,
+  })
+  if (error) return { ok: false, offline: isNetworkFailure(error), error: error.message }
+  const res = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>
+  if (!res.ok || !Array.isArray(res.pulls) || !res.inventory || !res.gacha) {
+    return { ok: false, offline: false, error: String(res.error ?? 'gacha_failed') }
+  }
+  const pulls: ServerSummonGrant[] = (res.pulls as Array<Record<string, unknown>>).map((row) => ({
+    speciesId: String(row.speciesId ?? ''),
+    rarity: (String(row.rarity ?? 'Common') as EncounterTier),
+    shiny: Boolean(row.shiny),
+    guaranteed: Boolean(row.guaranteed),
+    ivs: row.ivs as PokemonInstance['ivs'],
+  }))
+  return {
+    ok: true,
+    pulls,
+    inventory: res.inventory as InventoryState,
+    gacha: res.gacha as GachaState,
+    revision: Number(res.revision) || 1,
+    updatedAt: String(res.updated_at ?? new Date().toISOString()),
+    nowMs: Number(res.now_ms) || Date.now(),
+  }
+}
+
+export async function fetchLeaderboard(limit = 50): Promise<{ entries: LeaderboardEntry[]; error?: string }> {
+  if (!supabase) return { entries: [], error: 'Bulut servisi yapılandırılmamış.' }
+  const { data, error } = await supabase.rpc('rpc_get_leaderboard', { p_limit: limit })
+  if (error) return { entries: [], error: error.message }
+  const entries: LeaderboardEntry[] = (Array.isArray(data) ? data : []).map((row: Record<string, unknown>) => ({
+    userId: String(row.user_id ?? ''),
+    slot: (Number(row.slot) === 2 || Number(row.slot) === 3 ? Number(row.slot) : 1) as SaveSlotNumber,
+    username: String(row.username ?? 'trainer'),
+    trainerName: String(row.trainer_name ?? 'Eğitmen'),
+    avatarSpeciesId: typeof row.avatar_species_id === 'string' ? row.avatar_species_id : null,
+    trainerLevel: Number(row.trainer_level) || 1,
+    careerScore: Number(row.career_score) || 0,
+    badgesCount: Number(row.badges_count) || 0,
+    pokedexCaught: Number(row.pokedex_caught) || 0,
+    towerBestFloor: Number(row.tower_best_floor) || 0,
+    totalWins: Number(row.total_wins) || 0,
+    playtimeMs: Number(row.playtime_ms) || 0,
+    isVerified: Boolean(row.is_verified),
+    updatedAt: String(row.updated_at ?? ''),
+  }))
+  return { entries }
 }

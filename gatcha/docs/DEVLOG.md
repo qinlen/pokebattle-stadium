@@ -1091,3 +1091,38 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 - **Görseller:**
 
 ![Canlı Çağırma Sunağı & Olasılıklar — %100 English (v0.46)](devlog-assets/v0.45/live-summon-en.png)
+
+
+---
+
+## v0.47 — Seviye 1 + Seviye 2 Anti-Cheat & Sunucu-Otoriteli Sıralama Ekonomisi (25.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* Bulut hesabıyla giriş yapan oyuncular `Yerel Kaydı Aktar` veya Ayarlar'daki kod/`.json` yükleme ile düzenlenmiş kayıtları buluta gönderebiliyordu; `public.game_saves` tablosuna istemciden doğrudan `INSERT` / `UPDATE` açıktı ve market/küre üretimi/çağırma (gacha) RNG işlemleri tamamen tarayıcıda çalışıyordu.
+  - *Ne oldu:*
+    - **Veritabanı Sertleştirme (`0002_server_authority_and_anticheat.sql`):**
+      - Özel `private` şemasında istemciye kapalı kataloglar oluşturuldu (`shop_catalog`: 12 ürün, `valid_regions`: 6, `valid_badges`: 6, `valid_starters`: 29, `valid_trainers`: 23, `gacha_species`: 1.023, `valid_species`: 1.187 tür ve `anti_cheat_events` günlüğü).
+      - `public.game_saves` üzerinde `authenticated` rolünün doğrudan `INSERT` ve `UPDATE` yetkisi **tamamen kaldırıldı** (`42501 permission denied`). Yalnızca `SELECT` ve `DELETE` kaldı.
+      - Salt-eklenir `public.economy_ledger` (işlem defteri) ve yalnızca doğrulanmış (`is_verified = true`) kayıtları gösteren `public.leaderboard_entries` tabloları eklendi.
+      - **7 Sunucu RPC Fonksiyonu (`set search_path = ''`, açık `auth.uid()` kontrolü):** `rpc_create_cloud_slot` (temiz başlangıç zorlaması, başlangıç envanterini sunucuda sıfırdan yazar), `rpc_sync_cloud_save` (şema/tür/IV/EV/envanter tavanı + zaman-tabanlı altın/kristal/küre/parça/masterball/rozet/kule/seviye/efsanevi sıçrama denetimi + sunucu gacha sayaç koruması), `rpc_shop_buy`, `rpc_shop_sell`, `rpc_craft_summon_orb`, `rpc_gacha_pull` (tüm RNG, shiny, IV, garanti sayacı ve 12 saatlik UTC günlük hak kilidi sunucuda) ve `rpc_get_leaderboard`.
+    - **İstemci & Arayüz Kilidi (`cloudSave.ts`, `authService.ts`, `gachaPool.ts`, `TitleScreen.tsx`, `GameSettings.tsx`, `App.tsx`, `i18n`):**
+      - `Yerel Kaydı Aktar` butonu ve `handleImportGuestToSlot` kaldırıldı; bulut slot ekranında **`Dereceli Bulut Koruması`** kalkan bandı ve şüpheli slotlarda **`İncelemede (kod)`** uyarı rozeti eklendi.
+      - Bulut hesabında Ayarlar ekranındaki yerel kod/`.json` yükleme ve anlık görüntü geri alma kapatıldı; yalnızca **salt-okunur `.json` arşiv indirme** bırakıldı (Misafir modu ve `?qa=1` testleri etkilenmedi).
+      - Bulut kullanıcılarında `Yeni Macera Başlat`, Market Al/Sat, Küre Birleştirme ve Çağırma işlemleri doğrudan sunucu RPC'lerine bağlandı.
+      - Supabase Auth hata çevirisine `over_email_send_rate_limit` ve `email_address_not_authorized` için açık TR/EN mesajlar eklendi.
+- **Önemli notlar:**
+  - Doğrulama:
+    - `npm run check` (**71 dosya / 824 test geçti**, 0 TS hatası, 0 ESLint uyarısı), `validateLayouts.mjs` (6/6 OK), `npm run build` başarılı.
+    - Canlı Supabase E2E (`scripts/supabase-anticheat-e2e.mjs`): **21/21 doğrulama geçti** (doğrudan `INSERT`/`UPDATE` `42501` ile engellendi, sahte başlangıç reddedildi, başlangıç altını `400`'e zorlandı, market al/sat/kilit/masterball kontrolleri, sunucu günlük çağırma + çift talep reddi, küre üretimi, meşru senkronun liderlik tablosunda görünmesi, hileli `gold_spike` kaydının reddedilip bayraklanması ve liderlik tablosundan çıkarılması doğrulandı).
+    - Playwright (`release-auth-check.mjs`, `i18n-check.mjs`, `v047-ranked-ui-shots.mjs`): **`ok: true`**, `hasImportLocalBtn: 0`, `settingsImportBtns: 0`, `hasFlaggedBadge: 1`, `consoleErrors: []`, `pageErrors: []`.
+    - Geçici E2E hesabı (`anticheat.e2e@pokebattle-stadium.pages.dev`) ve test izleri silindi (`salihcetin.gozeker@gmail.com` korundu).
+    - `get_advisors`: performans tarafında yalnızca 3 yeni tablonun henüz sorgulanmamış olmasından kaynaklı `INFO unused_index`; güvenlik tarafında ise kasıtlı `SECURITY DEFINER` RPC bildirimleri ve ücretsiz planda kapalı `auth_leaked_password_protection` dışında hata yok.
+- **Görseller:**
+
+![Bulut Slotları · Dereceli Bulut Koruması & İncelemede Rozeti — Pastel (v0.47)](devlog-assets/v0.47/cloud-slots-ranked-pastel.png)
+
+![Bulut Slotları · Dereceli Bulut Koruması & İncelemede Rozeti — Cyber (v0.47)](devlog-assets/v0.47/cloud-slots-ranked-cyber.png)
+
+![Ayarlar · Bulut Hesabı Salt-Okunur Arşiv & İçe Aktarma Kilidi — Cyber (v0.47)](devlog-assets/v0.47/settings-ranked-lock-cyber.png)
+
+![Ayarlar · Pastel Tema (v0.47)](devlog-assets/v0.47/settings-ranked-lock-pastel.png)

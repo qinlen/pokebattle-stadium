@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Cloud, LogOut, Moon, Settings, Sun, Volume2, VolumeX, X } from 'lucide-react'
+import { Check, Cloud, LogOut, Moon, Settings, ShieldCheck, Sun, Volume2, VolumeX, X } from 'lucide-react'
 import type { ThemeMode } from '../types/battle'
 import type { CloudSyncStatus, SaveSlotNumber } from '../services/cloudSave'
 import { useI18n } from '../i18n'
@@ -193,91 +193,128 @@ export function GameSettings({
           </div>
           <section className="border-t border-[var(--rule)] pt-2" aria-label={t('settings.backups')}>
             <h3>{t('settings.backups')}</h3>
-            {snapshots.length === 0 ? (
-              <p className="text-xs font-medium text-[var(--muted)]">
-                {t('settings.noSnapshots')}
-              </p>
-            ) : (
-              <ul className="mt-1 space-y-1" data-snapshot-count={snapshots.length}>
-                {snapshots.map(snapshot => (
-                  <li key={snapshot.id} className="flex items-center justify-between gap-2">
-                    <span className="tabular-nums text-[var(--muted)]">{snapshot.label}</span>
-                    <button type="button" data-restore-snapshot={snapshot.id}
-                      onClick={() => onRestoreSnapshot(snapshot.id)}
-                      className="min-h-9 rounded-lg bg-[var(--soft)] px-2.5 text-xs font-extrabold text-[var(--ink)] hover:underline">
-                      {t('settings.restore')}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" data-export-save
-                onClick={() => {
-                  const next = onExportSave()
-                  setCode(next ?? '')
-                  setCodeError(next ? null : t('settings.noSaveToExport'))
-                }}
-                className="min-h-9 rounded-lg bg-[var(--soft)] px-2.5 text-xs font-extrabold text-[var(--ink)] hover:underline">
-                {t('settings.exportCode')}
-              </button>
-              <button type="button" data-import-save
-                onClick={() => setCodeError(onImportSave(code))}
-                className="min-h-9 rounded-lg bg-[var(--soft)] px-2.5 text-xs font-extrabold text-[var(--ink)] hover:underline">
-                {t('settings.importCode')}
-              </button>
-              {onExportSaveJson && (
-                <button type="button" data-download-save
-                  onClick={() => {
-                    const json = onExportSaveJson()
-                    if (!json) {
-                      setCodeError(t('settings.noSaveToExport'))
-                      return
-                    }
-                    setCodeError(null)
-                    const blob = new Blob([json], { type: 'application/json;charset=utf-8' })
-                    const url = URL.createObjectURL(blob)
-                    const link = document.createElement('a')
-                    const stamp = new Date().toISOString().slice(0, 10)
-                    link.href = url
-                    link.download = `pokebattle-save-${stamp}.json`
-                    link.click()
-                    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-                  }}
-                  className="min-h-9 rounded-lg bg-[var(--accent-soft)] px-2.5 text-xs font-extrabold text-[var(--accent)] hover:underline">
-                  {t('settings.exportJson')}
-                </button>
-              )}
-              {onImportSaveJson && (
-                <label className="min-h-9 inline-flex items-center rounded-lg bg-[var(--soft)] px-2.5 text-xs font-extrabold text-[var(--ink)] hover:underline cursor-pointer">
-                  {t('settings.importJson')}
-                  <input
-                    type="file"
-                    accept=".json,application/json"
-                    data-upload-save
-                    className="sr-only"
-                    onChange={async (event) => {
-                      const file = event.target.files?.[0]
-                      event.target.value = ''
-                      if (!file) return
-                      if (file.size > 2 * 1024 * 1024) {
-                        setCodeError(t('title.fileTooBig'))
+            {accountEmail ? (
+              <div className="mt-1.5 space-y-2">
+                <div
+                  data-ranked-protection
+                  className="flex items-start gap-2 rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 py-2 text-xs font-bold leading-snug text-[var(--ink)]"
+                >
+                  <ShieldCheck size={16} className="mt-0.5 shrink-0 text-[var(--accent)]" />
+                  <span>{t('settings.rankedImportLocked')}</span>
+                </div>
+                {onExportSaveJson && (
+                  <button type="button" data-download-save
+                    onClick={() => {
+                      const json = onExportSaveJson()
+                      if (!json) {
+                        setCodeError(t('settings.noSaveToExport'))
                         return
                       }
-                      const text = await file.text()
-                      setCodeError(onImportSaveJson(text))
+                      setCodeError(null)
+                      const blob = new Blob([json], { type: 'application/json;charset=utf-8' })
+                      const url = URL.createObjectURL(blob)
+                      const link = document.createElement('a')
+                      const stamp = new Date().toISOString().slice(0, 10)
+                      link.href = url
+                      link.download = `pokebattle-save-${stamp}.json`
+                      link.click()
+                      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
                     }}
-                  />
+                    className="min-h-9 rounded-lg bg-[var(--soft)] px-3 text-xs font-extrabold text-[var(--ink)] hover:underline">
+                    {t('settings.rankedExportOnly')}
+                  </button>
+                )}
+                {codeError && <p role="alert" className="mt-1 text-xs font-bold text-[var(--danger)]">{codeError}</p>}
+              </div>
+            ) : (
+              <>
+                {snapshots.length === 0 ? (
+                  <p className="text-xs font-medium text-[var(--muted)]">
+                    {t('settings.noSnapshots')}
+                  </p>
+                ) : (
+                  <ul className="mt-1 space-y-1" data-snapshot-count={snapshots.length}>
+                    {snapshots.map(snapshot => (
+                      <li key={snapshot.id} className="flex items-center justify-between gap-2">
+                        <span className="tabular-nums text-[var(--muted)]">{snapshot.label}</span>
+                        <button type="button" data-restore-snapshot={snapshot.id}
+                          onClick={() => onRestoreSnapshot(snapshot.id)}
+                          className="min-h-9 rounded-lg bg-[var(--soft)] px-2.5 text-xs font-extrabold text-[var(--ink)] hover:underline">
+                          {t('settings.restore')}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button type="button" data-export-save
+                    onClick={() => {
+                      const next = onExportSave()
+                      setCode(next ?? '')
+                      setCodeError(next ? null : t('settings.noSaveToExport'))
+                    }}
+                    className="min-h-9 rounded-lg bg-[var(--soft)] px-2.5 text-xs font-extrabold text-[var(--ink)] hover:underline">
+                    {t('settings.exportCode')}
+                  </button>
+                  <button type="button" data-import-save
+                    onClick={() => setCodeError(onImportSave(code))}
+                    className="min-h-9 rounded-lg bg-[var(--soft)] px-2.5 text-xs font-extrabold text-[var(--ink)] hover:underline">
+                    {t('settings.importCode')}
+                  </button>
+                  {onExportSaveJson && (
+                    <button type="button" data-download-save
+                      onClick={() => {
+                        const json = onExportSaveJson()
+                        if (!json) {
+                          setCodeError(t('settings.noSaveToExport'))
+                          return
+                        }
+                        setCodeError(null)
+                        const blob = new Blob([json], { type: 'application/json;charset=utf-8' })
+                        const url = URL.createObjectURL(blob)
+                        const link = document.createElement('a')
+                        const stamp = new Date().toISOString().slice(0, 10)
+                        link.href = url
+                        link.download = `pokebattle-save-${stamp}.json`
+                        link.click()
+                        window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+                      }}
+                      className="min-h-9 rounded-lg bg-[var(--accent-soft)] px-2.5 text-xs font-extrabold text-[var(--accent)] hover:underline">
+                      {t('settings.exportJson')}
+                    </button>
+                  )}
+                  {onImportSaveJson && (
+                    <label className="min-h-9 inline-flex items-center rounded-lg bg-[var(--soft)] px-2.5 text-xs font-extrabold text-[var(--ink)] hover:underline cursor-pointer">
+                      {t('settings.importJson')}
+                      <input
+                        type="file"
+                        accept=".json,application/json"
+                        data-upload-save
+                        className="sr-only"
+                        onChange={async (event) => {
+                          const file = event.target.files?.[0]
+                          event.target.value = ''
+                          if (!file) return
+                          if (file.size > 2 * 1024 * 1024) {
+                            setCodeError(t('title.fileTooBig'))
+                            return
+                          }
+                          const text = await file.text()
+                          setCodeError(onImportSaveJson(text))
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+                <label className="mt-2 block">
+                  <span className="text-xs font-medium text-[var(--muted)]">{t('settings.backupCode')}</span>
+                  <textarea value={code} rows={2} data-save-code
+                    onChange={event => { setCode(event.target.value); setCodeError(null) }}
+                    className="mt-1 w-full rounded-lg border border-[var(--rule)] bg-[var(--soft)] p-2 font-mono text-[11px] text-[var(--ink)]" />
                 </label>
-              )}
-            </div>
-            <label className="mt-2 block">
-              <span className="text-xs font-medium text-[var(--muted)]">{t('settings.backupCode')}</span>
-              <textarea value={code} rows={2} data-save-code
-                onChange={event => { setCode(event.target.value); setCodeError(null) }}
-                className="mt-1 w-full rounded-lg border border-[var(--rule)] bg-[var(--soft)] p-2 font-mono text-[11px] text-[var(--ink)]" />
-            </label>
-            {codeError && <p role="alert" className="mt-1 text-xs font-bold text-[var(--danger)]">{codeError}</p>}
+                {codeError && <p role="alert" className="mt-1 text-xs font-bold text-[var(--danger)]">{codeError}</p>}
+              </>
+            )}
           </section>
           {(onOpenTitleScreen || onSignOut || onForceCloudSync || onOpenAbout) && (
             <section className="border-t border-[var(--rule)] pt-2" aria-label={t('settings.accountTitle')}>

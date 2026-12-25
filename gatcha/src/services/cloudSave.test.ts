@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { extractSaveSummary } from './cloudSave'
 import { isValidUsername, normalizeUsername, translateAuthError } from './authService'
+import { createSummonFromServer } from '../utils/gachaPool'
 import { INITIAL_INVENTORY, type PersistedRpg } from '../utils/saveSchema'
 
 describe('cloudSave & authService yardımcıları', () => {
@@ -12,11 +13,33 @@ describe('cloudSave & authService yardımcıları', () => {
     expect(isValidUsername('a'.repeat(25))).toBe(false)
   })
 
-  it('yaygın Supabase auth hatalarını anlaşılır Türkçeye çevirir', () => {
+  it('yaygın Supabase auth hatalarını ve e-posta kota uyarısını anlaşılır çevirir', () => {
     expect(translateAuthError('Invalid login credentials')).toContain('E-posta veya şifre')
     expect(translateAuthError('Email not confirmed')).toContain('onayla')
     expect(translateAuthError('User already registered')).toContain('zaten kayıtlı')
     expect(translateAuthError('Failed to fetch')).toContain('İnternet')
+    expect(translateAuthError('email rate limit exceeded', 'tr')).toContain('Confirm email')
+    expect(translateAuthError('over_email_send_rate_limit', 'en')).toContain('Confirm Email')
+    expect(translateAuthError('email_address_not_authorized', 'tr')).toContain('SMTP')
+  })
+
+  it('createSummonFromServer sunucunun belirlediği tür, shiny ve IV değerlerini birebir korur', () => {
+    const mon = createSummonFromServer(
+      {
+        speciesId: 'pikachu',
+        rarity: 'Epic',
+        shiny: true,
+        guaranteed: false,
+        ivs: { hp: 31, atk: 20, def: 31, spa: 15, spd: 31, spe: 25 },
+      },
+      12,
+      'Verdant Meadow',
+    )
+    expect(mon.speciesId).toBe('pikachu')
+    expect(mon.level).toBe(12)
+    expect(mon.shiny).toBe(true)
+    expect(mon.ivs).toEqual({ hp: 31, atk: 20, def: 31, spa: 15, spd: 31, spe: 25 })
+    expect(mon.caughtBiome).toBe('Verdant Meadow')
   })
 
   it('kayıt özetini hafif ve doğru biçimde çıkarır', () => {

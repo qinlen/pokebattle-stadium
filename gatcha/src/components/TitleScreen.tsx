@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import {
+  AlertTriangle,
   Cloud,
   CloudOff,
   Compass,
@@ -9,6 +10,7 @@ import {
   Moon,
   Play,
   Plus,
+  ShieldCheck,
   Sparkles,
   Sun,
   Trash2,
@@ -47,7 +49,6 @@ interface TitleScreenProps {
   onSignOut: () => Promise<void>
   onPlayGuest: () => void
   onSelectCloudSlot: (slot: SaveSlotNumber, isEmpty: boolean) => Promise<void>
-  onImportGuestToSlot: (slot: SaveSlotNumber) => Promise<void>
   onDeleteCloudSlot: (slot: SaveSlotNumber) => Promise<void>
   onImportBackupJson: (text: string) => string | null
 }
@@ -83,7 +84,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onSignOut,
   onPlayGuest,
   onSelectCloudSlot,
-  onImportGuestToSlot,
   onDeleteCloudSlot,
   onImportBackupJson,
 }) => {
@@ -147,7 +147,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <Sparkles size={14} className="text-[var(--accent)]" />
           <span>PokéBattle Stadium</span>
           <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--accent)]">
-            v0.43
+            v0.47
           </span>
         </div>
 
@@ -231,6 +231,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 </button>
               </div>
 
+              <div
+                data-ranked-shield
+                className="mt-2.5 flex items-start gap-2 rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 py-2 text-[11px] font-bold leading-snug text-[var(--ink)]"
+              >
+                <ShieldCheck size={15} className="mt-0.5 shrink-0 text-[var(--accent)]" />
+                <span>{t('title.rankedShield')}</span>
+              </div>
+
               <div className="title-slot-list">
                 {slotsLoading ? (
                   <p className="py-6 text-center text-xs font-bold text-[var(--muted)]">{t('title.loadingSlots')}</p>
@@ -240,7 +248,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     return (
                       <div key={slotNum} className="title-slot-card" data-slot-card={slotNum} data-active={activeSlot === slotNum}>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-extrabold text-[var(--accent)]">{t('title.slotLabel', { slot: slotNum })}</span>
+                          <span className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--accent)]">
+                            {t('title.slotLabel', { slot: slotNum })}
+                            {entry?.isFlagged && (
+                              <span
+                                data-slot-flagged
+                                className="inline-flex items-center gap-1 rounded-full bg-[var(--danger-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--danger)]"
+                              >
+                                <AlertTriangle size={11} />
+                                {t('title.slotFlagged', { code: entry.flagReason ?? 'flagged' })}
+                              </span>
+                            )}
+                          </span>
                           {entry && (
                             <span className="text-[10px] font-bold text-[var(--muted)]">
                               {new Date(entry.updatedAt).toLocaleString(language === 'en' ? 'en-US' : 'tr-TR', { dateStyle: 'short', timeStyle: 'short' })}
@@ -307,15 +326,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                             >
                               <Plus size={15} /> {t('title.newAdventure')}
                             </button>
-                            {guestSummary && (
-                              <button
-                                type="button"
-                                className="inline-flex min-h-[42px] items-center gap-1 rounded-xl border border-[var(--accent-line)] bg-[var(--accent-soft)] px-3 text-[11px] font-extrabold text-[var(--accent)]"
-                                onClick={() => { void onImportGuestToSlot(slotNum) }}
-                              >
-                                <Upload size={13} /> {t('title.importLocalToSlot')}
-                              </button>
-                            )}
                           </div>
                         )}
                       </div>
@@ -482,6 +492,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     }}
                   />
                 </label>
+
+                <p className="text-center text-[10.5px] font-semibold leading-snug text-[var(--muted)]">
+                  {t('title.guestUnrankedHint')}
+                </p>
               </div>
             </div>
           )}
