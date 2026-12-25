@@ -1044,3 +1044,32 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 ![Mobil 360×740 Harita Görünümü (v0.44)](devlog-assets/v0.44/map-360x740.png)
 
 ![Mobil Yatay 844×390 Harita Görünümü (v0.44)](devlog-assets/v0.44/map-844x390.png)
+
+
+---
+
+## v0.45 — Canlı Supabase Uçtan Uca (E2E) Doğrulaması, Biyom/Boss Müziği & Yayın Hazırlığı (25.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* Supabase Auth (`Beni Hatırla`, Çıkış Yap), 3 slot bulut kayıt ve günlük çağırma UTC RPC entegrasyonu gerçek bir canlı hesap üzerinde uçtan uca sınanmamıştı; İngilizce harita görünümünde 3 küçük Türkçe etiket (`Bölge 01`, `Bölgeler`, `Sürü:`) ve `FirstStepsGuide` yarı saydam arka plan sorunu vardı.
+  - *Ne oldu:*
+    - **İngilizce Harita & Kontrast Cilası (`OverworldMapView.tsx`, `FirstStepsGuide.tsx`):** Kalan tüm üst bar / sürü etiketleri `useI18n()` ile TR/EN yapıldı; `FirstStepsGuide` opak `bg-[var(--paper)]` + altın çerçeveye alındı.
+    - **Biyom & Boss Müziği (`soundEngine.ts`, `App.tsx`):** 6 biyoma göre armonik transpozisyon ve `148 BPM` Salon Lideri / Apex / Fener Nöbeti `boss` parçası eklendi (sıfır ek dosya yükü).
+    - **Canlı Supabase E2E Doğrulaması (`scripts/supabase-auth-e2e-check.mjs`, `scripts/supabase-session-verify.mjs`):** Gerçek `pnviwvtxjaywboyfodxl` projesinde baştan sona doğrulandı:
+      - `Kayıt Ol` → E-posta doğrulama bildirimi (`consoleErrors: []`).
+      - `Giriş Yap` (`☑ Beni Hatırla`) → Token **yalnızca `localStorage`'da**; `page.reload()` sonrası **şifre sormadan** oturum korundu.
+      - `Slot 1` Yeni Macera → Charmander + günlük ücretsiz çağırma RPC (`daily_summon_claims` satırı ve `Pincurchin` ile **`revision: 1 → 2`**, `public.game_saves` otomatik bulut senkronu) doğrulandı.
+      - `Çıkış Yap` → Hem `localStorage` hem `sessionStorage` temizlendi; `page.reload()` giriş formunu gösterdi.
+      - `Giriş Yap` (`☐ Beni Hatırla` kapalı) → Token **yalnızca `sessionStorage`'da**.
+      - Test kullanıcısı `auth.users` üzerinden silinerek veritabanı tertemiz bırakıldı (`0` kullanıcı / `0` profil / `0` kayıt / `0` makbuz).
+    - **GitHub & Cloudflare Altyapısı:** `https://github.com/qinlen/pokebattle-stadium` (Actions `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` değişkenleri ve GitHub Pages `workflow` modu açık) ve `https://pokebattle-stadium.pages.dev` oluşturuldu.
+- **Önemli notlar:**
+  - Doğrulama: `npm run check` (**71 dosya / 823 test**, 0 hata / 0 uyarı), `npm run build`, `i18n-check.mjs`, `mobile-matrix-check.mjs` (4 çözünürlük, `overflow: 0`) ve canlı Supabase E2E (`ok: true`, `consoleErrors: []`, `pageErrors: []`).
+  - Tek kalan manuel adım: Windows Git Credential Manager'daki `qinlen2` yerine `qinlen` kimliğiyle `git push -u origin main` (ardından GitHub Actions `https://qinlen.github.io/pokebattle-stadium/` adresini otomatik yayınlar).
+- **Görseller:**
+
+![İngilizce Harita & Opak İlk Adımlar Kartı (v0.45)](devlog-assets/v0.43/map-en.png)
+
+![Bulut Kayıt Slotları · Dolu Slot 1 (Charmander + Pincurchin) — Pastel (v0.45)](devlog-assets/v0.45/cloud-slots-filled-pastel.png)
+
+![Bulut Kayıt Slotları · Dolu Slot 1 — Cyber (v0.45)](devlog-assets/v0.45/cloud-slots-filled-cyber.png)

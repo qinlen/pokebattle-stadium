@@ -593,7 +593,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   const [partyDrawerOpen, setPartyDrawerOpen] = useState(false)
   const [trainersDrawerOpen, setTrainersDrawerOpen] = useState(false)
 
-  const { t } = useI18n()
+  const { lang, t } = useI18n()
   const [regionMenu, setRegionMenu] = useState(false)
   const [overview, setOverview] = useState(false)
   const [showControls, setShowControls] = useState(() => window.matchMedia('(any-pointer: coarse)').matches)
@@ -931,7 +931,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
             <button className="region-name" aria-expanded={regionMenu} onClick={() => setRegionMenu(!regionMenu)} title={region.subtitle + " · " + badges.length + " rozet"}>
               <span className="field-badge"><RegionBadge id={region.badgeId} name={region.badgeName} earned={badges.includes(region.badgeId)} size={30} /></span>
               <span className="min-w-0 text-left">
-                <span className="region-level">Bölge {String(region.order).padStart(2, '0')} · Vahşi Lv. {region.levelRange.join('–')}</span>
+                <span className="region-level">{t('map.regionLevel', { order: String(region.order).padStart(2, '0'), range: region.levelRange.join('–') })}</span>
                 <span className="flex items-center gap-2">
                   <span className="font-display font-semibold leading-tight truncate">{region.name}</span>
                   <ChevronDown className="shrink-0 text-[var(--accent)]" size={18} />
@@ -942,7 +942,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
               <>
                 <button className="fixed inset-0 z-30 cursor-default" aria-label="Bölgeleri kapat" onClick={() => setRegionMenu(false)} />
                 <div className="region-menu game-panel battle-scroll">
-                  <div className="px-3 py-2 text-xs font-bold text-[var(--muted)]">Bölgeler · {badges.length}/{WORLD_REGIONS.length} rozet</div>
+                  <div className="px-3 py-2 text-xs font-bold text-[var(--muted)]">{t('map.regionsTitle', { count: badges.length, total: WORLD_REGIONS.length })}</div>
                   {WORLD_REGIONS.map((reg, idx) => {
                     const previous = idx ? regionGate(WORLD_REGIONS[idx - 1], badges) : null
                     const unlocked = !previous || previous.unlocked
@@ -960,7 +960,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                         <span className="text-left">
                           {reg.order}. {reg.name}
                           {outbreak?.regionId === reg.id && (
-                            <small className="block text-[11px] font-bold text-amber-500">🔥 Sürü: {outbreak.speciesName}</small>
+                            <small className="block text-[11px] font-bold text-amber-500">🔥 {lang === 'en' ? 'Outbreak' : 'Sürü'}: {outbreak.speciesName}</small>
                           )}
                           {roamingLegend && !roamingLegend.caught && roamingLegend.regionId === reg.id && (
                             <small className="block text-[11px] font-bold text-violet-400">✦ Gezgin Efsanevi Gölgesi</small>
@@ -1191,7 +1191,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
               })()}
               {outbreak?.regionId === region.id && onHuntOutbreak && (
                 <button type="button" className="field-repair" onClick={onHuntOutbreak} data-outbreak-banner>
-                  🔥 Sürü: {outbreak.speciesName} (×3 Shiny)
+                  🔥 {lang === 'en' ? 'Outbreak' : 'Sürü'}: {outbreak.speciesName} (×3 Shiny)
                 </button>
               )}
               {roamingLegend && !roamingLegend.caught && roamingLegend.regionId === region.id && onHuntRoaming && (
