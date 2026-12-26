@@ -1197,3 +1197,27 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 ![Başlangıç Laboratuvarı · Çift Eğitmen Adı Engelleme — Cyber (v0.50)](devlog-assets/v0.50/duplicate-name-cyber.png)
 
 ![Slot 1 Silinip Tekrar Açıldığında Harita Açık Kalıyor (v0.50)](devlog-assets/v0.50/slot-reopen-map.png)
+
+---
+
+## v0.51 — Oyun İçi Güncelleme & Büyük Kaynak Ön-Yükleyici (26.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* Yeni sürüm çıktığında oyuncular eski Service Worker önbelleğiyle karşılaşabiliyordu; büyük harita/savaş arka planları ve gelecekteki videolar ilk girişte tek tek çekiliyordu.
+  - *Ne oldu:*
+    - **Build-Time Manifest (`vite.config.ts`, `src/utils/appVersion.ts`):** Her üretim derlemesinde `APP_VERSION` (`v0.51`), deterministik `buildId` (`v0.51-20ec60b5`), tüm videolar (`.mp4/.webm/.ogv`), **≥ 80 KB** büyük görseller ve `MapScreen` / `BattleScreen` kod parçalarını listeleyen `dist/asset-manifest.json` (~7.0 MB) otomatik üretiliyor.
+    - **Ön-Yükleyici Motoru (`src/utils/assetPreloader.ts`, `assetPreloader.test.ts`):** `pokebattle-assets-v1` önbelleğinde eksik varlıkları tespit eder, en fazla 4 eşzamanlı indirmeyle önbelleğe alır, eski dosyaları temizler, canlı `%0 → %100` ve MB ilerlemesi bildirir.
+    - **Service Worker (`public/sw.js`):** `pokebattle-shell-v3` sürümüne yükseltildi; `asset-manifest.json` asla önbelleklenmiyor ve `pokebattle-assets-v1` önbelleği kabuk güncellemesinde korunuyor.
+    - **Kapak Ekranı Kartı (`AssetUpdaterCard.tsx`, `TitleScreen.tsx`, `tr.ts`, `en.ts`):** Giriş/slot panelinin üstünde Pastel & Cyber uyumlu **"Hızlı Açılış İçin Kaynakları Ön-Yükle (7.0 MB)"** ve yeni sürümde **"Yeni Güncelleme Hazır (v0.51) — Güncelle & İndir"** kartı eklendi; mevcut giriş/misafir düğmelerini engellemez. İndirme bitince güncelleme varsa sayfa otomatik yenilenir.
+- **Önemli notlar:**
+  - Doğrulama:
+    - `npm run check`: **73 test dosyası / 832 test geçti**, `tsc --noEmit` ve `eslint .` 0 hata.
+    - `VITE_BASE_PATH=/ npm run build`: `dist/asset-manifest.json` (`v0.51-20ec60b5`, 7.38 MB ham) hatasız üretildi.
+    - Playwright: `v048-trainer-name-check`, `continue-reload-check`, `v050-unique-name-and-slot-check` ve `v051-asset-updater-check` tümü **`ok: true`**, 0 konsol/sayfa hatası.
+- **Görseller:**
+
+![Kaynak Ön-Yükleme Kartı — Pastel (v0.51)](devlog-assets/v0.51/updater-preload-pastel.png)
+
+![Kaynak Ön-Yükleme Kartı — Cyber (v0.51)](devlog-assets/v0.51/updater-preload-cyber.png)
+
+![Yeni Güncelleme Hazır Kartı — Pastel (v0.51)](devlog-assets/v0.51/updater-update-pastel.png)

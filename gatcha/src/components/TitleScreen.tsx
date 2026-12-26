@@ -26,6 +26,8 @@ import { getRememberMe, isCloudConfigured } from '../services/supabaseClient'
 import { WORLD_REGIONS } from '../data/worldMaps'
 import { PokemonSprite } from './PokemonSprite'
 import { useI18n } from '../i18n'
+import { APP_VERSION } from '../utils/appVersion'
+import { AssetUpdaterCard } from './AssetUpdaterCard'
 import titleBackdrop from '../assets/maps/meadow.webp'
 import './TitleScreen.css'
 
@@ -164,7 +166,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <Sparkles size={14} className="text-[var(--accent)]" />
           <span>PokéBattle Stadium</span>
           <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--accent)]">
-            v0.50
+            {APP_VERSION}
           </span>
         </div>
 
@@ -229,6 +231,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </section>
 
         <section className="title-panel" aria-label={userEmail ? 'Bulut Kayıt Slotları' : 'Hesap Girişi'}>
+          <AssetUpdaterCard />
           {userEmail ? (
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] pb-2.5">

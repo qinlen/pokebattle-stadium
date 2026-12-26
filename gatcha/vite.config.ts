@@ -1,10 +1,67 @@
-import { defineConfig } from 'vite'
+import { createHash } from 'node:crypto'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { dailySummonApi } from './server/dailySummon'
+import { APP_VERSION } from './src/utils/appVersion'
+
+const LARGE_IMAGE_BYTES = 80 * 1024
+const VIDEO_RE = /\.(mp4|webm|ogv)$/i
+const IMAGE_RE = /\.(webp|png|jpe?g|avif)$/i
+const CORE_CHUNK_RE = /(?:^|\/)(?:MapScreen|BattleScreen)-[^/]+\.(?:js|css)$/
+
+function assetManifestPlugin(): Plugin {
+  let base = './'
+  return {
+    name: 'pokebattle-asset-manifest',
+    apply: 'build',
+    configResolved(config) {
+      base = config.base || './'
+    },
+    generateBundle(_options, bundle) {
+      const assets: Array<{ url: string; size: number; kind: 'video' | 'image' | 'code' }> = []
+      const hash = createHash('sha256')
+      hash.update(APP_VERSION)
+
+      const normalizedBase = base.endsWith('/') ? base : `${base}/`
+
+      for (const item of Object.values(bundle).sort((a, b) => a.fileName.localeCompare(b.fileName))) {
+        const { fileName } = item
+        const size = item.type === 'asset'
+          ? (typeof item.source === 'string' ? Buffer.byteLength(item.source, 'utf8') : item.source.byteLength)
+          : Buffer.byteLength(item.code, 'utf8')
+
+        let kind: 'video' | 'image' | 'code' | null = null
+        if (VIDEO_RE.test(fileName)) kind = 'video'
+        else if (IMAGE_RE.test(fileName) && size >= LARGE_IMAGE_BYTES) kind = 'image'
+        else if (CORE_CHUNK_RE.test(fileName)) kind = 'code'
+
+        if (!kind) continue
+        const url = normalizedBase === './' ? `./${fileName}` : `${normalizedBase}${fileName}`
+        assets.push({ url, size, kind })
+        hash.update(`${fileName}:${size};`)
+      }
+
+      const totalBytes = assets.reduce((sum, entry) => sum + entry.size, 0)
+      const manifest = {
+        version: APP_VERSION,
+        buildId: `${APP_VERSION}-${hash.digest('hex').slice(0, 8)}`,
+        generatedAt: new Date().toISOString(),
+        totalBytes,
+        assets,
+      }
+
+      this.emitFile({
+        type: 'asset',
+        fileName: 'asset-manifest.json',
+        source: JSON.stringify(manifest, null, 2),
+      })
+    },
+  }
+}
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH ?? './',
-  plugins: [react(), dailySummonApi()],
+  plugins: [react(), dailySummonApi(), assetManifestPlugin()],
   build: {
     chunkSizeWarningLimit: 700,
     rollupOptions: {
