@@ -1322,3 +1322,24 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 ![Özel Küre · Yükseltilmiş IV Dağılımı — Cyber (v0.54)](devlog-assets/v0.54/summon-orb-iv-cyber.png)
 
 ![Olasılıklar Akordeonu · Mobil 390×844 Görünümü (v0.54)](devlog-assets/v0.54/summon-odds-mobile.png)
+
+
+---
+
+## v0.55 — Çağırma Sunağı Özel Küre Sekme Hizalama & Taşma Düzeltmesi (26.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* Oyuncuda Özel Küre veya 15+ Çağırma Parçası hazır olduğunda (`orbReady`), 4 eşit sütunlu (`repeat(4, 1fr)`) sekme çubuğunda `Özel Küre` + `Yüksek` etiketi + hazır noktası (`i`) dar alana sıkışıp `Özel / Küre` şeklinde iki satıra kırılıyor ve sekme diğer sekmelerden yüksek görünüyordu.
+  - *Ne oldu:* `.summon-banners` masaüstünde içeriğe duyarlı `display: flex` + `white-space: nowrap` düzenine alındı; hazır göstergesi (`i`) metni itmemesi için sekmenin sağ üst köşesine (`position: absolute`) yerleştirildi ve aktif Özel Küre sekmesinde yüksek kontrastlı rozet noktası stili eklendi. Mobilde (`≤ 620px`) 2×2 ızgara korundu.
+- **Önemli notlar:**
+  - Değişen dosyalar: `src/components/SummonModal.css`, `src/utils/appVersion.ts` (`v0.55`), `scripts/v055-summon-banner-align-check.mjs`.
+  - Doğrulama: `npm run check` (74 test / 844 geçiş), `VITE_BASE_PATH=/ npm run build` ve Playwright (`v055-summon-banner-align-check.mjs`) ile `orbReady` aktifken `1366×768` (Cyber & Pastel), `1024×768` ve `390×844` mobilde tüm 4 sekmenin tam `44px` tek satır ve `0px` taşma olduğu doğrulandı.
+- **Görseller:**
+
+![Özel Küre Sekme Hizalaması (orbReady açık) — 1366×768 Cyber (v0.55)](devlog-assets/v0.55/summon-banners-cyber-1366.png)
+
+![Özel Küre Sekme Hizalaması — 1024×768 Dar Masaüstü (v0.55)](devlog-assets/v0.55/summon-banners-cyber-1024.png)
+
+![Özel Küre Sekme Hizalaması — 1366×768 Pastel (v0.55)](devlog-assets/v0.55/summon-banners-pastel-1366.png)
+
+![Özel Küre Sekme Hizalaması — Mobil 390×844 (v0.55)](devlog-assets/v0.55/summon-banners-mobile-390.png)
