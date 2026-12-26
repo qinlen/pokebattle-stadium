@@ -1,4 +1,4 @@
-import { Component, StrictMode, Suspense, lazy, type ReactNode } from 'react'
+import { Component, StrictMode, Suspense, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import './game-skin.css'
@@ -7,6 +7,7 @@ import { loadSnapshots, restoreSnapshot } from './utils/saveHistory'
 import { I18nProvider, readStoredLanguage, translate } from './i18n'
 import { telemetry } from './services/telemetry'
 import { applyPendingUpdate, canAutoReloadForBuild, markAutoReloadAttempt } from './utils/assetPreloader'
+import { isChunkLoadError, lazyWithRetry, recoverFromChunkError } from './utils/lazyWithRetry'
 
 // Zorunlu güncelleme sonrası eklenen geçici ?v= önbellek kırma parametresini adres çubuğundan temizle.
 if (typeof window !== 'undefined' && window.location.search.includes('v=')) {
@@ -33,16 +34,24 @@ if (import.meta.env.PROD && typeof window !== 'undefined') {
 }
 
 // Oyun kabuğu ilk boyamadan sonra yüklenir; Pokédex verisi ana paketten ayrı kalır.
-const App = lazy(() => import('./App.tsx'))
+const App = lazyWithRetry(() => import('./App.tsx'))
 
-class GameErrorBoundary extends Component<{ children: ReactNode }, { error: string; copied: boolean }> {
-  state = { error: '', copied: false }
+class GameErrorBoundary extends Component<{ children: ReactNode }, { error: string; isChunkError: boolean; copied: boolean }> {
+  state = { error: '', isChunkError: false, copied: false }
 
   static getDerivedStateFromError(error: unknown) {
-    return { error: String(error) || 'Bilinmeyen hata', copied: false }
+    return {
+      error: String(error) || 'Bilinmeyen hata',
+      isChunkError: isChunkLoadError(error),
+      copied: false,
+    }
   }
 
   componentDidCatch(error: unknown) {
+    if (isChunkLoadError(error)) {
+      recoverFromChunkError('boundary-chunk')
+      return
+    }
     telemetry.trackError(String(error), 'GameErrorBoundary')
   }
 
@@ -82,6 +91,31 @@ class GameErrorBoundary extends Component<{ children: ReactNode }, { error: stri
   render() {
     if (!this.state.error) return this.props.children
     const lang = readStoredLanguage()
+    if (this.state.isChunkError) {
+      return (
+        <div className="boot-splash p-4" role="alert">
+          <div className="w-full max-w-md rounded-2xl border-2 border-teal-500/50 bg-white/95 p-5 text-center text-slate-900 shadow-xl">
+            <h1 className="text-lg font-extrabold">
+              {lang === 'en' ? 'New Game Version Live' : 'Yeni Oyun Sürümü Yayınlandı'}
+            </h1>
+            <p className="mt-1.5 text-xs font-medium text-slate-600">
+              {lang === 'en'
+                ? 'Your progress is saved. Refresh now to load the latest files.'
+                : 'İlerlemen güvenle kaydedildi. Güncel oyun dosyalarını yüklemek için sayfayı yenile.'}
+            </p>
+            <div className="mt-4 flex justify-center">
+              <button
+                type="button"
+                onClick={() => { void applyPendingUpdate({ buildId: `sync-${Date.now()}` }) }}
+                className="rounded-xl bg-teal-700 px-4 py-2.5 text-xs font-extrabold text-white shadow hover:bg-teal-800"
+              >
+                {translate(lang, 'updater.mandatoryReloadBtn')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )
+    }
     const hasSnapshot = loadSnapshots().length > 0
     return (
       <div className="boot-splash p-4" role="alert">

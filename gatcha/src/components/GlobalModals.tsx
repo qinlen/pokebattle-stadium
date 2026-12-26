@@ -1,4 +1,5 @@
-import React, { Suspense, lazy } from 'react'
+import React, { Suspense } from 'react'
+import { lazyWithRetry } from '../utils/lazyWithRetry'
 import { BattleReplay } from './BattleReplay'
 import { GameSettings } from './GameSettings'
 import { MoveInfoModal, PokemonInfoModal, SettingsGachaModal } from './InfoModal'
@@ -30,16 +31,16 @@ import type { XpCandyKey } from '../utils/xpCandy'
 import type { ResearchRecord } from '../utils/pokedexResearch'
 import type { CloudSyncStatus, SaveSlotNumber } from '../services/cloudSave'
 
-const PokedexModal = lazy(() => import('./PokedexModal').then(m => ({ default: m.PokedexModal })))
-const GameGuideModal = lazy(() => import('./GameGuideModal').then(m => ({ default: m.GameGuideModal })))
-const BagAndShopModal = lazy(() => import('./BagAndShopModal').then(m => ({ default: m.BagAndShopModal })))
-const PokemonInspectorModal = lazy(() => import('./PokemonInspectorModal').then(m => ({ default: m.PokemonInspectorModal })))
-const SummonModal = lazy(() => import('./SummonModal').then(m => ({ default: m.SummonModal })))
-const AvatarPickerModal = lazy(() => import('./AvatarPickerModal').then(m => ({ default: m.AvatarPickerModal })))
-const GauntletDraftModal = lazy(() => import('./GauntletDraftModal').then(m => ({ default: m.GauntletDraftModal })))
-const EvolutionModal = lazy(() => import('./EvolutionModal').then(m => ({ default: m.EvolutionModal })))
-const EvolutionCostModal = lazy(() => import('./EvolutionModal').then(m => ({ default: m.EvolutionCostModal })))
-const EvolutionChoiceModal = lazy(() => import('./EvolutionModal').then(m => ({ default: m.EvolutionChoiceModal })))
+const PokedexModal = lazyWithRetry(() => import('./PokedexModal').then(m => ({ default: m.PokedexModal })))
+const GameGuideModal = lazyWithRetry(() => import('./GameGuideModal').then(m => ({ default: m.GameGuideModal })))
+const BagAndShopModal = lazyWithRetry(() => import('./BagAndShopModal').then(m => ({ default: m.BagAndShopModal })))
+const PokemonInspectorModal = lazyWithRetry(() => import('./PokemonInspectorModal').then(m => ({ default: m.PokemonInspectorModal })))
+const SummonModal = lazyWithRetry(() => import('./SummonModal').then(m => ({ default: m.SummonModal })))
+const AvatarPickerModal = lazyWithRetry(() => import('./AvatarPickerModal').then(m => ({ default: m.AvatarPickerModal })))
+const GauntletDraftModal = lazyWithRetry(() => import('./GauntletDraftModal').then(m => ({ default: m.GauntletDraftModal })))
+const EvolutionModal = lazyWithRetry(() => import('./EvolutionModal').then(m => ({ default: m.EvolutionModal })))
+const EvolutionCostModal = lazyWithRetry(() => import('./EvolutionModal').then(m => ({ default: m.EvolutionCostModal })))
+const EvolutionChoiceModal = lazyWithRetry(() => import('./EvolutionModal').then(m => ({ default: m.EvolutionChoiceModal })))
 
 type Screen = 'title' | 'starter' | 'map' | 'rpg-battle' | 'free-arena'
 type BagMode = 'bag' | 'shop' | 'battle-catch' | null

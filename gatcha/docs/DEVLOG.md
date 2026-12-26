@@ -1368,3 +1368,18 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 ![Döngü Koruması & Önbellek Temizle Ekranı — Cyber (v0.56)](devlog-assets/v0.56/mandatory-update-loopguard-cyber.png)
 
 ![Savaş İçi Ertelemeli Güncelleme Şeridi — Pastel (v0.56)](devlog-assets/v0.56/battle-deferred-update-banner-pastel.png)
+
+
+---
+
+## v0.57 — Eski Chunk (Dynamic Import) Otomatik Kurtarma & Güvenli Yenileme (26.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* Oyuncu eski bir sekmede açıkken (ör. `v0.55`) yeni sürüm (`v0.56`) yayınlandığında, lider zaferi sonrası `SeasonSummary-<eski-hash>.js` gibi silinmiş bir lazy modül istenince `TypeError: Failed to fetch dynamically imported module` hatası `GameErrorBoundary` hata ekranına düşüyordu.
+  - *Ne oldu:*
+    - **`lazyWithRetry` (`src/utils/lazyWithRetry.ts`, `lazyWithRetry.test.ts`):** `main.tsx`, `App.tsx`, `GlobalModals.tsx` ve `OverworldMapView.tsx` içindeki **tüm 21 `React.lazy` çağrısı** `lazyWithRetry` ile değiştirildi. Dinamik modül yükleme hatasında (`Failed to fetch dynamically imported module`, `Importing a module script failed`, `ChunkLoadError` vb.) önce 250 ms sonra 1 kez yeniden dener; yine eski hash 404 ise `registerBeforeChunkReload` üzerinden ilerlemeyi kaydedip (`flushSave`) 90 sn döngü korumasıyla kabuk önbelleğini temizleyip sayfayı otomatik yeniler.
+    - **Akıllı `GameErrorBoundary` (`src/main.tsx`):** Bir chunk hatası yine de hata sınırına ulaşırsa otomatik kurtarmayı tetikler (yanlış pozitif JS hata telemetrisi atmaz) ve döngü koruması devredeyse kırmızı `TypeError` yerine *"Yeni Oyun Sürümü Yayınlandı · İlerlemen güvenle kaydedildi"* kurtarma kartını gösterir.
+    - **`LiveUpdateGuard` (`src/components/LiveUpdateGuard.tsx`):** `unhandledrejection` chunk hatalarını da yakalayarak kayıt + otomatik yenileme başlatır.
+- **Önemli notlar:**
+  - Kayıt uyumluluğu **%100 korunmuştur** (`SAVE_SCHEMA_VERSION = 3`); `APP_VERSION` `v0.57` yapıldı.
+  - Doğrulama: `npm run check` (**75 test dosyası / 847 test geçti**, 0 TS/ESLint hatası) ve `VITE_BASE_PATH=/ npm run build` hatasız geçti.

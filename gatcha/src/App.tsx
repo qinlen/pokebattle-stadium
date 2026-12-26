@@ -1,4 +1,5 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazyWithRetry } from './utils/lazyWithRetry'
 import { menuIsOpen, useMenuLayer } from './hooks/useMenuLayer'
 import { useDailySummon } from './hooks/useDailySummon'
 import { SummonReveal } from './components/SummonReveal'
@@ -7,8 +8,8 @@ import { LiveUpdateGuard } from './components/LiveUpdateGuard'
 import { telemetry } from './services/telemetry'
 import { checkAdminAccess } from './services/adminService'
 import { claimPlayerGift, fetchActiveAnnouncements, fetchPlayerGifts, type GameAnnouncement, type PlayerGift } from './services/liveOps'
-const AdminPanel = lazy(() => import('./components/admin/AdminPanel').then(m => ({ default: m.AdminPanel })))
-const SeasonSummary = lazy(() => import('./components/SeasonSummary').then(m => ({ default: m.SeasonSummary })))
+const AdminPanel = lazyWithRetry(() => import('./components/admin/AdminPanel').then(m => ({ default: m.AdminPanel })))
+const SeasonSummary = lazyWithRetry(() => import('./components/SeasonSummary').then(m => ({ default: m.SeasonSummary })))
 import { buildSeasonReport, type SeasonReport } from './utils/seasonReport'
 import { restoreCollectedLoot, type FieldLoot } from './data/fieldLoot'
 import type { BerryBush, FishingSpot } from './data/fieldExtras'
@@ -42,10 +43,10 @@ import {
   type HatchedEggResult,
   type MysteryEgg,
 } from './utils/eggIncubator'
-const EggHatchModal = lazy(() => import('./components/EggHatchModal').then(m => ({ default: m.EggHatchModal })))
+const EggHatchModal = lazyWithRetry(() => import('./components/EggHatchModal').then(m => ({ default: m.EggHatchModal })))
 import { BondCameoOverlay } from './components/BondCameoOverlay'
-const ApexTowerModal = lazy(() => import('./components/ApexTowerModal').then(m => ({ default: m.ApexTowerModal })))
-const TrainerCardModal = lazy(() => import('./components/TrainerCardModal').then(m => ({ default: m.TrainerCardModal })))
+const ApexTowerModal = lazyWithRetry(() => import('./components/ApexTowerModal').then(m => ({ default: m.ApexTowerModal })))
+const TrainerCardModal = lazyWithRetry(() => import('./components/TrainerCardModal').then(m => ({ default: m.TrainerCardModal })))
 import {
   applyTowerRelicsToParty,
   buildTowerTeam,
@@ -105,8 +106,8 @@ import {
   type RoamingLegendState,
 } from './utils/worldEvents'
 import { bond as partnerBond } from './utils/partner'
-const EndingCeremony = lazy(() => import('./components/EndingCeremony').then(m => ({ default: m.EndingCeremony })))
-const WatchModal = lazy(() => import('./components/WatchModal').then(m => ({ default: m.WatchModal })))
+const EndingCeremony = lazyWithRetry(() => import('./components/EndingCeremony').then(m => ({ default: m.EndingCeremony })))
+const WatchModal = lazyWithRetry(() => import('./components/WatchModal').then(m => ({ default: m.WatchModal })))
 import { LiveAnnouncer } from './components/LiveAnnouncer'
 import { GlobalModals } from './components/GlobalModals'
 import { levelUpEntry, type LevelUpEntry } from './components/LevelUpSummary'
@@ -153,8 +154,8 @@ import { mapInteractions } from './components/overworld/interactions'
 import { MegaFormChoice } from './components/MegaFormChoice'
 import { StarterLabModal } from './components/StarterLabModal'
 import { useI18n } from './i18n'
-const MapScreen = lazy(() => import('./components/MapScreen').then(m => ({ default: m.MapScreen })))
-const BattleScreen = lazy(() => import('./components/BattleScreen').then(m => ({ default: m.BattleScreen })))
+const MapScreen = lazyWithRetry(() => import('./components/MapScreen').then(m => ({ default: m.MapScreen })))
+const BattleScreen = lazyWithRetry(() => import('./components/BattleScreen').then(m => ({ default: m.BattleScreen })))
 import {
   createPokemonAtLevel,
   evolvePokemonInstance,

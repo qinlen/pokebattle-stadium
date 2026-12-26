@@ -9,6 +9,7 @@ import {
   markAutoReloadAttempt,
   type AssetsUpdateCheckResult,
 } from '../utils/assetPreloader'
+import { isChunkLoadError, recoverFromChunkError, registerBeforeChunkReload } from '../utils/lazyWithRetry'
 
 const POLL_INTERVAL_MS = 120_000
 const FOCUS_THROTTLE_MS = 30_000
@@ -103,6 +104,11 @@ export const LiveUpdateGuard: React.FC<LiveUpdateGuardProps> = ({
 
   // İlk açılış, sekme dönüşü, çevrimiçi olma, 2 dk periyodik kontrol ve chunk yükleme hatası dinleyicileri.
   useEffect(() => {
+    registerBeforeChunkReload(() => { onBeforeReloadRef.current() })
+    return () => registerBeforeChunkReload(null)
+  }, [])
+
+  useEffect(() => {
     if (disabled || import.meta.env.DEV || import.meta.env.MODE === 'test') return
 
     void runCheck(true)
@@ -118,6 +124,12 @@ export const LiveUpdateGuard: React.FC<LiveUpdateGuardProps> = ({
       setForceImmediate(true)
       void runCheck(true)
     }
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      if (!isChunkLoadError(event.reason)) return
+      event.preventDefault()
+      setForceImmediate(true)
+      recoverFromChunkError('unhandled-chunk')
+    }
 
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -128,11 +140,13 @@ export const LiveUpdateGuard: React.FC<LiveUpdateGuardProps> = ({
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('online', onOnline)
     window.addEventListener('vite:preloadError', onPreloadError)
+    window.addEventListener('unhandledrejection', onUnhandledRejection)
     return () => {
       window.clearInterval(intervalId)
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('online', onOnline)
       window.removeEventListener('vite:preloadError', onPreloadError)
+      window.removeEventListener('unhandledrejection', onUnhandledRejection)
     }
   }, [disabled, runCheck])
 

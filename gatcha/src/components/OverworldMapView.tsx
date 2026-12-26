@@ -4,7 +4,8 @@ import './overworld/Exploration.css'
 import { ItemIcon } from './ItemIcon'
 import { RegionBadge, Altar } from './AdventureArt'
 import { useMenuLayer } from '../hooks/useMenuLayer'
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazyWithRetry } from '../utils/lazyWithRetry'
 import {
   ArrowLeftCircle, ArrowLeftRight, Monitor, Award, Heart, ShoppingBag, DoorOpen, Star,
   Cherry,
@@ -66,7 +67,7 @@ import { FieldPanel, type FieldDetail } from './overworld/FieldPanel'
 import { localClues, stories as fieldStories, type StoryLog, type StoryStage } from '../data/fieldStories'
 import { lootForRegion, type FieldLoot } from '../data/fieldLoot'
 import { backPortalFor, berriesForRegion, fishingSpotFor, type BerryBush, type FishingSpot } from '../data/fieldExtras'
-const FishingModal = lazy(() => import('./FishingModal').then(m => ({ default: m.FishingModal })))
+const FishingModal = lazyWithRetry(() => import('./FishingModal').then(m => ({ default: m.FishingModal })))
 import type { ReelGrade } from '../utils/fishingChain'
 import { recipeById, type ActiveCampBuff, type BerryPouch, type CampBuffId } from '../utils/campCooking'
 import type { MysteryEgg } from '../utils/eggIncubator'
