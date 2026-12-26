@@ -84,13 +84,18 @@ import {
   type BondComboPlan,
 } from './utils/bondCombo'
 import {
+  consumeOutbreakEncounter,
   currentMassOutbreak,
   instantiateRoamingLegend,
   relocateRoamingLegend,
+  resolveOutbreakOutcome,
+  restoreOutbreakProgress,
   restoreRoamingLegend,
   ROAMING_MIN_BADGES,
   rollOutbreakEncounter,
   spawnRoamingLegend,
+  syncOutbreakProgress,
+  type OutbreakProgress,
   type RoamingLegendState,
 } from './utils/worldEvents'
 import { bond as partnerBond } from './utils/partner'
@@ -613,6 +618,9 @@ function AppInner({
   const [fishingBestChain, setFishingBestChain] = useState<number>(() => saved?.fishingBestChain ?? 0)
   const [eggs, setEggs] = useState<MysteryEgg[]>(() => restoreEggs(saved?.eggs))
   const [eggsHatched, setEggsHatched] = useState<number>(() => saved?.eggsHatched ?? 0)
+  const [outbreakProgress, setOutbreakProgress] = useState<OutbreakProgress | null>(() => restoreOutbreakProgress(saved?.outbreakProgress))
+  const [outbreakTick, setOutbreakTick] = useState(0)
+  const outbreakResolvedRef = useRef(false)
   const [roamingLegend, setRoamingLegend] = useState<RoamingLegendState | null>(() => restoreRoamingLegend(saved?.roamingLegend))
   const [tower, setTower] = useState<ApexTowerState>(() => restoreTowerState(saved?.tower))
   const [towerOpen, setTowerOpen] = useState(false)
@@ -816,6 +824,7 @@ function AppInner({
       fishingBestChain,
       eggs,
       eggsHatched,
+      outbreakProgress,
       roamingLegend,
       tower,
       research,
@@ -892,6 +901,7 @@ function AppInner({
     fishingBestChain,
     eggs,
     eggsHatched,
+    outbreakProgress,
     roamingLegend,
     tower,
     research,
@@ -1526,6 +1536,7 @@ function AppInner({
     setFishingBestChain(0)
     setEggs([])
     setEggsHatched(0)
+    setOutbreakProgress(null)
     setRoamingLegend(null)
     setTower({ ...EMPTY_TOWER_STATE })
     setTowerPendingRelic(false)
@@ -2078,10 +2089,24 @@ function AppInner({
     () => WORLD_REGIONS.filter((_reg, idx) => idx === 0 || regionGate(WORLD_REGIONS[idx - 1], badges).unlocked).map(r => r.id),
     [badges],
   )
+  useEffect(() => {
+    const id = window.setInterval(() => setOutbreakTick(t => t + 1), 30_000)
+    return () => window.clearInterval(id)
+  }, [])
+
   const activeOutbreak = useMemo(
     () => currentMassOutbreak(Date.now(), unlockedRegionIds),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [unlockedRegionIds, currentRegionId],
+    [unlockedRegionIds, currentRegionId, outbreakTick],
+  )
+  useEffect(() => {
+    const delay = Math.max(1000, activeOutbreak.endsAt - Date.now() + 250)
+    const timer = window.setTimeout(() => setOutbreakTick(t => t + 1), delay)
+    return () => window.clearTimeout(timer)
+  }, [activeOutbreak.endsAt])
+  const currentOutbreakProgress = useMemo(
+    () => syncOutbreakProgress(outbreakProgress, activeOutbreak),
+    [outbreakProgress, activeOutbreak],
   )
 
   const handleHuntOutbreak = useCallback(() => {
@@ -2090,8 +2115,16 @@ function AppInner({
       return
     }
     if (encounterLocked.current) return
+    const progress = syncOutbreakProgress(outbreakProgress, activeOutbreak)
+    if (progress.remaining <= 0) {
+      setMapBanner('🔥 Bu bölgedeki sürü dağıldı. Yeni sürü sonraki 30 dakikalık döngüde belirecek.')
+      return
+    }
+    setOutbreakProgress(consumeOutbreakEncounter(progress, activeOutbreak))
+    outbreakResolvedRef.current = false
     const teamLevel = Math.max(...rpgParty.filter(m => !m.fainted).map(m => m.level))
-    const { pokemon, isAlpha } = rollOutbreakEncounter(activeOutbreak, teamLevel, tower.shinyCharm)
+    const { pokemon, isAlpha } = rollOutbreakEncounter(activeOutbreak, teamLevel, tower.shinyCharm, Math.random, progress.chain)
+    const chainNote = progress.chain > 0 ? ` · Zincir ×${progress.chain}` : ''
     setSpecialKind(null)
     setWildProgress(step => step === 'start' ? 'seen' : step)
     const preset: OpponentPreset = {
@@ -2099,8 +2132,8 @@ function AppInner({
       name: `${isAlpha ? 'Alfa ' : 'Sürü '}${pokemon.shiny ? 'Shiny ' : ''}${pokemon.name}`,
       title: isAlpha ? 'Alfa Lideri' : 'Bölge Sürüsü',
       quote: isAlpha
-        ? `🔥 Sürünün parlayan Alfa lideri ${pokemon.name} (Lv.${pokemon.level}) önüne çıktı!`
-        : `🔥 ${activeOutbreak.regionName} sürüsünden ${pokemon.shiny ? '✦ Shiny ' : ''}${pokemon.name} (Lv.${pokemon.level}) belirdi!`,
+        ? `🔥 Sürünün parlayan Alfa lideri ${pokemon.name} (Lv.${pokemon.level}) önüne çıktı!${chainNote}`
+        : `🔥 ${activeOutbreak.regionName} sürüsünden ${pokemon.shiny ? '✦ Shiny ' : ''}${pokemon.name} (Lv.${pokemon.level}) belirdi!${chainNote}`,
       avatarType: 'rick',
       defaultDifficulty: isAlpha ? 'Pro' : 'Easy',
       team: [],
@@ -2116,7 +2149,7 @@ function AppInner({
       preset,
       isAlpha ? 'Pro' : 'Easy',
     )
-  }, [activeOutbreak, currentRegion.id, currentRegion.name, rpgParty, startRpgEncounter, tower.shinyCharm])
+  }, [activeOutbreak, currentRegion.id, currentRegion.name, outbreakProgress, rpgParty, startRpgEncounter, tower.shinyCharm])
 
   const handleHuntRoaming = useCallback(() => {
     if (!roamingLegend || roamingLegend.caught || roamingLegend.regionId !== currentRegion.id) return
@@ -3043,6 +3076,10 @@ function AppInner({
         setCapturedBall(ball)
         setResearch(prev => recordResearchEvent(prev, target.speciesId, 'caught'))
         setWildProgress('caught')
+        if (opponent.id.startsWith('outbreak-') && !outbreakResolvedRef.current) {
+          outbreakResolvedRef.current = true
+          setOutbreakProgress(prev => resolveOutbreakOutcome(syncOutbreakProgress(prev, activeOutbreak), activeOutbreak, 'caught'))
+        }
         closeWild(target.uid)
 
         const capturedMon: PokemonInstance = {
@@ -3137,7 +3174,9 @@ function AppInner({
     },
     [
       appendLog,
+      activeOutbreak,
       campBuff,
+      opponent.id,
       trainerPerks.catchBonusPct,
       emitVfx,
       takeFoeTurn,
@@ -3999,6 +4038,10 @@ function AppInner({
         setSeasonRegion(rpgEncounter.regionId)
       }
       if (rpgEncounter.kind === 'wild') {
+        if (opponent.id.startsWith('outbreak-') && !outbreakResolvedRef.current) {
+          outbreakResolvedRef.current = true
+          setOutbreakProgress(prev => resolveOutbreakOutcome(syncOutbreakProgress(prev, activeOutbreak), activeOutbreak, 'victory'))
+        }
         closeWild(finalFoeTeam[0].uid)
         const markKind = markFromElements(playerElements.current)
         if (markKind) {
@@ -4474,6 +4517,10 @@ function AppInner({
     setGauntletRelics([])
     setGauntletDraftOpen(false)
     if (isRpgBattle && phase === 'DEFEAT') {
+      if (opponent.id.startsWith('outbreak-') && !outbreakResolvedRef.current) {
+        outbreakResolvedRef.current = true
+        setOutbreakProgress(prev => resolveOutbreakOutcome(syncOutbreakProgress(prev, activeOutbreak), activeOutbreak, 'defeat'))
+      }
       setMapBanner(defeatMessage.current)
       const boss = rpgEncounter?.kind === 'boss' && rpgEncounter.npcId
       const hint = logs.slice().reverse().find(log => log.rematchHint)?.rematchHint
@@ -4494,7 +4541,18 @@ function AppInner({
       setWinStreak(0)
       leaveWild(foeActive)
       setRpgParty(playerTeam.map(m => persistentForm(m, rpgParty)))
-      setMapBanner(['Haritaya döndün · Takım iyileşmedi', battleReceipt(startingStock.current, spent.current, startingParty.current, playerTeam)].filter(Boolean).join(' · '))
+      const isOutbreakFlee = opponent.id.startsWith('outbreak-') && !outbreakResolvedRef.current
+      if (isOutbreakFlee) {
+        outbreakResolvedRef.current = true
+        const hadChain = syncOutbreakProgress(outbreakProgress, activeOutbreak).chain > 0
+        setOutbreakProgress(prev => resolveOutbreakOutcome(syncOutbreakProgress(prev, activeOutbreak), activeOutbreak, 'fled'))
+        const fleeMsg = hadChain
+          ? 'Sürüden kaçtın · 1 hak eksildi ve sürü zinciri sıfırlandı'
+          : 'Sürüden kaçtın · Sürüden 1 birey ürküp dağıldı'
+        setMapBanner([fleeMsg, battleReceipt(startingStock.current, spent.current, startingParty.current, playerTeam)].filter(Boolean).join(' · '))
+      } else {
+        setMapBanner(['Haritaya döndün · Takım iyileşmedi', battleReceipt(startingStock.current, spent.current, startingParty.current, playerTeam)].filter(Boolean).join(' · '))
+      }
     }
     setRpgEncounter(null)
     setBattleOutcome(null)
@@ -4548,6 +4606,7 @@ function AppInner({
     setFishingBestChain(0)
     setEggs([])
     setEggsHatched(0)
+    setOutbreakProgress(null)
     setRoamingLegend(null)
     setTower({ ...EMPTY_TOWER_STATE })
     setTowerPendingRelic(false)
@@ -4965,6 +5024,7 @@ function AppInner({
             onAdoptEgg: handleAdoptEgg,
             onHatchEgg: handleHatchEgg,
             outbreak: activeOutbreak,
+            outbreakProgress: currentOutbreakProgress,
             roamingLegend,
             onHuntOutbreak: handleHuntOutbreak,
             onHuntRoaming: handleHuntRoaming,

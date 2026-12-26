@@ -81,7 +81,14 @@ import {
   type PcSortKey,
 } from '../utils/pcBoxFilter'
 import type { EncounterTier, PokemonType } from '../types/battle'
-import type { MassOutbreak, RoamingLegendState } from '../utils/worldEvents'
+import {
+  OUTBREAK_MAX_ENCOUNTERS,
+  formatOutbreakRemaining,
+  outbreakChainBonuses,
+  type MassOutbreak,
+  type OutbreakProgress,
+  type RoamingLegendState,
+} from '../utils/worldEvents'
 import { chanceLabel, encountersFor } from '../data/encounters'
 import { trainerConversation } from '../data/trainerDialogue'
 import { TileGround } from './overworld/TileGround'
@@ -140,6 +147,7 @@ interface OverworldMapViewProps {
   onAdoptEgg?: () => boolean
   onHatchEgg?: (eggId: string) => void
   outbreak?: MassOutbreak | null
+  outbreakProgress?: OutbreakProgress | null
   roamingLegend?: RoamingLegendState | null
   onHuntOutbreak?: () => void
   onHuntRoaming?: () => void
@@ -516,6 +524,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   onAdoptEgg,
   onHatchEgg,
   outbreak = null,
+  outbreakProgress = null,
   roamingLegend = null,
   onHuntOutbreak,
   onHuntRoaming,
@@ -595,6 +604,14 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
 
   const { lang, t } = useI18n()
   const [regionMenu, setRegionMenu] = useState(false)
+  const [outbreakNow, setOutbreakNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!outbreak) return
+    setOutbreakNow(Date.now())
+    const id = window.setInterval(() => setOutbreakNow(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [outbreak])
+  const outbreakCountdown = outbreak ? formatOutbreakRemaining(outbreak.endsAt, outbreakNow) : ''
   const [overview, setOverview] = useState(false)
   const [showControls, setShowControls] = useState(() => window.matchMedia('(any-pointer: coarse)').matches)
   const [conversation, setConversation] = useState<{ npc: MapNpc; visit: number; defeated: boolean } | null>(null)
@@ -959,9 +976,18 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                         <RegionBadge id={reg.badgeId} name={reg.badgeName} earned={badges.includes(reg.badgeId)} />
                         <span className="text-left">
                           {reg.order}. {reg.name}
-                          {outbreak?.regionId === reg.id && (
-                            <small className="block text-[11px] font-bold text-amber-500">🔥 {lang === 'en' ? 'Outbreak' : 'Sürü'}: {outbreak.speciesName}</small>
-                          )}
+                          {outbreak?.regionId === reg.id && (() => {
+                            const rem = outbreakProgress?.slot === outbreak.slot ? outbreakProgress.remaining : OUTBREAK_MAX_ENCOUNTERS
+                            return rem > 0 ? (
+                              <small className="block text-[11px] font-bold text-amber-500">
+                                🔥 {lang === 'en' ? 'Outbreak' : 'Sürü'}: {outbreak.speciesName} ({rem}/{OUTBREAK_MAX_ENCOUNTERS} · {outbreakCountdown})
+                              </small>
+                            ) : (
+                              <small className="block text-[11px] font-semibold opacity-70">
+                                🔥 {lang === 'en' ? 'Outbreak dispersed' : 'Sürü dağıldı'} (0/{OUTBREAK_MAX_ENCOUNTERS} · {outbreakCountdown})
+                              </small>
+                            )
+                          })()}
                           {roamingLegend && !roamingLegend.caught && roamingLegend.regionId === reg.id && (
                             <small className="block text-[11px] font-bold text-violet-400">✦ Gezgin Efsanevi Gölgesi</small>
                           )}
@@ -1189,11 +1215,26 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                 const closest = [...eggs].sort((a, b) => (b.stepsDone / b.stepsRequired) - (a.stepsDone / a.stepsRequired))[0]
                 return <span className="field-chip" data-egg-progress-banner>🥚 {closest.stepsDone}/{closest.stepsRequired} adım</span>
               })()}
-              {outbreak?.regionId === region.id && onHuntOutbreak && (
-                <button type="button" className="field-repair" onClick={onHuntOutbreak} data-outbreak-banner>
-                  🔥 {lang === 'en' ? 'Outbreak' : 'Sürü'}: {outbreak.speciesName} (×3 Shiny)
-                </button>
-              )}
+              {outbreak?.regionId === region.id && onHuntOutbreak && (() => {
+                const rem = outbreakProgress?.slot === outbreak.slot ? outbreakProgress.remaining : OUTBREAK_MAX_ENCOUNTERS
+                const chain = outbreakProgress?.slot === outbreak.slot ? outbreakProgress.chain : 0
+                const bonus = outbreakChainBonuses(outbreak, chain)
+                if (rem <= 0) {
+                  return (
+                    <span className="field-chip opacity-75" data-outbreak-banner data-outbreak-dispersed>
+                      🔥 {lang === 'en' ? 'Outbreak dispersed' : 'Sürü dağıldı'} · 0/{OUTBREAK_MAX_ENCOUNTERS} · {lang === 'en' ? 'Next' : 'Yeni sürü'}: {outbreakCountdown}
+                    </span>
+                  )
+                }
+                const title = lang === 'en'
+                  ? `Quota: ${rem}/${OUTBREAK_MAX_ENCOUNTERS}. Defeating or catching raises your chain (up to ×6 Shiny & higher Alpha chance). Fleeing consumes 1 charge and resets the chain. Next outbreak in ${outbreakCountdown}.`
+                  : `Kota: ${rem}/${OUTBREAK_MAX_ENCOUNTERS}. Yenmek veya yakalamak zinciri büyütür (×6 Shiny ve daha yüksek Alfa şansına kadar). Kaçmak 1 hak eksiltir ve zinciri sıfırlar. Yeni sürüye kalan süre: ${outbreakCountdown}.`
+                return (
+                  <button type="button" className="field-repair" onClick={onHuntOutbreak} data-outbreak-banner title={title}>
+                    🔥 {lang === 'en' ? 'Outbreak' : 'Sürü'}: {outbreak.speciesName} · {rem}/{OUTBREAK_MAX_ENCOUNTERS} (×{bonus.shinyMultiplier} Shiny{chain > 0 ? ` · ${lang === 'en' ? 'Chain' : 'Zincir'} ×${chain}` : ''}) · ⏱ {outbreakCountdown}
+                  </button>
+                )
+              })()}
               {roamingLegend && !roamingLegend.caught && roamingLegend.regionId === region.id && onHuntRoaming && (
                 <button type="button" className="field-repair" onClick={onHuntRoaming} data-roaming-banner>
                   ✦ Gezgin Gölge ({Math.round((roamingLegend.currentHp / roamingLegend.maxHp) * 100)}%)

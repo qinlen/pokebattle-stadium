@@ -20,7 +20,7 @@ import { restoreMastery, type MasteryRecord } from './mastery'
 import { restoreWatch, type WatchState } from './watch'
 import { restoreBerryPouch, restoreCampBuff, type ActiveCampBuff, type BerryPouch } from './campCooking'
 import { restoreEggs, type MysteryEgg } from './eggIncubator'
-import { restoreRoamingLegend, type RoamingLegendState } from './worldEvents'
+import { restoreOutbreakProgress, restoreRoamingLegend, type OutbreakProgress, type RoamingLegendState } from './worldEvents'
 import { restoreTowerState, type ApexTowerState } from './apexTower'
 import { restoreClaimedSecretShrines, restoreResearch, type ResearchRecord } from './pokedexResearch'
 import { restoreTeamPresets, type TeamPreset } from './teamPresets'
@@ -101,6 +101,7 @@ export interface PersistedRpg {
   fishingBestChain?: number
   eggs?: MysteryEgg[]
   eggsHatched?: number
+  outbreakProgress?: OutbreakProgress | null
   roamingLegend?: RoamingLegendState | null
   tower?: ApexTowerState
   research?: ResearchRecord
@@ -163,6 +164,7 @@ export function migrateSave(parsed: PersistedRpg): PersistedRpg | null {
     fishingBestChain: Number.isSafeInteger(parsed.fishingBestChain) && parsed.fishingBestChain! > 0 ? parsed.fishingBestChain : 0,
     eggs: restoreEggs(parsed.eggs),
     eggsHatched: Number.isSafeInteger(parsed.eggsHatched) && parsed.eggsHatched! > 0 ? parsed.eggsHatched : 0,
+    outbreakProgress: restoreOutbreakProgress(parsed.outbreakProgress),
     roamingLegend: restoreRoamingLegend(parsed.roamingLegend),
     tower: restoreTowerState(parsed.tower),
     research: restoreResearch(parsed.research),

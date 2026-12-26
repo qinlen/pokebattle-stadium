@@ -5,6 +5,7 @@ import { WORLD_REGIONS } from '../data/worldMaps'
 import { rollWildIvs } from './pokemonStats'
 
 export interface MassOutbreak {
+  slot: number
   regionId: string
   regionName: string
   speciesId: string
@@ -14,6 +15,14 @@ export interface MassOutbreak {
   endsAt: number
 }
 
+export interface OutbreakProgress {
+  slot: number
+  remaining: number
+  chain: number
+  fled: number
+}
+
+export const OUTBREAK_MAX_ENCOUNTERS = 10
 const OUTBREAK_WINDOW_MS = 30 * 60_000
 
 const OUTBREAK_POOL: ReadonlyArray<{ regionId: string; species: readonly string[] }> = [
@@ -38,6 +47,7 @@ export function currentMassOutbreak(now = Date.now(), unlockedRegionIds?: readon
   const region = WORLD_REGIONS.find(r => r.id === pickedRegion.regionId) ?? WORLD_REGIONS[0]
 
   return {
+    slot,
     regionId: region.id,
     regionName: region.name,
     speciesId,
@@ -48,6 +58,103 @@ export function currentMassOutbreak(now = Date.now(), unlockedRegionIds?: readon
   }
 }
 
+export function formatOutbreakRemaining(endsAt: number, now = Date.now()): string {
+  const totalSec = Math.max(0, Math.ceil((endsAt - now) / 1000))
+  const mins = Math.floor(totalSec / 60)
+  const secs = totalSec % 60
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+}
+
+export function createOutbreakProgress(slot: number): OutbreakProgress {
+  return {
+    slot,
+    remaining: OUTBREAK_MAX_ENCOUNTERS,
+    chain: 0,
+    fled: 0,
+  }
+}
+
+export function syncOutbreakProgress(
+  progress: OutbreakProgress | null | undefined,
+  outbreak: MassOutbreak,
+): OutbreakProgress {
+  if (!progress || progress.slot !== outbreak.slot) {
+    return createOutbreakProgress(outbreak.slot)
+  }
+  return {
+    slot: outbreak.slot,
+    remaining: Math.max(0, Math.min(OUTBREAK_MAX_ENCOUNTERS, Math.floor(progress.remaining))),
+    chain: Math.max(0, Math.min(OUTBREAK_MAX_ENCOUNTERS, Math.floor(progress.chain))),
+    fled: Math.max(0, Math.floor(progress.fled)),
+  }
+}
+
+export function restoreOutbreakProgress(raw: unknown): OutbreakProgress | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const r = raw as Partial<OutbreakProgress>
+  if (
+    !Number.isSafeInteger(r.slot) || r.slot! < 0 ||
+    !Number.isSafeInteger(r.remaining) || r.remaining! < 0 || r.remaining! > OUTBREAK_MAX_ENCOUNTERS ||
+    !Number.isSafeInteger(r.chain) || r.chain! < 0 || r.chain! > OUTBREAK_MAX_ENCOUNTERS ||
+    !Number.isSafeInteger(r.fled) || r.fled! < 0
+  ) {
+    return null
+  }
+  return {
+    slot: r.slot!,
+    remaining: r.remaining!,
+    chain: r.chain!,
+    fled: r.fled!,
+  }
+}
+
+export function outbreakChainBonuses(
+  outbreak: MassOutbreak,
+  chain: number,
+): { shinyMultiplier: number; alphaChance: number } {
+  const safeChain = Math.max(0, Math.min(OUTBREAK_MAX_ENCOUNTERS, Math.floor(chain)))
+  return {
+    shinyMultiplier: outbreak.shinyMultiplier + Math.min(3, Math.floor(safeChain / 2)),
+    alphaChance: Math.min(0.42, Number((outbreak.alphaChance + safeChain * 0.025).toFixed(4))),
+  }
+}
+
+export function consumeOutbreakEncounter(
+  progress: OutbreakProgress,
+  outbreak: MassOutbreak,
+): OutbreakProgress {
+  const synced = syncOutbreakProgress(progress, outbreak)
+  return {
+    ...synced,
+    remaining: Math.max(0, synced.remaining - 1),
+  }
+}
+
+export function resolveOutbreakOutcome(
+  progress: OutbreakProgress,
+  outbreak: MassOutbreak,
+  outcome: 'victory' | 'caught' | 'fled' | 'defeat',
+): OutbreakProgress {
+  const synced = syncOutbreakProgress(progress, outbreak)
+  if (outcome === 'victory' || outcome === 'caught') {
+    return {
+      ...synced,
+      chain: Math.min(OUTBREAK_MAX_ENCOUNTERS, synced.chain + 1),
+    }
+  }
+  if (outcome === 'fled') {
+    return {
+      ...synced,
+      chain: 0,
+      fled: synced.fled + 1,
+    }
+  }
+  return {
+    ...synced,
+    chain: 0,
+  }
+}
+
 const STAT_KEYS: (keyof BaseStats)[] = ['hp', 'atk', 'def', 'spa', 'spd', 'spe']
 
 export function rollOutbreakEncounter(
@@ -55,10 +162,12 @@ export function rollOutbreakEncounter(
   level: number,
   shinyCharm = false,
   rand = Math.random,
+  chain = 0,
 ): { pokemon: PokemonInstance; isAlpha: boolean } {
   const tpl = findPokedexTemplate(outbreak.speciesId)
-  const isAlpha = rand() < outbreak.alphaChance
-  const shiny = rand() < (outbreak.shinyMultiplier * (shinyCharm ? 2 : 1)) / SHINY_ODDS
+  const bonuses = outbreakChainBonuses(outbreak, chain)
+  const isAlpha = rand() < bonuses.alphaChance
+  const shiny = rand() < (bonuses.shinyMultiplier * (shinyCharm ? 2 : 1)) / SHINY_ODDS
   const ivs = rollWildIvs(tpl?.baseStats, shiny)
   if (isAlpha) {
     const keys = [...STAT_KEYS]

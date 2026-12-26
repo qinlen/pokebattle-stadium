@@ -1221,3 +1221,30 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 ![Kaynak Ön-Yükleme Kartı — Cyber (v0.51)](devlog-assets/v0.51/updater-preload-cyber.png)
 
 ![Yeni Güncelleme Hazır Kartı — Pastel (v0.51)](devlog-assets/v0.51/updater-update-pastel.png)
+
+
+---
+
+## v0.52 — Sürü Akını Kotası, Zincir Bonusu & Kaçma Cezası (26.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* 30 dakikalık Sürü Akını sırasında oyuncu butona sınırsız kez tıklayıp Shiny/Alfa çıkmadığında savaştan kaçarak sıfır emekle Shiny (`×3` / `×6`) ve Alfa (`%22`, `3×31 IV`) farmlayabiliyordu.
+  - *Ne oldu:*
+    - **10 Bireylik Sürü Kotası (`src/utils/worldEvents.ts`):** Her 30 dakikalık sürü penceresi (`slot`) için `OUTBREAK_MAX_ENCOUNTERS = 10` kotası getirildi. `OutbreakProgress` (`slot`, `remaining`, `chain`, `fled`) savaşa girildiği anda `consumeOutbreakEncounter` ile 1 düşürülür (yenileme ile hak iadesi engellendi) ve yeni 30 dakikalık pencerede otomatik sıfırlanır.
+    - **Zincir Bonusu & Kaçma Cezası (`src/utils/worldEvents.ts`, `src/App.tsx`):** Sürüden Pokémon **yenmek veya yakalamak** zinciri büyütür; Shiny çarpanı `×3 → ×6`, Alfa şansı `%22 → %42` bandına yükselir. **Kaçmak** 1 hakkı tüketir, `fled` sayacını artırır ve zinciri sıfırlar (harita bildiriminde açıklanır). **Yenilgi** de zinciri sıfırlar. Tüm çıkış yolları `outbreakResolvedRef` ile tek seferlik çözümlenir.
+    - **Kayıt Uyumluluğu (`src/utils/saveSchema.ts`):** İsteğe bağlı `outbreakProgress` alanı `migrateSave` üzerinden doğrulanarak kaydedilir/yüklenir; `SAVE_SCHEMA_VERSION` değişmedi.
+    - **Harita Arayüzü, Canlı Geri Sayım, Rehber & Sürüm (`OverworldMapView.tsx`, `App.tsx`, `GameGuideModal.tsx`, `appVersion.ts`):** Bölge menüsü ve `[data-outbreak-banner]` butonu kalan kota, güncel Shiny çarpanı, aktif zincir ve bir sonraki 30 dakikalık sürü penceresine kalan canlı `MM:SS` geri sayımını (`⏱ MM:SS`) gösterir; kota `0/10` olduğunda tıklanamayan `🔥 Sürü dağıldı · 0/10 · Yeni sürü: MM:SS` etiketi (`[data-outbreak-dispersed]`) çıkar. `formatOutbreakRemaining` yardımcısıyla 1 saniyede bir güncellenir ve `endsAt` anında `outbreakTick` üzerinden sürü otomatik yenilenir. Oyun rehberi güncellendi, `APP_VERSION` `v0.52` yapıldı.
+- **Önemli notlar:**
+  - Doğrulama:
+    - `npm run check`: **73 test dosyası / 838 test geçti**, `tsc --noEmit` ve `eslint .` 0 hata (tek `react-hooks/exhaustive-deps` uyarısı `activeOutbreak` ve `opponent.id` eklenerek giderildi).
+    - `npm run build`: hatasız geçti.
+    - Playwright (`scripts/v052-outbreak-quota-check.mjs`): `ok: true`, 0 konsol/sayfa hatası; `10/10 · ⏱ 23:43 → 9/10 · ⏱ 23:39` kaçış düşüşü, `remaining: 9 / fled: 1 / chain: 0` kaydı, `4/10 · ×6 Shiny · Zincir ×6 · ⏱ 23:38` → kaçışta `3/10 · ×3 Shiny · ⏱ 23:37` ve `"sürü zinciri sıfırlandı"` uyarısı, `0/10 · Yeni sürü: 23:35` dağıldı durumu doğrulandı.
+- **Görseller:**
+
+![Sürü Akını 10/10 · ×3 Shiny — Pastel (v0.52)](devlog-assets/v0.52/outbreak-active-pastel.png)
+
+![Sürü Akını 10/10 · ×3 Shiny — Cyber (v0.52)](devlog-assets/v0.52/outbreak-active-cyber.png)
+
+![Sürü Akını Zincir Bonusu 4/10 · ×6 Shiny · Zincir ×6 — Pastel (v0.52)](devlog-assets/v0.52/outbreak-chain-pastel.png)
+
+![Sürü Dağıldı 0/10 — Cyber (v0.52)](devlog-assets/v0.52/outbreak-dispersed-cyber.png)
