@@ -94,6 +94,7 @@
 }
 .summon-banners em { margin-left: 2px; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-style: normal; font-weight: 850; letter-spacing: .04em; background: #ffffff1f; }
 .summon-banners button[data-banner="crystal"][aria-pressed=true] em { background: #2b175633; }
+.summon-banners button[data-banner="orb"][aria-pressed=true] em { background: #052e2b2b; }
 .summon-banners i { width: 6px; height: 6px; background: #77ffe2; border-radius: 50%; box-shadow: 0 0 10px #59f8cf; }
 .summon-banners .item-icon { width: 21px; height: 21px; }
 .summon-scene {
@@ -106,11 +107,6 @@
 .summon-mode-badge {
   position: absolute; top: 12px; left: 12px; z-index: 1; padding: 5px 11px; border-radius: 999px;
   font-size: 11px; font-weight: 850; letter-spacing: .06em; text-transform: uppercase; backdrop-filter: blur(4px);
-}
-.summon-tier-badge {
-  position: absolute; top: 12px; right: 12px; z-index: 1; padding: 5px 11px; border-radius: 999px;
-  font-size: 10.5px; font-weight: 800; color: #f8fafc; background: #0f172acc; border: 1px solid #ffffff38;
-  backdrop-filter: blur(4px); max-width: 56%; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .summon-hall[data-mode="crystal"] .summon-mode-badge { color: #f3e8ff; background: #6d3fe0cc; border: 1px solid #d8bfff; box-shadow: 0 0 18px #a97bff88; }
 .summon-hall[data-mode="gold"] .summon-mode-badge { color: #3b2405; background: #ffd479e6; border: 1px solid #fff0c2; box-shadow: 0 0 16px #ffb43a55; }
@@ -194,7 +190,62 @@
 .summon-list, .summon-iv { flex: 1; min-height: 0; }
 .summon-list { display: flex; flex-direction: column; }
 .summon-list > div:first-child { background: #09182e; }
-.summon-list > p { margin: 11px 0; }
+.odds-status-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  margin: 10px 0 8px;
+}
+.odds-collapse-all {
+  padding: 3px 9px; border-radius: 8px; font-size: 11px; font-weight: 750;
+  color: var(--accent); background: var(--soft); border: 1px solid var(--rule);
+}
+.odds-collapse-all:hover { filter: brightness(1.12); }
+.odds-accordion {
+  flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+  padding-right: 2px; overscroll-behavior: contain; scrollbar-width: thin;
+}
+.odds-acc-group {
+  border: 1px solid color-mix(in srgb, var(--tier) 42%, var(--rule));
+  border-radius: 13px; background: color-mix(in srgb, var(--tier) 7%, var(--paper));
+  overflow: hidden; flex-shrink: 0; transition: border-color .18s, box-shadow .18s;
+}
+.odds-acc-group[data-open="true"] {
+  border-color: var(--tier);
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--tier) 16%, transparent);
+}
+.odds-acc-group[data-unavailable="true"] { opacity: .48; }
+.odds-acc-head {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 50px; padding: 9px 13px; text-align: left; border-left: 4px solid var(--tier);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tier) 22%, var(--soft)), color-mix(in srgb, var(--tier) 6%, var(--paper)) 78%);
+}
+.odds-acc-head:enabled:hover {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tier) 32%, var(--soft)), color-mix(in srgb, var(--tier) 12%, var(--paper)) 78%);
+}
+.odds-acc-head:disabled { cursor: not-allowed; }
+.odds-acc-left, .odds-acc-right { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.odds-acc-left { flex-wrap: wrap; }
+.odds-acc-right { flex-shrink: 0; }
+.odds-acc-chevron { color: var(--tier); flex-shrink: 0; transition: transform .18s ease; }
+.odds-acc-group[data-open="true"] .odds-acc-chevron { transform: rotate(90deg); }
+.odds-acc-pill {
+  display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+  font-size: 12px; font-weight: 850; background: var(--shade); color: var(--pill-ink);
+  box-shadow: 0 1px 4px #00000033;
+}
+.odds-acc-count { font-size: 12px; font-weight: 650; color: var(--muted); }
+.odds-acc-guarantee {
+  padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 850;
+  background: #f59e0b30; color: #fde68a; border: 1px solid #f59e0b88;
+}
+.odds-acc-pct {
+  font-size: 18px; font-weight: 900; color: var(--shade); letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+}
+.odds-acc-empty-tag { font-size: 11px; font-weight: 700; color: var(--muted); }
+.odds-acc-body {
+  border-top: 1px solid var(--rule); background: var(--paper);
+  max-height: 310px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
 .odds-table, .summon-iv { overflow-y: auto; border: 1px solid var(--rule); border-radius: 13px; scrollbar-gutter: stable; overscroll-behavior: contain; }
 .summon-odds th, .summon-odds td { font-size: 13px; }
 .summon-odds thead th { font-weight: 600; color: #c2d2e4; font-size: 12px; }
@@ -241,6 +292,12 @@
   .summon-tiers { gap: 4px; }
   .summon-tiers span, .summon-tiers small { font-size: 10px; }
   .summon-tiers b { font-size: 17px; }
+  .odds-acc-head { min-height: 44px; padding: 7px 10px; gap: 6px; }
+  .odds-acc-pill { font-size: 11px; padding: 2px 7px; }
+  .odds-acc-count { font-size: 11px; }
+  .odds-acc-pct { font-size: 15px; }
+  .odds-acc-empty-tag { font-size: 10px; }
+  .odds-acc-body { max-height: 260px; }
   .summon-odds th, .summon-odds td, .summon-odds thead th { font-size: 11px; }
   .summon-odds td:last-child, .summon-odds th:last-child { padding-right: 6px; }
   .summon-odds [data-species] th img { width: 29px; height: 29px; }
@@ -289,6 +346,11 @@
 .summon-hall[data-mode="orb"] .summon-thread i { background: linear-gradient(90deg,#14b8a6,#67e8f9,#fde68a); box-shadow: 0 0 10px #2dd4bf66; }
 .summon-hall[data-mode="orb"] .summon-options select { background: #102e3a; border-color: #2b6f78; }
 .summon-hall[data-mode="orb"] .summon-count button[aria-pressed=true] { background: #164e63; color: #ccfbf1; }
+.summon-hall[data-mode="orb"] .summon-odds .odds-title > div,
+.summon-hall[data-mode="orb"] .summon-list > div:first-child { background: #071924; }
+.summon-hall[data-mode="orb"] .summon-odds thead { background: #0f2c38; }
+.summon-hall[data-mode="orb"] .summon-odds tbody tr:hover { background: #153b4a; }
+.summon-hall[data-mode="orb"] .summon-tiers button { background: linear-gradient(0deg,#0c2633, color-mix(in srgb,var(--tier) 22%,#0b202b)); }
 .summon-hall[data-mode="orb"] .summon-mode-badge { color: #052e2b; background: linear-gradient(90deg,#5eead4,#fde68a); border: 1px solid #f0fdfa; box-shadow: 0 0 16px #2dd4bf77; }
 .summon-hall[data-mode="orb"] .summon-action { color: #062c2b; border-color: #ccfbf1; background: linear-gradient(100deg,#99f6e4,#38bdf8 55%,#fde68a); box-shadow: inset 0 2px #fffa,0 3px #0f766e,0 0 24px #2dd4bf55; }
 .summon-banners button[data-banner="orb"] { color: #99f6e4; }
@@ -323,6 +385,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .summon-hall button { transition: none !important; }
+  .summon-hall button, .odds-acc-group, .odds-acc-chevron { transition: none !important; }
   .shard-forge-bar i { transition: none !important; }
 }

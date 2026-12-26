@@ -10,7 +10,7 @@ export const SUMMON_ITEM_META: Record<'summonShard' | 'summonOrb', { name: strin
   },
   summonOrb: {
     name: 'Özel Çağırma Küresi',
-    desc: 'Çağırma Sunağında kristal kalitesinde özel çağırma yapar',
+    desc: 'Çağırma Sunağında kristalden daha yüksek Destansı, Efsanevi, IV ve Shiny oranıyla özel çağırma yapar',
   },
 }
 

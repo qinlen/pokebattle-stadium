@@ -1289,3 +1289,36 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 ![Admin Komuta Merkezi · Güvenlik, Canlı Duyuru & Denetim Günlüğü — Cyber (v0.53)](devlog-assets/v0.53/admin-security-liveops-cyber.png)
 
 ![Admin Komuta Merkezi · Mobil 390×844 Görünümü (v0.53)](devlog-assets/v0.53/admin-overview-mobile.png)
+
+
+---
+
+## v0.54 — Kilitsiz Çağırma Havuzu, Açılır-Kapanır Nadirlik Olasılıkları & Güçlendirilmiş Özel Küre Oranları (26.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* Çağırma Sunağı'nda Destansı ve Efsanevi Pokémon'lar rozet sayısına bağlı 4 kademeli havuz kilidiyle (Çırak / Kaşif / Usta / Tam Zirve) sınırlıydı; Olasılıklar panelindeki Pokémon listesi tek bir nadirliği açık düz tablo olarak gösteriyordu; Özel Çağırma Küresi (`orb`) ise Kristal ile birebir aynı oranları kullanıyordu.
+  - *Ne oldu:*
+    - **Çağırma Kilitleri Tamamen Kaldırıldı (`src/utils/gachaPool.ts`, `src/components/SummonModal.tsx`, `src/App.tsx`, `supabase/migrations/0006_gacha_unlock_and_orb_rates.sql`):** Rozet, BST veya seviye kaynaklı tüm çağırma havuzu kilitleri ve kademe rozeti hem istemciden hem de canlı Supabase `public.rpc_gacha_pull` sunucu fonksiyonundan kaldırıldı. 0 rozetli yeni bir oyuncu bile ilk andan itibaren 1.023 türlük tam havuza (94 Efsanevi ve 64 Destansı dâhil) erişebilir.
+    - **Açılır-Kapanır Nadirlik Listesi (`src/components/SummonOdds.tsx`, `src/components/SummonModal.css`, `src/i18n/tr.ts`, `src/i18n/en.ts`):** Olasılıklar panelinin **Pokémon listesi** sekmesi **Efsanevi → Destansı → Nadir → Seyrek → Yaygın** sıralı akordeon kartlarına dönüştürüldü. Varsayılan olarak kapalı başlar; istenen nadirliğe tıklayınca o nadirlikteki Pokémon'lar ve oranları açılır, tekrar tıklayınca kapanır. Arama yapıldığında eşleşen nadirlikler otomatik açılır; birden fazla grup açıkken tek tıkla **"Tümünü kapat"** kullanılabilir.
+    - **Güçlendirilmiş Özel Küre Oranları (`src/utils/gacha.ts`, `src/data/encounters.ts`, `src/utils/pokemonStats.ts`, `src/utils/gachaPool.ts`, `src/utils/summonShards.ts`):**
+      - Nadirlik dağılımı Kristal (`%0 / %35 / %45 / %15 / %5`) yerine Özel Küre'ye özel **`%0 Yaygın / %20 Seyrek / %48 Nadir / %24 Destansı / %8 Efsanevi`** olarak yükseltildi.
+      - Özel Küre Shiny oranı `1/1024 → 1/512` (10'luda en az 1 Shiny `%1,936`) yapıldı.
+      - Özel Küre IV dağılımı `orbIvBands` ile güçlendirildi (`%0–39` tamamen kalktı, `IV ≥ %80` oranı `%36 → %48`, `IV ≥ %90` oranı `%14 → %20`, `%100 IV` oranı `%0,5 → %1` oldu).
+      - Aynı nadirlik/Shiny/IV yükseltmeleri canlı Supabase `rpc_gacha_pull` (`0006_gacha_unlock_and_orb_rates.sql`) fonksiyonuna da uygulandı.
+- **Önemli notlar:**
+  - Kayıt uyumluluğu **%100 korunmuştur** (`SAVE_SCHEMA_VERSION = 3`); `APP_VERSION` `v0.54` yapıldı ve Oyun Rehberi (`GameGuideModal.tsx`) güncellendi.
+  - Canlı Supabase doğrulaması: `gacha_unlock_and_orb_rates` migrasyonu uygulandı; `anon` çalıştırma izni kapalı (`false`), `authenticated` açık (`true`), BST/rozet kilidi yok ve Özel Küre oranları aktif doğrulandı.
+  - Doğrulama: `npm run check` (**74 test dosyası / 844 test geçti**, 0 TS/ESLint hatası), `npm run build` hatasız geçti; Playwright (`scripts/v054-summon-unlock-and-accordion-check.mjs`) `ok: true`, 0 konsol/sayfa hatası, 0 yatay taşma.
+- **Görseller:**
+
+![Çağırma Sunağı · Kilitsiz Tam Havuz & Kapalı Nadirlik Listesi — Pastel (v0.54)](devlog-assets/v0.54/summon-gold-collapsed-pastel.png)
+
+![Olasılıklar · Efsanevi Nadirliği Açılmış Görünüm — Pastel (v0.54)](devlog-assets/v0.54/summon-legendary-expanded-pastel.png)
+
+![Özel Küre · Yükseltilmiş Oranlar (%8 Efsanevi, %24 Destansı, 1/512 Shiny) & Destansı Listesi — Pastel (v0.54)](devlog-assets/v0.54/summon-orb-expanded-pastel.png)
+
+![Özel Küre · Efsanevi Listesi — Cyber (v0.54)](devlog-assets/v0.54/summon-orb-cyber.png)
+
+![Özel Küre · Yükseltilmiş IV Dağılımı — Cyber (v0.54)](devlog-assets/v0.54/summon-orb-iv-cyber.png)
+
+![Olasılıklar Akordeonu · Mobil 390×844 Görünümü (v0.54)](devlog-assets/v0.54/summon-odds-mobile.png)

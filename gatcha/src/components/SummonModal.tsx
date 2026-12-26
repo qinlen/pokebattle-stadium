@@ -18,8 +18,8 @@ import {
   threadFill,
   type GachaState,
 } from '../utils/gacha'
-import { CRYSTAL_SHINY_ODDS } from '../data/encounters'
-import { gachaTierForBadges, speciesTier, type SummonPull, type SummonResult } from '../utils/gachaPool'
+import { CRYSTAL_SHINY_ODDS, ORB_SHINY_ODDS, SHINY_ODDS } from '../data/encounters'
+import { speciesTier, type SummonPull, type SummonResult } from '../utils/gachaPool'
 import { SUMMON_SHARDS_PER_ORB, canCraftSummonOrb, maxCraftableOrbs } from '../utils/summonShards'
 import { SummonReveal, SummonSummary } from './SummonReveal'
 import { SummonOdds } from './SummonOdds'
@@ -38,7 +38,6 @@ interface SummonModalProps {
   summonOrbs?: number
   gacha: GachaState
   poolSize: number
-  badgeCount?: number
   lastResult: SummonResult | null
   party: PokemonInstance[]
   pcBox: PokemonInstance[]
@@ -58,7 +57,6 @@ export const SummonModal: React.FC<SummonModalProps> = ({
   summonOrbs = 0,
   gacha,
   poolSize,
-  badgeCount = 0,
   lastResult,
   party,
   pcBox,
@@ -82,7 +80,7 @@ export const SummonModal: React.FC<SummonModalProps> = ({
   const daily = banner === 'daily'
   const orb = banner === 'orb'
   const payment = orb ? 'orb' : banner === 'crystal' ? 'crystal' : 'gold'
-  const oddsPayment: 'gold' | 'crystal' = payment === 'gold' ? 'gold' : 'crystal'
+  const revealSource: 'gold' | 'crystal' = payment === 'gold' ? 'gold' : 'crystal'
   const special = payment !== 'gold'
   const amount = daily ? 1 : count
   const revealing = index >= 0
@@ -100,22 +98,10 @@ export const SummonModal: React.FC<SummonModalProps> = ({
     : payment === 'crystal'
       ? `${amount * GACHA_CRYSTAL_COST} ${t('summon.unitCrystal')}`
       : `${formatNumber(gachaGoldPrice(amount))} ${t('summon.unitGold')}`
-  const tierInfo = gachaTierForBadges(badgeCount)
-  const tierLabelText = lang === 'en'
-    ? (tierInfo.tier === 1 ? t('summon.tierApprentice')
-      : tierInfo.tier === 2 ? t('summon.tierScout')
-      : tierInfo.tier === 3 ? t('summon.tierRegional')
-      : t('summon.tierFull'))
-    : tierInfo.label
-  const tierDescText = lang === 'en'
-    ? (tierInfo.tier === 1 ? t('summon.tierApprenticeDesc')
-      : tierInfo.tier === 2 ? t('summon.tierScoutDesc')
-      : tierInfo.tier === 3 ? t('summon.tierRegionalDesc')
-      : t('summon.tierFullDesc'))
-    : tierInfo.desc
   const odds = rarityOdds(payment)
   const legendaryChance = odds.find(row => row.rarity === 'Legendary')?.percent ?? 0
   const epicChance = odds.find(row => row.rarity === 'Epic')?.percent ?? 0
+  const shinyOdds = orb ? ORB_SHINY_ODDS : payment === 'crystal' ? CRYSTAL_SHINY_ODDS : SHINY_ODDS
   const craftable = maxCraftableOrbs(summonShards)
   const shardFill = Math.min(100, Math.round((summonShards / SUMMON_SHARDS_PER_ORB) * 100))
   const orbReady = canCraftSummonOrb(summonShards) || summonOrbs > 0
@@ -142,7 +128,7 @@ export const SummonModal: React.FC<SummonModalProps> = ({
         </div>
         <button data-back type="button" aria-label={t('common.close')} className="summon-close" disabled={pending} onClick={onClose}><X size={18}/></button>
       </header>
-      {batch && current && <SummonReveal key={index} source={oddsPayment} variant={banner === 'daily' ? 'emerald' : orb ? 'violet' : undefined} mon={current.mon} trial={batch.trial} position={index + 1}
+      {batch && current && <SummonReveal key={index} source={revealSource} variant={banner === 'daily' ? 'emerald' : orb ? 'violet' : undefined} mon={current.mon} trial={batch.trial} position={index + 1}
         onSkip={batch.results.length > 1 ? () => setIndex(batch.results.length) : undefined}
         onDone={() => setIndex(batch.results.length === 1 ? -1 : index + 1)} />}
       {batch && index === batch.results.length &&
@@ -160,6 +146,7 @@ export const SummonModal: React.FC<SummonModalProps> = ({
                 <ItemIcon item={kind === 'daily' ? 'gift' : kind === 'gold' ? 'gold' : kind === 'crystal' ? 'evoCrystal' : 'summonOrb'} />
                 <span>{kind === 'daily' ? t('summon.bannerDaily') : kind === 'gold' ? t('summon.bannerGold') : kind === 'crystal' ? t('summon.bannerCrystal') : t('summon.bannerOrb')}</span>
                 {kind === 'crystal' && <em className="banner-tag">{t('summon.tagSpecial')}</em>}
+                {kind === 'orb' && <em className="banner-tag">{t('summon.tagBest')}</em>}
                 {kind === 'daily' && next && (available ? <i aria-label="Ücretsiz hak hazır" /> : <Check size={14}/>)}
                 {kind === 'orb' && orbReady && <i aria-label="Küre veya birleştirme hazır" />}
               </button>)}
@@ -180,7 +167,7 @@ export const SummonModal: React.FC<SummonModalProps> = ({
                   <small>{preview ? t('summon.resultTrial') : inParty ? t('summon.resultParty') : t('summon.resultPc', { index: pcIndex + 1 })}</small>
                   <h4>{individual.shiny && <ItemIcon item="shiny" />}{individual.name}</h4>
                   <IndividualSummary mon={individual} />
-                  <IndividualOdds mon={individual} payment={oddsPayment} />
+                  <IndividualOdds mon={individual} payment={payment} />
                   <div>
                     {!preview && <button type="button" data-inspect-summon onClick={() => onInspect(individual.uid)}>{inParty ? t('summon.inspect') : t('summon.inspectPc')}</button>}
                     {batch?.results.length === 10 && <button type="button" onClick={() => setIndex(batch.results.length)}>{t('summon.seeTen')}</button>}
@@ -192,18 +179,13 @@ export const SummonModal: React.FC<SummonModalProps> = ({
               <span className="summon-mode-badge" data-mode-badge={banner}>
                 {daily ? t('summon.badgeDaily') : orb ? t('summon.badgeOrb') : special ? t('summon.badgeCrystal') : t('summon.badgeGold')}
               </span>
-              <span className="summon-tier-badge" data-gacha-tier={tierInfo.tier}>
-                {tierLabelText}{tierInfo.nextBadge ? ` · ${t('summon.tierExpandsAt', { badges: tierInfo.nextBadge })}` : ''}
-              </span>
               <div className="summon-title">
-                <small>{guarantee ? t('summon.guaranteeReady') : daily ? t('summon.twiceDaily') : !tierInfo.allowLegendary ? tierLabelText : special ? t('summon.specialOddsLine', { leg: legendaryChance }) : t('summon.allTiers')}</small>
+                <small>{guarantee ? t('summon.guaranteeReady') : daily ? t('summon.twiceDaily') : orb ? t('summon.orbOddsLine', { leg: legendaryChance, epic: epicChance }) : special ? t('summon.specialOddsLine', { leg: legendaryChance }) : t('summon.allTiers')}</small>
                 <h4>{daily ? t('summon.titleDaily') : orb ? t('summon.titleOrb') : special ? t('summon.titleCrystal') : t('summon.titleGold')}</h4>
                 <p>{guarantee ? t('summon.descGuarantee') :
                   daily ? (party.length < 4 ? t('summon.descDailyParty') : t('summon.descDailyPc')) :
-                    !tierInfo.allowLegendary
-                      ? t('summon.descTierLocked', { count: poolSize, desc: tierDescText })
-                      : special ? t('summon.descSpecial', { leg: legendaryChance, epic: epicChance, shiny: CRYSTAL_SHINY_ODDS })
-                        : t('summon.descGold', { count: poolSize, epic: epicChance, leg: legendaryChance })}</p>
+                    special ? t('summon.descSpecial', { leg: legendaryChance, epic: epicChance, shiny: shinyOdds })
+                      : t('summon.descGold', { count: poolSize, epic: epicChance, leg: legendaryChance })}</p>
               </div>
             </>}
           </div>
@@ -295,7 +277,7 @@ export const SummonModal: React.FC<SummonModalProps> = ({
             </div>
           </div>
         </section>
-        <SummonOdds gacha={gacha} payment={oddsPayment} badgeCount={badgeCount} />
+        <SummonOdds gacha={gacha} payment={payment} />
       </div>
     </div>
   </div>

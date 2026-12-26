@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { isAlternateFormId } from '../data/pokemonData'
-import { CRYSTAL_SHINY_ODDS, SHINY_ODDS, SHRINE_SHINY_ODDS, rollWildIndividual } from '../data/encounters'
+import { CRYSTAL_SHINY_ODDS, ORB_SHINY_ODDS, SHINY_ODDS, SHRINE_SHINY_ODDS, rollWildIndividual } from '../data/encounters'
 import { WORLD_REGIONS } from '../data/worldMaps'
 import { vi } from 'vitest'
 import { rarityOdds, rollGacha, speciesShare } from './gacha'
-import { ivTail, ivThreshold, rollWildIvs, ivQuality, summonIvBands, crystalIvBands, summonIvChance, rollSummonIvs } from './pokemonStats'
+import { ivTail, ivThreshold, rollWildIvs, ivQuality, summonIvBands, crystalIvBands, orbIvBands, summonIvChance, rollSummonIvs } from './pokemonStats'
 import { findPokedexTemplate } from '../data/fullPokedexDb'
 import { buildGachaPool, createSummon } from './gachaPool'
 
@@ -138,6 +138,36 @@ describe('buildGachaPool', () => {
       rng.mockReturnValueOnce(1 / SHINY_ODDS - Number.EPSILON)
       expect(createSummon('pikachu', 50, 'Sunak', 'crystal').shiny).toBe(true)
     } finally { rng.mockRestore() }
+  })
+
+  it('özel küre çağırma kristalden daha iyi IV, Shiny ve efsanevi oranı sunar', () => {
+    expect(ORB_SHINY_ODDS).toBeLessThan(CRYSTAL_SHINY_ODDS)
+    expect(summonIvChance(0, 39, 'orb')).toBe(0)
+    expect(summonIvChance(80, 100, 'orb')).toBeGreaterThan(summonIvChance(80, 100, 'crystal'))
+    expect(summonIvChance(90, 100, 'orb')).toBeGreaterThan(summonIvChance(90, 100, 'crystal'))
+    expect(orbIvBands.reduce((sum, band) => sum + band.percent, 0)).toBeCloseTo(100, 12)
+    for (const { min, max, percent } of orbIvBands) {
+      expect(summonIvChance(min, max, 'orb')).toBeCloseTo(percent / 100, 12)
+    }
+    const legends = pool.filter(m => m.rarity === 'Legendary')
+    const crystalLegend = rarityOdds('crystal').find(row => row.rarity === 'Legendary')!.percent / 100
+    const orbLegend = rarityOdds('orb').find(row => row.rarity === 'Legendary')!.percent / 100
+    for (const mon of legends) {
+      expect(orbLegend * speciesShare(legends, mon, 'orb')).toBeGreaterThan(crystalLegend * speciesShare(legends, mon, 'crystal'))
+    }
+    const rng = vi.spyOn(Math, 'random').mockReturnValue(0.2)
+    try {
+      rng.mockReturnValueOnce(1 / ORB_SHINY_ODDS - Number.EPSILON)
+      expect(createSummon('pikachu', 50, 'Sunak', 'orb').shiny).toBe(true)
+      rng.mockReturnValueOnce(1 / ORB_SHINY_ODDS + Number.EPSILON)
+      expect(createSummon('pikachu', 50, 'Sunak', 'orb').shiny).toBe(false)
+    } finally { rng.mockRestore() }
+  })
+
+  it('0 rozetle bile tam çağırma havuzu (Destansı ve Efsanevi dahil) kilitsiz açıktır', () => {
+    expect(buildGachaPool(0)).toBe(pool)
+    expect(buildGachaPool(0).some(m => m.rarity === 'Epic')).toBe(true)
+    expect(buildGachaPool(0).some(m => m.rarity === 'Legendary')).toBe(true)
   })
 
   it('vahşi IV eşiklerinin olasılığı azalır', () => {

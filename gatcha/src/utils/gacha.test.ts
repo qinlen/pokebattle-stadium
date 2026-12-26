@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   GACHA_CRYSTAL_COST,
   GACHA_GOLD_COST,
+  GACHA_ORB_WEIGHTS,
   GACHA_PITY_LIMIT,
   GACHA_RARITY_WEIGHTS,
   claimDaily,
@@ -103,6 +104,20 @@ describe('özel çağırma', () => {
     const crystal = rarityOdds('crystal').find(row => row.rarity === 'Legendary')!.percent
     expect(crystal).toBeGreaterThan(gold)
     expect(crystal).toBeGreaterThanOrEqual(gold * 3)
+  })
+
+  it('özel küre oranları kristalden daha iyidir ve çekilişle birebir eşleşir', () => {
+    const orb = rarityOdds('orb')
+    const crystal = rarityOdds('crystal')
+    expect(orb.map(row => row.percent)).toEqual([0, 20, 48, 24, 8])
+    expect(orb.reduce((sum, row) => sum + row.percent, 0)).toBe(100)
+    expect(GACHA_ORB_WEIGHTS.Legendary).toBeGreaterThan(crystal.find(row => row.rarity === 'Legendary')!.percent)
+    expect(GACHA_ORB_WEIGHTS.Epic).toBeGreaterThan(crystal.find(row => row.rarity === 'Epic')!.percent)
+    expect(GACHA_ORB_WEIGHTS.Uncommon).toBeLessThan(crystal.find(row => row.rarity === 'Uncommon')!.percent)
+    for (let i = 0; i < 100; i++) {
+      const { pick } = rollGacha(pool, fresh, () => (i + 0.5) / 100, 'orb')
+      expect(pick.rarity).toBe(i < 20 ? 'Uncommon' : i < 68 ? 'Rare' : i < 92 ? 'Epic' : 'Legendary')
+    }
   })
 
   it('kristal kendi içinde güçlü türleri daha çok öne çıkarır', () => {

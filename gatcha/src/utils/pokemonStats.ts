@@ -140,6 +140,19 @@ export const crystalIvBands = [
   { min: 100, max: 100, percent: 0.5 },
 ]
 
+// Özel Küre çağırma: IV en az %40 olur, yüksek ve üst düzey IV oranları Kristalden de iyidir.
+export const orbIvBands = [
+  { min: 0, max: 19, percent: 0 },
+  { min: 20, max: 39, percent: 0 },
+  { min: 40, max: 59, percent: 12 },
+  { min: 60, max: 79, percent: 40 },
+  { min: 80, max: 89, percent: 28 },
+  { min: 90, max: 94, percent: 11 },
+  { min: 95, max: 98, percent: 6.5 },
+  { min: 99, max: 99, percent: 1.5 },
+  { min: 100, max: 100, percent: 1 },
+]
+
 const tickets = 100_000
 function buildIvWeights(bands: typeof summonIvBands) {
   return bands.flatMap(({ min, max, percent }) => {
@@ -151,18 +164,20 @@ function buildIvWeights(bands: typeof summonIvBands) {
 }
 const summonWeights = buildIvWeights(summonIvBands)
 const crystalWeights = buildIvWeights(crystalIvBands)
+const orbWeights = buildIvWeights(orbIvBands)
 
-export function summonIvBandsFor(payment: 'gold' | 'crystal') {
+export function summonIvBandsFor(payment: 'gold' | 'crystal' | 'orb') {
+  if (payment === 'orb') return orbIvBands
   return payment === 'crystal' ? crystalIvBands : summonIvBands
 }
 
-export function summonIvChance(min: number, max = 100, payment: 'gold' | 'crystal' = 'gold') {
-  const weights = payment === 'crystal' ? crystalWeights : summonWeights
+export function summonIvChance(min: number, max = 100, payment: 'gold' | 'crystal' | 'orb' = 'gold') {
+  const weights = payment === 'orb' ? orbWeights : payment === 'crystal' ? crystalWeights : summonWeights
   return weights.slice(min, max + 1).reduce((sum, n) => sum + n, 0) / tickets
 }
 
-export function rollSummonIvs(base?: BaseStats, payment: 'gold' | 'crystal' = 'gold'): BaseStats {
-  const weights = payment === 'crystal' ? crystalWeights : summonWeights
+export function rollSummonIvs(base?: BaseStats, payment: 'gold' | 'crystal' | 'orb' = 'gold'): BaseStats {
+  const weights = payment === 'orb' ? orbWeights : payment === 'crystal' ? crystalWeights : summonWeights
   let roll = Math.floor(Math.random() * tickets)
   let percent = 0
   while (percent < 100 && roll >= weights[percent]) roll -= weights[percent++]

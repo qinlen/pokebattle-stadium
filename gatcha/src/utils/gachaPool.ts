@@ -1,5 +1,5 @@
 import { rewardShinyIvs, rollSummonIvs } from './pokemonStats'
-import { CRYSTAL_SHINY_ODDS, SHINY_ODDS } from '../data/encounters'
+import { CRYSTAL_SHINY_ODDS, ORB_SHINY_ODDS, SHINY_ODDS } from '../data/encounters'
 import { FULL_POKEDEX, createPokemonAtLevel, findPokedexTemplate } from '../data/fullPokedexDb'
 import { isAlternateFormId } from '../data/pokemonData'
 import { WORLD_REGIONS } from '../data/worldMaps'
@@ -51,60 +51,6 @@ export interface GachaPoolEntry {
   crystalWeight: number
 }
 
-export interface GachaTierInfo {
-  tier: 1 | 2 | 3 | 4
-  label: string
-  desc: string
-  maxBst: number
-  allowEpic: boolean
-  allowLegendary: boolean
-  nextBadge?: number
-}
-
-export function gachaTierForBadges(badgeCount: number): GachaTierInfo {
-  if (badgeCount >= 4) {
-    return {
-      tier: 4,
-      label: 'Tam Zirve Havuzu',
-      desc: 'Tüm türler ve üst Efsaneviler açık',
-      maxBst: Infinity,
-      allowEpic: true,
-      allowLegendary: true,
-    }
-  }
-  if (badgeCount >= 2) {
-    return {
-      tier: 3,
-      label: 'Usta Havuzu',
-      desc: 'Destansı ve bölgesel Efsaneviler açık (BST ≤ 600)',
-      maxBst: 600,
-      allowEpic: true,
-      allowLegendary: true,
-      nextBadge: 4,
-    }
-  }
-  if (badgeCount >= 1) {
-    return {
-      tier: 2,
-      label: 'Kaşif Havuzu',
-      desc: 'Destansı türler açık (BST ≤ 550)',
-      maxBst: 550,
-      allowEpic: true,
-      allowLegendary: false,
-      nextBadge: 2,
-    }
-  }
-  return {
-    tier: 1,
-    label: 'Çırak Havuzu',
-    desc: 'Yaygın ve Seyrek türler (BST ≤ 480)',
-    maxBst: 480,
-    allowEpic: false,
-    allowLegendary: false,
-    nextBadge: 1,
-  }
-}
-
 export function resolveSummonLevel(
   region: Pick<WorldRegion, 'levelRange'>,
   partyLevels: readonly number[],
@@ -122,10 +68,10 @@ export function resolveSummonLevel(
 }
 
 export function createSummon(speciesId: string, level: number, caughtBiome: string, payment: 'gold' | 'crystal' | 'orb' = 'gold') {
-  const tierPayment = payment === 'gold' ? 'gold' : 'crystal'
-  const shiny = Math.random() < 1 / (tierPayment === 'crystal' ? CRYSTAL_SHINY_ODDS : SHINY_ODDS)
+  const shinyOdds = payment === 'orb' ? ORB_SHINY_ODDS : payment === 'crystal' ? CRYSTAL_SHINY_ODDS : SHINY_ODDS
+  const shiny = Math.random() < 1 / shinyOdds
   const base = findPokedexTemplate(speciesId)?.baseStats
-  const ivs = rollSummonIvs(base, tierPayment)
+  const ivs = rollSummonIvs(base, payment)
   const mon = createPokemonAtLevel(speciesId, level, {
     revealed: true, isPlayerOwned: true, caughtBall: 'pokeball', caughtBiome,
     ivs: shiny ? rewardShinyIvs(ivs, base) : ivs,
@@ -153,9 +99,9 @@ export function speciesTier(id: string): EncounterTier {
 }
 
 let cachedPool: GachaPoolEntry[] | null = null
-const tieredPoolCache = new Map<number, GachaPoolEntry[]>()
 
-export function buildGachaPool(badgeCount?: number): GachaPoolEntry[] {
+export function buildGachaPool(_badgeCount?: number): GachaPoolEntry[] {
+  void _badgeCount
   if (!cachedPool) {
     const seen = new Set<string>()
     const pool: GachaPoolEntry[] = []
@@ -173,23 +119,11 @@ export function buildGachaPool(badgeCount?: number): GachaPoolEntry[] {
         types: mon.types ?? [],
         bst,
         summonWeight,
-        // Kristalde güçlü türler kendi kademesi içinde daha da öne çıkar.
+        // Kristal ve Özel Kürede güçlü türler kendi kademesi içinde daha da öne çıkar.
         crystalWeight: summonWeight ** 1.5,
       })
     }
     cachedPool = pool
   }
-  if (badgeCount === undefined) return cachedPool
-  const info = gachaTierForBadges(badgeCount)
-  if (info.tier === 4) return cachedPool
-  const existing = tieredPoolCache.get(info.tier)
-  if (existing) return existing
-  const filtered = cachedPool.filter((entry) => {
-    if (entry.rarity === 'Legendary' && !info.allowLegendary) return false
-    if (entry.rarity === 'Epic' && !info.allowEpic) return false
-    return entry.bst <= info.maxBst
-  })
-  const result = filtered.length >= 20 ? filtered : cachedPool
-  tieredPoolCache.set(info.tier, result)
-  return result
+  return cachedPool
 }

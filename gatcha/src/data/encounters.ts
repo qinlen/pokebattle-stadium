@@ -7,6 +7,7 @@ import { frequency, legendary, evolveAt } from './rpgData.json'
 
 export const SHINY_ODDS = 4096
 export const CRYSTAL_SHINY_ODDS = 1024
+export const ORB_SHINY_ODDS = 512
 export const SHRINE_SHINY_ODDS = 1024
 export const tierLabel: Record<EncounterTier, string> = {
   Common: 'Yaygın', Uncommon: 'Seyrek', Rare: 'Nadir', Epic: 'Destansı', Legendary: 'Efsanevi',

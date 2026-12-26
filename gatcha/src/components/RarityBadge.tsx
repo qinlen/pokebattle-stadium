@@ -18,7 +18,7 @@ export function RarityBadge({ mon, quality = false }: { mon: Pick<PokemonInstanc
   </span>
 }
 
-export function IndividualOdds({ mon, payment = 'gold' }: { mon: PokemonInstance; payment?: 'gold' | 'crystal' }) {
+export function IndividualOdds({ mon, payment = 'gold' }: { mon: PokemonInstance; payment?: 'gold' | 'crystal' | 'orb' }) {
   const { percent } = ivQuality(mon.ivs)
   return <div className="text-[11px] leading-4" data-iv-chance>
     Sunakta bonus öncesi IV ≥ %{percent} · <b>{chanceText(summonIvChance(percent, 100, payment))}</b>

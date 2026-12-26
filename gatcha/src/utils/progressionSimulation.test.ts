@@ -119,12 +119,12 @@ describe('İlerleme & ekonomi simülasyonu (v0.36)', () => {
     expect(TOWER_MIN_BADGES).toBe(4)
     expect(SHOP_CATALOG.every(item => item.cost > 0)).toBe(true)
 
-    // 2. 0 rozetle çağrı havuzunda Epic / Legendary yoktur
-    const tier1 = buildGachaPool(0)
-    expect(tier1.some(m => m.rarity === 'Legendary')).toBe(false)
-    expect(tier1.some(m => m.rarity === 'Epic')).toBe(false)
-    const tier4 = buildGachaPool(4)
-    expect(tier4.some(m => m.rarity === 'Legendary')).toBe(true)
+    // 2. Çağırma havuzunda rozet/seviye kilidi yoktur; 0 rozette tüm nadirlikler açıktır
+    const earlyPool = buildGachaPool(0)
+    const latePool = buildGachaPool(4)
+    expect(earlyPool).toEqual(latePool)
+    expect(earlyPool.some(m => m.rarity === 'Epic')).toBe(true)
+    expect(earlyPool.some(m => m.rarity === 'Legendary')).toBe(true)
 
     // 3. Çağrılan Pokémon seviyesi rozet eşiğini aşamaz
     const summonLv = resolveSummonLevel(WORLD_REGIONS[2], [60, 60], 0)

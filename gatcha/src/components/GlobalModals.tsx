@@ -233,7 +233,6 @@ export const GlobalModals: React.FC<GlobalModalsProps> = (p) => {
           summonOrbs={p.inventory.summonOrb}
           gacha={p.gacha}
           poolSize={p.poolSize}
-          badgeCount={p.badges.length}
           lastResult={p.gachaResult}
           party={p.rpgParty}
           pcBox={p.pcBox}

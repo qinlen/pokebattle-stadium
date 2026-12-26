@@ -53,8 +53,15 @@ export const GACHA_CRYSTAL_WEIGHTS: Record<EncounterTier, number> = {
   Common: 0, Uncommon: 35, Rare: 45, Epic: 15, Legendary: 5,
 }
 
+// Özel Küre çağırma: Yaygın yok, Kristale göre daha az Seyrek ve daha yüksek Destansı/Efsanevi.
+export const GACHA_ORB_WEIGHTS: Record<EncounterTier, number> = {
+  Common: 0, Uncommon: 20, Rare: 48, Epic: 24, Legendary: 8,
+}
+
 function bannerWeights(payment: GachaCost['kind']) {
-  return payment === 'gold' ? GACHA_RARITY_WEIGHTS : GACHA_CRYSTAL_WEIGHTS
+  if (payment === 'orb') return GACHA_ORB_WEIGHTS
+  if (payment === 'crystal') return GACHA_CRYSTAL_WEIGHTS
+  return GACHA_RARITY_WEIGHTS
 }
 
 export interface GachaOdds {

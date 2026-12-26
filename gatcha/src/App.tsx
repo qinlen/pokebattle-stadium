@@ -1699,7 +1699,7 @@ function AppInner({
     const partyLevels = rpgParty.map(m => m.level)
 
     if (trial) {
-      const pool = buildGachaPool(badges.length)
+      const pool = buildGachaPool()
       let state = gacha
       const results = Array.from({ length: count }, () => {
         const roll = rollGacha(pool, state, Math.random, payment, true)
@@ -1792,7 +1792,7 @@ function AppInner({
     }
     const cost = daily ? null : gachaCost(inventory, payment, count)
     if (!daily && !cost) return
-    const pool = buildGachaPool(badges.length)
+    const pool = buildGachaPool()
     let state = initial
     const results = Array.from({ length: count }, (_, index) => {
       const roll = rollGacha(pool, state, Math.random, payment, false)
@@ -5539,7 +5539,7 @@ function AppInner({
         dailySummon={dailySummon}
         gacha={gacha}
         gachaResult={gachaResult}
-        poolSize={buildGachaPool(badges.length).length}
+        poolSize={buildGachaPool().length}
         trainerLevel={trainerLevelInfo.level}
         shopDiscount={trainerPerks.shopDiscount}
         arenaEnabled={FREE_ARENA_ENABLED}
