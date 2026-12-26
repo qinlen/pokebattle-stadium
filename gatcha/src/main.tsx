@@ -5,6 +5,7 @@ import './game-skin.css'
 import { SAVE_KEY } from './utils/saveSchema'
 import { loadSnapshots, restoreSnapshot } from './utils/saveHistory'
 import { I18nProvider, readStoredLanguage, translate } from './i18n'
+import { telemetry } from './services/telemetry'
 
 // Oyun kabuğu ilk boyamadan sonra yüklenir; Pokédex verisi ana paketten ayrı kalır.
 const App = lazy(() => import('./App.tsx'))
@@ -14,6 +15,10 @@ class GameErrorBoundary extends Component<{ children: ReactNode }, { error: stri
 
   static getDerivedStateFromError(error: unknown) {
     return { error: String(error) || 'Bilinmeyen hata', copied: false }
+  }
+
+  componentDidCatch(error: unknown) {
+    telemetry.trackError(String(error), 'GameErrorBoundary')
   }
 
   private handleDownloadSave = () => {

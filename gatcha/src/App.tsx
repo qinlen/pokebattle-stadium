@@ -2,6 +2,11 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { menuIsOpen, useMenuLayer } from './hooks/useMenuLayer'
 import { useDailySummon } from './hooks/useDailySummon'
 import { SummonReveal } from './components/SummonReveal'
+import { LiveOpsBar } from './components/LiveOpsBar'
+import { telemetry } from './services/telemetry'
+import { checkAdminAccess } from './services/adminService'
+import { claimPlayerGift, fetchActiveAnnouncements, fetchPlayerGifts, type GameAnnouncement, type PlayerGift } from './services/liveOps'
+const AdminPanel = lazy(() => import('./components/admin/AdminPanel').then(m => ({ default: m.AdminPanel })))
 const SeasonSummary = lazy(() => import('./components/SeasonSummary').then(m => ({ default: m.SeasonSummary })))
 import { buildSeasonReport, type SeasonReport } from './utils/seasonReport'
 import { restoreCollectedLoot, type FieldLoot } from './data/fieldLoot'
@@ -521,6 +526,62 @@ function AppInner({
   const cloudDebounceRef = useRef<number | null>(null)
   const economyBusyRef = useRef(false)
   const pushCloudRef = useRef<((overridePayload?: PersistedRpg) => Promise<boolean>) | null>(null)
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [adminRouteOpen, setAdminRouteOpen] = useState(() =>
+    typeof window !== 'undefined' && window.location.hash.toLowerCase() === '#admin',
+  )
+  const [announcements, setAnnouncements] = useState<GameAnnouncement[]>([])
+  const [playerGifts, setPlayerGifts] = useState<PlayerGift[]>([])
+
+  // Telemetri oturumu & Live-Ops duyuru/hediye + gizli #admin yönlendirme
+  useEffect(() => {
+    telemetry.setDisabled(qaActive)
+    if (!qaActive) {
+      telemetry.init()
+      void fetchActiveAnnouncements().then(setAnnouncements)
+    }
+  }, [qaActive])
+
+  useEffect(() => {
+    const onHash = () => {
+      setAdminRouteOpen(window.location.hash.toLowerCase() === '#admin')
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault()
+        setAdminRouteOpen((prev) => {
+          const next = !prev
+          try {
+            if (next) window.history.replaceState(null, '', '#admin')
+            else window.history.replaceState(null, '', window.location.pathname + window.location.search)
+          } catch { /* ignore */ }
+          return next
+        })
+      }
+    }
+    window.addEventListener('hashchange', onHash)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('hashchange', onHash)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!cloudUser) {
+      setIsAdmin(false)
+      setPlayerGifts([])
+      return
+    }
+    let alive = true
+    void checkAdminAccess().then((res) => {
+      if (alive) setIsAdmin(res.isAdmin)
+    })
+    void fetchPlayerGifts(cloudUser.id).then((gifts) => {
+      if (alive) setPlayerGifts(gifts)
+    })
+    return () => { alive = false }
+  }, [cloudUser])
 
   const handleChangeLanguage = useCallback((next: AppLanguage) => {
     setI18nLang(next)
@@ -1320,6 +1381,9 @@ function AppInner({
       emitVfx('shieldBreak', side)
     },
     onFaint: (side) => emitVfx('faint', side),
+    onPlayerMoveUsed: (info) => {
+      if (isRpgBattle) telemetry.recordBattleMove(info)
+    },
     onPlayerHit: (move, damage, canDamageShield) => {
       playerElements.current.push(move.type)
       // Faz 6: Pokédex Araştırma hamle kaydı
@@ -1331,6 +1395,7 @@ function AppInner({
       if (terrainStep.next !== arenaTerrainRef.current) {
         arenaTerrainRef.current = terrainStep.next
         setArenaTerrain(terrainStep.next)
+        if (terrainStep.next) telemetry.recordBattleSpecial('terrain')
       }
       if (terrainStep.announcement) {
         appendLog({ turn, side: 'system', kind: 'status', text: terrainStep.announcement })
@@ -1364,6 +1429,7 @@ function AppInner({
           shieldBonus += plan.extraShieldBreak
           setBondComboArmed(false)
           setBondComboUsed(true)
+          telemetry.recordBattleSpecial('bond')
           setActiveBondCameo(plan)
           soundEngine.playResonance()
           window.setTimeout(() => setActiveBondCameo(null), 1650)
@@ -1571,6 +1637,7 @@ function AppInner({
     setMapBanner('')
     setScreen('map')
     soundEngine.playSendOut()
+    telemetry.track({ type: 'starter_picked', speciesId: starter.speciesId, regionId: WORLD_REGIONS[0].id })
 
     if (cloudUser && !qaActive) {
       const starterPayload: PersistedRpg = {
@@ -1682,6 +1749,20 @@ function AppInner({
         setPcBox(box)
         setPokedexDiscovery(pokedex)
         setGachaResult(results[results.length - 1])
+        telemetry.track({
+          type: 'gacha_pull',
+          regionId: currentRegion.id,
+          payload: {
+            count,
+            daily,
+            payment,
+            pinnedType: gacha.pinnedType ?? null,
+            goldSpent: daily || payment !== 'gold' ? 0 : (count === 10 ? 16500 : 1800),
+            legendaryCount: results.filter(r => speciesTier(r.mon.speciesId) === 'Legendary').length,
+            shinyCount: results.filter(r => r.mon.shiny).length,
+            species: results.map(r => r.mon.speciesId),
+          },
+        })
         flushSave.current?.({ gacha: srv.gacha, party, pcBox: box, pokedex })
         if (daily) void dailySummon.refresh()
         if (pushCloudRef.current && lastSavedPayloadRef.current) {
@@ -1738,6 +1819,20 @@ function AppInner({
     setPcBox(box)
     setPokedexDiscovery(pokedex)
     setGachaResult(results[results.length - 1])
+    telemetry.track({
+      type: 'gacha_pull',
+      regionId: currentRegion.id,
+      payload: {
+        count,
+        daily,
+        payment,
+        pinnedType: state.pinnedType ?? null,
+        goldSpent: cost?.kind === 'gold' ? cost.amount : 0,
+        legendaryCount: results.filter(r => speciesTier(r.mon.speciesId) === 'Legendary').length,
+        shinyCount: results.filter(r => r.mon.shiny).length,
+        species: results.map(r => r.mon.speciesId),
+      },
+    })
     return results
   }
 
@@ -1903,6 +1998,25 @@ function AppInner({
       }
       setLogs(initialLogs)
       setScreen('rpg-battle')
+      const battleTelemetryKind = context.watch
+        ? 'watch'
+        : context.fromShrine
+          ? 'shrine'
+          : oppMeta.id.startsWith('tower-floor-')
+            ? 'tower'
+            : oppMeta.id.startsWith('ghost-')
+              ? 'ghost'
+              : context.kind === 'npc'
+                ? 'trainer'
+                : context.kind
+      telemetry.startBattle({
+        kind: battleTelemetryKind,
+        regionId: context.regionId,
+        enemySpeciesId: foeInstances[0]?.speciesId ?? null,
+        enemyShiny: Boolean(foeInstances[0]?.shiny),
+        opponentId: context.npcId ?? (battleTelemetryKind === 'wild' ? null : oppMeta.id),
+        leadSpecies: usableParty[leadIdx]?.speciesId ?? null,
+      })
       setPlayerAnim('enter')
       setFoeAnim('enter')
       if (context.fromShrine) setShrineArrival(foeInstances[0])
@@ -1928,6 +2042,7 @@ function AppInner({
     if (encounterLocked.current) return
     setFishingChain(nextChain)
     setFishingBestChain(best => Math.max(best, nextChain))
+    telemetry.track({ type: 'minigame_event', regionId: currentRegion.id, payload: { kind: 'fishing', grade, chain: nextChain } })
     const tier = fishingTierForChain(nextChain)
     const speciesId = pickFishedSpecies(currentRegion.id, spot.speciesPool, nextChain, grade)
     const base = findPokedexTemplate(speciesId)?.baseStats
@@ -2039,11 +2154,12 @@ function AppInner({
       : cooked.buff
     setBerries(cooked.pouch)
     setCampBuff(buff)
+    telemetry.track({ type: 'minigame_event', regionId: currentRegion.id, payload: { kind: 'camp_meal', recipeId } })
     const msg = `🍲 ${cooked.recipe.name} pişirildi · ${cooked.recipe.subtitle} (${buff.remainingBattles} savaş)`
     setMapBanner(msg)
     announce(msg)
     return true
-  }, [berries, trainerPerks.campExtraCharge])
+  }, [berries, currentRegion.id, trainerPerks.campExtraCharge])
 
   const handleAdoptEgg = useCallback((): boolean => {
     if (eggs.length >= MAX_EGG_SLOTS) return false
@@ -2075,6 +2191,7 @@ function AppInner({
     setEggs(list => list.filter(e => e.id !== eggId))
     setEggsHatched(n => n + 1)
     setHatchedResult({ egg, pokemon, origin, addedTo })
+    telemetry.track({ type: 'minigame_event', regionId: currentRegion.id, speciesId: pokemon.speciesId, payload: { kind: 'egg_hatch', shiny: Boolean(pokemon.shiny) } })
   }, [currentRegion.id, eggs, readCycleMs, rpgParty.length, tower.shinyCharm])
 
   // 4+ rozette Gezgin Efsanevi otomatik olarak dünyaya çıkar
@@ -2487,12 +2604,15 @@ function AppInner({
           setPendingEvolutions(xpResults.filter(r => r.needsChoice).map(r => r.pokemon.uid))
         }
         announce(`Ödül alındı: ${q.title} · +${prize} G · +${qXp} XP`)
+        telemetry.track({ type: 'quest_event', regionId: q.region, payload: { action: 'complete', questId: q.id, archetype: 'archetype' in q ? q.archetype : 'story', goldEarned: prize } })
       }
       return ok
     }
     if (command.type === 'decline') {
       const next = decline(current, q)
-      return next !== current && commitJournal(next)
+      const ok = next !== current && commitJournal(next)
+      if (ok) telemetry.track({ type: 'quest_event', regionId: q.region, payload: { action: 'decline', questId: q.id, archetype: 'archetype' in q ? q.archetype : 'story' } })
+      return ok
     }
     if (currentRegion.id !== q.region) return false
     if (command.type === 'accept' && !('paths' in q) && !('route' in q)) {
@@ -2502,7 +2622,11 @@ function AppInner({
     const next = command.type === 'accept'
       ? accept(current, q, command.path, badges.includes(currentRegion.badgeId))
       : finish(current, q)
-    return next !== current && commitJournal(next)
+    const ok = next !== current && commitJournal(next)
+    if (ok && command.type === 'accept') {
+      telemetry.track({ type: 'quest_event', regionId: q.region, payload: { action: 'accept', questId: q.id, archetype: 'archetype' in q ? q.archetype : 'story' } })
+    }
+    return ok
   }
   const callShrine = (): ShrineResult => {
     if (screen !== 'map' || encounterLocked.current || currentRegion.tiles[playerPos.y]?.[playerPos.x] !== 'shrine'
@@ -2808,12 +2932,13 @@ function AppInner({
     if (!result) return false
     setClaimedMilestones(result.claimed)
     setInventory(result.inventory)
+    telemetry.track({ type: 'milestone_claimed', regionId: currentRegion.id, payload: { milestoneId } })
     soundEngine.playLevelUp()
     const msg = `Yol haritası ödülü alındı · ${result.reward.label}`
     setMapBanner(msg)
     announce(msg)
     return true
-  }, [badges, claimedMilestones, claimedSecretShrines, defeatedNpcIds, inventory, mastery, pokedexDiscovery, tower.bestFloor])
+  }, [badges, claimedMilestones, claimedSecretShrines, currentRegion.id, defeatedNpcIds, inventory, mastery, pokedexDiscovery, tower.bestFloor])
 
   const awardBattle = useCallback((
     team: PokemonInstance[], foes: PokemonInstance[], encounter: RpgEncounterContext, caught = false, activeUid?: string,
@@ -2906,7 +3031,10 @@ function AppInner({
     const discoveryGoldBonus = firstSpeciesCatch ? firstCatchGoldBonus(regionOrder) : 0
     const gold = baseGold + cleanGoldBonus + streakGoldBonus + discoveryGoldBonus
     if (npcId && !encounter.rematch) setDefeatedNpcIds(ids => [...ids, npcId])
-    if (rewardBadge) setBadges(ids => [...ids, rewardBadge.id])
+    if (rewardBadge) {
+      setBadges(ids => [...ids, rewardBadge.id])
+      telemetry.track({ type: 'badge_earned', regionId: encounter.regionId, payload: { badgeId: rewardBadge.id } })
+    }
     const dropMultiplier = dropLevelGapMultiplier(attackerLevel, foeLevel)
     const drop = battleDrop(encounter.kind, true, Math.random, {
       fromShrine: encounter.fromShrine,
@@ -2994,8 +3122,16 @@ function AppInner({
       teamAfterBattle: team,
       notes: outcomeNotes,
     })
+    const dropsLog = itemDrop ? [{ item: itemDrop, qty: 1, penalty: dropMultiplier < 1 }] : []
+    telemetry.finishBattle({
+      outcome: caught ? 'caught' : 'win',
+      turns: turn,
+      goldEarned: gold + bonusGold,
+      drops: dropsLog,
+      enemySpeciesId: foes[0]?.speciesId ?? null,
+    })
     return { party, summary, report, outcomeReport }
-  }, [badges, consumeBattleMeal, emitVfx, markPokedex, mastery, pokedexDiscovery, rpgParty, setJournal, trainerPerks.dropBonusMult, winStreak])
+  }, [badges, consumeBattleMeal, emitVfx, markPokedex, mastery, pokedexDiscovery, rpgParty, setJournal, trainerPerks.dropBonusMult, turn, winStreak])
 
   const closeWild = useCallback((uid: string) => {
     setWildMemory(list => list.filter(entry => entry.uid !== uid))
@@ -3061,6 +3197,7 @@ function AppInner({
         text: `Vahşi ${target.name} üzerine ${ballLabel} fırlattın!`,
       })
       const caught = Math.random() * 100 <= chance
+      telemetry.recordBattleBall(ball, caught)
       const reduced = prefersReducedMotion()
       if (!reduced) {
         emitVfx('catch', 'foe', { uid: target.uid, capture: { ball, caught } })
@@ -3227,6 +3364,7 @@ function AppInner({
 
     soundEngine.playSendOut()
     setInventory((inv) => ({ ...inv, [itemKey]: inv[itemKey] - 1 }))
+    telemetry.track({ type: 'item_use', regionId: currentRegion.id, payload: { item: itemKey, qty: 1, context: screen === 'rpg-battle' ? 'battle' : 'bag' } })
     const updatedList = targetList.map((m, i) =>
       i === partyIdx ? { ...m, currentHp: nextHp, fainted } : m,
     )
@@ -3274,6 +3412,7 @@ function AppInner({
     if (result.levelsGained > 0) soundEngine.playLevelUp()
     else soundEngine.playSendOut()
     setInventory((inv) => ({ ...inv, [itemKey]: Math.max(0, inv[itemKey] - result.used) }))
+    telemetry.track({ type: 'item_use', regionId: currentRegion.id, speciesId: mon.speciesId, payload: { item: itemKey, qty: result.used, context: 'bag' } })
     setRpgParty((p) => p.map((m, i) => (i === partyIdx ? result.pokemon : m)))
     setJournal(recordPartner(book.current, [result.pokemon]))
     const learned = result.learned.map(id => getMoveById(id)?.name ?? id)
@@ -3311,6 +3450,7 @@ function AppInner({
           soundEngine.playClick()
           setJournal(advance(book.current, currentRegion.id, { buy: true }))
           setInventory(srv.inventory)
+          telemetry.track({ type: 'shop_action', regionId: currentRegion.id, payload: { action: 'buy', item: itemKey, qty, gold: srv.totalCost ?? charge } })
         } finally {
           economyBusyRef.current = false
         }
@@ -3324,6 +3464,7 @@ function AppInner({
       gold: inv.gold - charge,
       [itemKey]: inv[itemKey] + qty,
     }))
+    telemetry.track({ type: 'shop_action', regionId: currentRegion.id, payload: { action: 'buy', item: itemKey, qty, gold: charge } })
   }
 
   const handleSellItem = (itemKey: ShopKey, price: number, count = 1) => {
@@ -3350,6 +3491,7 @@ function AppInner({
           soundEngine.playClick()
           setInventory(srv.inventory)
           setTraces(prev => ({ ...prev, sales: srv.salesTotal ?? prev.sales + price * count }))
+          telemetry.track({ type: 'shop_action', regionId: currentRegion.id, payload: { action: 'sell', item: itemKey, qty: count, gold: srv.earnedGold ?? price * count } })
         } finally {
           economyBusyRef.current = false
         }
@@ -3363,6 +3505,7 @@ function AppInner({
     soundEngine.playClick()
     setInventory(stock)
     setTraces(next)
+    telemetry.track({ type: 'shop_action', regionId: currentRegion.id, payload: { action: 'sell', item: itemKey, qty: count, gold: amount } })
   }
 
   // Skill Evolution & Pokémon Evolution from Inspector
@@ -3388,6 +3531,7 @@ function AppInner({
     }
     setRpgParty((p) => p.map(updateMon))
     setPcBox((b) => b.map(updateMon))
+    telemetry.track({ type: 'pokemon_action', regionId: currentRegion.id, speciesId: owner.speciesId, payload: { action: 'skill_upgrade', moveId } })
   }
 
   const handleSwapMoveFromPool = (monUid: string, slotIdx: number, newMoveId: string) => {
@@ -3438,7 +3582,8 @@ function AppInner({
     setPcBox((b) => b.map((m) => (m.uid === target.uid ? evolved : m)))
     setInspectedRpgUid(null)
     setEvoCeremony({ from: target, to: evolved })
-  }, [inventory.evoCrystal, markPokedex, setJournal])
+    telemetry.track({ type: 'pokemon_action', regionId: currentRegion.id, speciesId: evolved.speciesId, payload: { action: 'evolve', fromSpecies: target.speciesId } })
+  }, [currentRegion.id, inventory.evoCrystal, markPokedex, setJournal])
 
   const handleTriggerManualEvolution = (monUid: string) => {
     const target = rpgParty.find((m) => m.uid === monUid) || pcBox.find((m) => m.uid === monUid)
@@ -3560,6 +3705,7 @@ function AppInner({
     setInventory(stock)
     setTraces(next)
     setMapBanner(`+${releaseRewardLabel(reward)} · ${HIGHLIGHT_LABEL[gift.stat]} izi çantada`)
+    telemetry.track({ type: 'pokemon_action', regionId: currentRegion.id, speciesId: released.speciesId, payload: { action: 'release' } })
   }
 
   const handleSetLeadPokemon = (partyIdx: number, destination = 0) => {
@@ -3689,6 +3835,7 @@ function AppInner({
     setMegaChoiceOpen(false)
     setMegaPreviewOpen(false)
     soundEngine.playAwakening()
+    if (isRpgBattle) telemetry.recordBattleSpecial('mega')
     emitVfx('awaken', 'player', { uid: current.uid, type: current.types[0] })
     setArenaShake(true)
     window.setTimeout(() => setArenaShake(false), 700)
@@ -3729,6 +3876,7 @@ function AppInner({
   }, [
     appendLog,
     emitVfx,
+    isRpgBattle,
     megaPreview,
     overdriveActive,
     overdriveCharge,
@@ -4127,6 +4275,12 @@ function AppInner({
         notes: defeatNotes,
       }))
       setPromptText(defeatMessage.current)
+      telemetry.finishBattle({
+        outcome: 'loss',
+        turns: currentTurn,
+        goldEarned: 0,
+        enemySpeciesId: finalFoeTeam[0]?.speciesId ?? null,
+      })
     } else if (gauntletRound !== null) {
       setPromptText(`Gauntlet ${gauntletRound}/5. turda sona erdi.`)
       setGauntletRound(null)
@@ -4203,6 +4357,7 @@ function AppInner({
       setPlayerTeam(pTeam)
       setPlayerActiveIndex(targetIndex)
       participants.current.add(target.uid)
+      if (isRpgBattle) telemetry.recordBattleDeploy(target.speciesId)
       setPlayerAnim('enter')
       soundEngine.playSendOut()
       setPromptText(`İleri, ${target.name}!`)
@@ -4284,6 +4439,7 @@ function AppInner({
       appendLog,
       takeFoeTurn,
       finishDefeatRef,
+      isRpgBattle,
       playerHasRocks,
       overdriveCharge,
       phase,
@@ -4540,6 +4696,7 @@ function AppInner({
       consumeBattleMeal()
       setWinStreak(0)
       leaveWild(foeActive)
+      telemetry.finishBattle({ outcome: 'flee', turns: turn, goldEarned: 0, enemySpeciesId: foeActive?.speciesId ?? null })
       setRpgParty(playerTeam.map(m => persistentForm(m, rpgParty)))
       const isOutbreakFlee = opponent.id.startsWith('outbreak-') && !outbreakResolvedRef.current
       if (isOutbreakFlee) {
@@ -4852,6 +5009,64 @@ function AppInner({
     return extractSaveSummary(saved)
   }, [saved])
 
+  useEffect(() => {
+    telemetry.setContext({
+      slot: cloudUser ? activeSlot : null,
+      language,
+      theme: themeMode,
+      screen: adminRouteOpen ? 'admin' : screen,
+    })
+  }, [cloudUser, activeSlot, language, themeMode, screen, adminRouteOpen])
+
+  const handleOpenAdmin = useCallback(() => {
+    setAdminRouteOpen(true)
+    try { window.history.replaceState(null, '', '#admin') } catch { /* ignore */ }
+  }, [])
+
+  const handleCloseAdmin = useCallback(() => {
+    setAdminRouteOpen(false)
+    try { window.history.replaceState(null, '', window.location.pathname + window.location.search) } catch { /* ignore */ }
+    if (!qaActive) void fetchActiveAnnouncements().then(setAnnouncements)
+    if (cloudUser) void fetchPlayerGifts(cloudUser.id).then(setPlayerGifts)
+  }, [cloudUser, qaActive])
+
+  const handleClaimGift = useCallback(async (giftId: string): Promise<string | null> => {
+    if (!cloudUser || !playing) return 'slot_required'
+    const synced = await ensureCloudSyncedBeforeAction()
+    if (!synced) return 'sync_required'
+    const res = await claimPlayerGift(giftId, activeSlot)
+    if (!res.ok) return res.error
+    cloudRevisionRef.current = res.revision
+    try { sessionStorage.setItem('pokebattle.slotRev', String(res.revision)) } catch { /* ignore */ }
+    setInventory(res.inventory)
+    soundEngine.playLevelUp()
+    void fetchPlayerGifts(cloudUser.id).then(setPlayerGifts)
+    return null
+  }, [cloudUser, playing, ensureCloudSyncedBeforeAction, activeSlot])
+
+  if (adminRouteOpen) {
+    return (
+      <Suspense fallback={<div className="boot-splash">Yükleniyor…</div>}>
+        <AdminPanel
+          themeMode={themeMode}
+          userEmail={cloudUser?.email ?? null}
+          onToggleTheme={toggleTheme}
+          onSignIn={async (email, password, remember) => {
+            const res = await signInWithEmail({ email, password, remember })
+            if (res.error) return res.error
+            if (res.user) {
+              setCloudUser(res.user)
+              setUserProfile(res.profile)
+              await refreshCloudSlots(res.user.id)
+            }
+            return null
+          }}
+          onExit={handleCloseAdmin}
+        />
+      </Suspense>
+    )
+  }
+
   const isCyber = themeMode === 'cyber'
 
   const choosingTeam = switchMode || phase === 'FORCE_SWITCH'
@@ -4863,6 +5078,16 @@ function AppInner({
   return (
     <>
     <LiveAnnouncer />
+    {!qaActive && (
+      <LiveOpsBar
+        announcements={announcements}
+        gifts={playerGifts}
+        language={language}
+        canClaimSlot={Boolean(cloudUser && playing)}
+        activeSlot={activeSlot}
+        onClaimGift={handleClaimGift}
+      />
+    )}
     <div
       data-theme={themeMode}
       className={`min-h-screen w-full transition-colors duration-[180ms] motion-reduce:transition-none ${
@@ -4968,6 +5193,8 @@ function AppInner({
           onSelectCloudSlot={handleSelectCloudSlot}
           onDeleteCloudSlot={handleDeleteCloudSlot}
           onImportBackupJson={handleImportSaveJson}
+          isAdmin={isAdmin}
+          onOpenAdmin={handleOpenAdmin}
         />
       )}
 
@@ -5010,6 +5237,7 @@ function AppInner({
               setInventory(inv => ({ ...inv, [loot.item]: inv[loot.item] + loot.amount }))
               setMapBanner(`Ganimet bulundu · +${loot.label}`)
               announce(`Ganimet bulundu: ${loot.label}`)
+              telemetry.track({ type: 'minigame_event', regionId: currentRegion.id, payload: { kind: 'field_loot', lootId: loot.id, item: loot.item, qty: loot.amount } })
             },
             onFishEncounter: handleFishEncounter,
             onFishChainBroken: () => setFishingChain(0),

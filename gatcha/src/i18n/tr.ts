@@ -34,7 +34,7 @@ export const tr = {
   'title.toggleTheme': 'Tema değiştir',
   'title.toggleSound': 'Ses aç/kapat',
   'title.footerLeft': 'Ticari olmayan hayran (fan) projesi · Pokémon hakları The Pokémon Company’ye aittir.',
-  'title.footerRight': 'v0.51 · Supabase Bulut & Anti-Cheat',
+  'title.footerRight': 'v0.53 · Supabase Bulut & Anti-Cheat',
   'updater.updateTitle': 'Yeni Güncelleme Hazır ({version})',
   'updater.updateBody': 'Yeni sürüm ve {size} büyük oyun kaynağı indirilecek; bittiğinde sayfa otomatik yenilenir.',
   'updater.preloadTitle': 'Hızlı Açılış İçin Kaynakları Ön-Yükle',

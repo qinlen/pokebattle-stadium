@@ -114,6 +114,7 @@ interface UseBattleOptions {
   onTurnComplete?: (team: PokemonInstance[]) => void
   onFaint?: (side: 'player' | 'foe') => void
   onPlayerHit?: (move: MoveInstance, damage: number, canDamageShield: boolean) => number | { shieldBonus?: number; extraDamage?: number }
+  onPlayerMoveUsed?: (info: { speciesId: string; moveId: string; effectiveness: number; isCrit: boolean }) => void
   onFoeAwaken?: (mon: PokemonInstance) => void
   /** Ayna yansıması: kopyalanan hamle bir sonraki rakip eyleminde zorunlu kullanılır. */
   mirrorReflection?: MoveInstance | null
@@ -224,6 +225,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     onTurnComplete,
     onFoeAwaken,
     onPlayerHit,
+    onPlayerMoveUsed,
     mirrorReflection, giantPlan, onGiantAttack,
     onMirrorReflectionSpent,
     handleFoeReplacement,
@@ -464,6 +466,15 @@ export function useBattle(options: UseBattleOptions): BattleState {
       setActiveVfx({ ...cast, contactAt: performance.now() })
       const vfx = getVfxForMove(move)
       if (vfx === 'earthquake' || vfx === 'explosion') setArenaShake(true)
+    }
+
+    if (attackerSide === 'player') {
+      onPlayerMoveUsed?.({
+        speciesId: attacker.speciesId,
+        moveId: move.id,
+        effectiveness: result.missed ? 0 : result.effectiveness,
+        isCrit: Boolean(!result.missed && result.isCrit),
+      })
     }
 
     if (result.missed) {
@@ -801,6 +812,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     mirrorReflection,
     onMirrorReflectionSpent,
     onPlayerHit,
+    onPlayerMoveUsed,
     relicIds,
     rocks,
     setActiveVfx,

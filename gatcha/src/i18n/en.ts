@@ -36,7 +36,7 @@ export const en: Record<TranslationKey, string> = {
   'title.toggleTheme': 'Switch theme',
   'title.toggleSound': 'Toggle sound',
   'title.footerLeft': 'Non-commercial fan project · Pokémon IP belongs to The Pokémon Company.',
-  'title.footerRight': 'v0.51 · Supabase Ranked Cloud',
+  'title.footerRight': 'v0.53 · Supabase Ranked Cloud',
   'updater.updateTitle': 'New Update Ready ({version})',
   'updater.updateBody': 'Downloads the latest build and {size} of large game assets, then refreshes automatically.',
   'updater.preloadTitle': 'Preload Assets for Instant Play',

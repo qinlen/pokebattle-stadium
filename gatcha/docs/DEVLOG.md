@@ -1248,3 +1248,44 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 ![Sürü Akını Zincir Bonusu 4/10 · ×6 Shiny · Zincir ×6 — Pastel (v0.52)](devlog-assets/v0.52/outbreak-chain-pastel.png)
 
 ![Sürü Dağıldı 0/10 — Cyber (v0.52)](devlog-assets/v0.52/outbreak-dispersed-cyber.png)
+
+
+---
+
+## v0.53 — Güvenli Admin Komuta Merkezi, Oyun Telemetri Altyapısı & Canlı Operasyonlar (26.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* Oyunda oyuncu davranışlarını (oturum süresi, en çok seçilen/yakalanan Pokémon'lar, skill kullanımı, Pokétopu başarı oranları, savaş/drop/görev/gacha istatistikleri, istemci hataları) izleyen bir telemetri sistemi, canlı duyuru veya telafi hediyesi gönderimi ve güvenli bir yönetici paneli bulunmuyordu.
+  - *Ne oldu:*
+    - **Sunucu-Korumalı Veritabanı & Güvenlik Çekirdeği (`supabase/migrations/0005_admin_and_telemetry.sql`):**
+      - PostgREST API'ye tamamen kapalı `private` şemasında `admin_users` (yalnızca doğrulanmış `salihcetin.gozeker@gmail.com` UUID kilidi), `admin_audit_log`, `telemetry_sessions`, `telemetry_events`, `telemetry_rate_limits` ve 6 ömür boyu özet (rollup) tablosu (`daily_metrics`, `pokemon_usage_stats`, `skill_usage_stats`, `item_flow_stats`, `quest_stats`, `battle_kind_stats`) oluşturuldu.
+      - `private.is_admin()` fonksiyonu `auth.uid()`, `private.admin_users`, doğrulanmış e-posta ve aktif `auth.sessions` kontrolünü sunucu tarafında yapar. Tüm 14 `public.rpc_admin_*` fonksiyonunun `PUBLIC` ve `anon` çalıştırma yetkileri tamamen kaldırıldı (`REVOKE ALL ... FROM public, anon`); yetkisiz çağrılar `42501 forbidden` döner.
+      - Hem kayıtlı hem misafir oyuncular için dakikada hız sınırlı ve şema doğrulamalı `public.rpc_ingest_telemetry` + 60 günlük ham olay temizleme RPC'si (`rpc_admin_purge_old_telemetry`) eklendi.
+      - Live-Ops için sıkı RLS'li `public.game_announcements` ve `public.player_gifts` tabloları ile anti-cheat uyumlu atomik `public.rpc_claim_player_gift` fonksiyonu canlı Supabase projesine (`pnviwvtxjaywboyfodxl`) uygulandı.
+    - **İstemci Telemetri Motoru (`src/services/telemetry.ts`, `telemetry.test.ts`, `useBattle.ts`, `App.tsx`, `main.tsx`):**
+      - 30 sn / 20 olay toplu kuyruklu, çevrimdışı güvenli, Vitest ve `?qa` modlarında ağa çıkmayan telemetri servisi kuruldu. Savaş içi tüm hamleler (`onPlayerMoveUsed`), atılan Pokétopları, sahaya çıkan Pokémon'lar, Mega/Yankı/Arena Zemini tetiklemeleri ve ganimetler tek kompakt `battle_end` paketinde toplanır; ayrıca starter, görev, gacha, market, eşya, evrim, salma, skill yükseltme, balıkçılık, kamp, yumurta, saha ganimeti ve `GameErrorBoundary` hataları loglanır.
+    - **Gizli & Lazy-Loaded 8 Sekmeli Admin Paneli (`src/components/admin/AdminPanel.tsx`, `AdminPanel.css`, `src/services/adminService.ts`):**
+      - Ayrı parçaya (`AdminPanel-*.js`, 10.2 KB gzip) bölündüğü için normal oyuncular hiç indirmez; normal oyuncular ve misafirler hiçbir Admin düğmesi görmez, yetkisiz hesapla `#admin` açılırsa sıfır veriyle ana ekrana yönlendirilir.
+      - Doğrulanmış `qinlen` hesabında kapak ekranında `Admin` kısayolu ve `#admin` / `Ctrl+Shift+A` erişimi açılır: **Genel Bakış**, **Oyuncular & Derin Röntgen** (bayrak yönetme + hediye gönderme), **Pokémon**, **Skiller**, **Savaş & Top & Drop**, **Gacha & Ekonomi**, **Görev & Dünya**, **Güvenlik & Duyuru** (canlı duyuru yayınlama, anti-cheat, JS hataları, admin denetim günlüğü, CSV/JSON dışa aktarma).
+    - **Oyuncu Live-Ops Çubuğu (`src/components/LiveOpsBar.tsx`, `src/services/liveOps.ts`):**
+      - Aktif duyurular üst barın altında yüksek kontrastlı ve kapatılabilir şeritte, yönetici hediyeleri ise **`Yeni Hediye`** kutusunda gösterilip doğrudan aktif slotun çantasına eklenir.
+- **Önemli notlar:**
+  - Kayıt uyumluluğu **%100 korunmuştur** (`SAVE_SCHEMA_VERSION = 3` değişmedi); sürüm etiketi `v0.53` yapıldı.
+  - Canlı Supabase güvenlik doğrulaması: `get_advisors` (`security` + `performance`) sıfır admin/gift `anon` açığı ve sıfır indekssiz FK; canlı SQL sızma testi (`ALL_SECURITY_AND_ADMIN_RPC_TESTS_PASSED` ve `GUEST_TELEMETRY_AND_ANON_BLOCK_PASSED`) geçti.
+  - Doğrulama: `npm run check` (**74 test dosyası / 841 test geçti**, 0 TS hatası, 0 ESLint uyarısı), `npm run build` hatasız geçti; Playwright (`scripts/v053-admin-telemetry-check.mjs`) `ok: true`, 0 konsol/sayfa hatası, 0 masaüstü/mobil taşma; misafir ve yetkisiz kullanıcı engeli kanıtlandı.
+  - Görsel inceleme cilaları: Canlı duyuru bandı `top-[62px]` konumuna alınıp opak yüksek kontrastlı renklere geçirildi; Admin Paneli Pokémon ikonları `<PokemonSprite side="icon" />` bileşenine bağlandı.
+- **Görseller:**
+
+![Kapak Ekranı · Canlı Duyuru, Hediye Kutusu ve Doğrulanmış Admin Kısayolu — Pastel (v0.53)](devlog-assets/v0.53/title-liveops-admin-badge-pastel.png)
+
+![Admin Komuta Merkezi · Genel Bakış — Pastel (v0.53)](devlog-assets/v0.53/admin-overview-pastel.png)
+
+![Admin Komuta Merkezi · Genel Bakış — Cyber (v0.53)](devlog-assets/v0.53/admin-overview-cyber.png)
+
+![Admin Komuta Merkezi · Oyuncu Röntgeni & Hediye Gönderme — Cyber (v0.53)](devlog-assets/v0.53/admin-player-inspector-cyber.png)
+
+![Admin Komuta Merkezi · Savaş, Pokétopu & Drop Analizi — Cyber (v0.53)](devlog-assets/v0.53/admin-battles-balls-cyber.png)
+
+![Admin Komuta Merkezi · Güvenlik, Canlı Duyuru & Denetim Günlüğü — Cyber (v0.53)](devlog-assets/v0.53/admin-security-liveops-cyber.png)
+
+![Admin Komuta Merkezi · Mobil 390×844 Görünümü (v0.53)](devlog-assets/v0.53/admin-overview-mobile.png)

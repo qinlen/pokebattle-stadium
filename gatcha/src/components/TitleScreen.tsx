@@ -53,6 +53,8 @@ interface TitleScreenProps {
   onSelectCloudSlot: (slot: SaveSlotNumber, isEmpty: boolean) => Promise<string | null>
   onDeleteCloudSlot: (slot: SaveSlotNumber) => Promise<void>
   onImportBackupJson: (text: string) => string | null
+  isAdmin?: boolean
+  onOpenAdmin?: () => void
 }
 
 function regionName(regionId: string): string {
@@ -88,6 +90,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onSelectCloudSlot,
   onDeleteCloudSlot,
   onImportBackupJson,
+  isAdmin = false,
+  onOpenAdmin,
 }) => {
   const { t, formatPlaytime } = useI18n()
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login')
@@ -199,6 +203,19 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <button type="button" className="title-chip-btn" onClick={onOpenAbout} data-open-about>
             <Info size={14} /> {t('title.about')}
           </button>
+
+          {isAdmin && onOpenAdmin && (
+            <button
+              type="button"
+              className="title-chip-btn"
+              data-open-admin
+              onClick={onOpenAdmin}
+              title="Komuta Merkezi"
+            >
+              <ShieldCheck size={14} className="text-[var(--accent)]" />
+              <span>Admin</span>
+            </button>
+          )}
 
           {userEmail && (
             <button
