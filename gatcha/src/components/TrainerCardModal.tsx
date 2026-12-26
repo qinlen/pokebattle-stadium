@@ -30,7 +30,13 @@ import {
   type TrainerProfilePrefs,
 } from '../utils/trainerProfile'
 import { soundEngine } from '../utils/soundEngine'
-import { normalizeTrainerName, TRAINER_NAME_MAX, validateTrainerName, type TrainerNameError } from '../utils/trainerName'
+import {
+  normalizeTrainerName,
+  TRAINER_NAME_MAX,
+  trainerNameKey,
+  validateTrainerName,
+  type TrainerNameError,
+} from '../utils/trainerName'
 import './TrainerCardModal.css'
 
 const NAME_ERR_TR: Record<TrainerNameError, string> = {
@@ -38,6 +44,7 @@ const NAME_ERR_TR: Record<TrainerNameError, string> = {
   too_short: 'En az 3 karakter olmalı.',
   too_long: 'En fazla 16 karakter olabilir.',
   invalid_chars: 'Özel karakter ve boşluk kullanılamaz.',
+  duplicate: 'Bu eğitmen adı zaten kullanılıyor. Farklı bir ad seç.',
 }
 
 interface PartnerShowcase {
@@ -64,6 +71,8 @@ interface TrainerCardModalProps {
   career?: TrainerCareerInput
   profile?: TrainerProfilePrefs
   partner?: PartnerShowcase
+  takenTrainerNames?: readonly string[]
+  onCheckTrainerName?: (name: string) => Promise<boolean>
   onUpdateTrainerName?: (nextName: string) => void
   onUpdateProfile?: (patch: Partial<TrainerProfilePrefs>) => void
   onOpenAvatarPicker?: () => void
@@ -88,6 +97,8 @@ export const TrainerCardModal: React.FC<TrainerCardModalProps> = ({
   career,
   profile,
   partner,
+  takenTrainerNames = [],
+  onCheckTrainerName,
   onUpdateTrainerName,
   onUpdateProfile,
   onOpenAvatarPicker,
@@ -103,6 +114,7 @@ export const TrainerCardModal: React.FC<TrainerCardModalProps> = ({
   const [editingName, setEditingName] = useState(false)
   const [draftName, setDraftName] = useState(trainerName)
   const [nameError, setNameError] = useState<string>('')
+  const [savingName, setSavingName] = useState(false)
 
   const shinyCount = [...party, ...pcBox].filter(m => m.shiny).length
   const effectiveCareer: TrainerCareerInput = useMemo(() => career ?? {
@@ -140,14 +152,28 @@ export const TrainerCardModal: React.FC<TrainerCardModalProps> = ({
     window.setTimeout(() => setSparklingBadge(cur => (cur === badgeId ? null : cur)), 650)
   }
 
-  const handleSaveName = (e?: React.FormEvent) => {
+  const handleSaveName = async (e?: React.FormEvent) => {
     e?.preventDefault()
-    const err = validateTrainerName(draftName)
+    if (savingName) return
+    const cleaned = normalizeTrainerName(draftName)
+    const isSameOwnName = trainerNameKey(cleaned) === trainerNameKey(trainerName)
+    const err = isSameOwnName ? validateTrainerName(cleaned) : validateTrainerName(cleaned, takenTrainerNames)
     if (err) {
       setNameError(NAME_ERR_TR[err])
       return
     }
-    const cleaned = normalizeTrainerName(draftName)
+    if (!isSameOwnName && onCheckTrainerName) {
+      setSavingName(true)
+      try {
+        const available = await onCheckTrainerName(cleaned)
+        if (!available) {
+          setNameError(NAME_ERR_TR.duplicate)
+          return
+        }
+      } finally {
+        setSavingName(false)
+      }
+    }
     if (onUpdateTrainerName) onUpdateTrainerName(cleaned)
     setNameError('')
     setEditingName(false)
@@ -313,8 +339,8 @@ export const TrainerCardModal: React.FC<TrainerCardModalProps> = ({
                       data-tcard-name-input
                       autoFocus
                     />
-                    <button type="submit" data-tcard-save-name aria-label="Adı kaydet"><Check size={14} /></button>
-                    <button type="button" onClick={() => { setEditingName(false); setDraftName(trainerName); setNameError('') }} aria-label="Vazgeç"><X size={14} /></button>
+                    <button type="submit" disabled={savingName} data-tcard-save-name aria-label="Adı kaydet"><Check size={14} /></button>
+                    <button type="button" disabled={savingName} onClick={() => { setEditingName(false); setDraftName(trainerName); setNameError('') }} aria-label="Vazgeç"><X size={14} /></button>
                   </form>
                   {nameError && <p role="alert" className="mt-1 text-[11px] font-bold text-rose-400">{nameError}</p>}
                 </div>

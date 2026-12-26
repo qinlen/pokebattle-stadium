@@ -2,8 +2,8 @@ import { MoveIcon } from './MoveIcon'
 import { SHOP_CATALOG } from '../data/shop'
 import { EvolutionArt } from './AdventureArt'
 import { ItemIcon } from './ItemIcon'
-import React, { useMemo, useRef, useState } from 'react'
-import { AlertCircle, CheckCircle2, Compass, HelpCircle, User } from 'lucide-react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { AlertCircle, CheckCircle2, Compass, HelpCircle, Loader2, User } from 'lucide-react'
 import { FULL_POKEDEX, createPokemonAtLevel, findPokedexTemplate } from '../data/fullPokedexDb'
 import { TYPE_STYLES } from '../data/typeChart'
 import { PokemonSprite } from './PokemonSprite'
@@ -15,6 +15,7 @@ import {
   normalizeTrainerName,
   TRAINER_NAME_MAX,
   TRAINER_NAME_MIN,
+  trainerNameKey,
   validateTrainerName,
   type TrainerNameError,
 } from '../utils/trainerName'
@@ -27,6 +28,8 @@ interface StarterLabModalProps {
   /** Yakalanan tür sayısı; avatar kilidini açar. */
   caughtCount?: number
   defaultTrainerName?: string
+  takenTrainerNames?: readonly string[]
+  onCheckTrainerName?: (name: string) => Promise<boolean>
   onSelectStarter: (speciesId: string, trainerName: string, avatarSpeciesId: string) => void
   onOpenGuide?: () => void
 }
@@ -36,6 +39,7 @@ const NAME_ERROR_KEYS = {
   too_short: 'starter.trainerNameErrShort',
   too_long: 'starter.trainerNameErrLong',
   invalid_chars: 'starter.trainerNameErrChars',
+  duplicate: 'starter.trainerNameErrDuplicate',
 } as const satisfies Record<TrainerNameError, string>
 
 export const StarterLabModal: React.FC<StarterLabModalProps> = ({
@@ -43,6 +47,8 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
   open,
   caughtCount = 0,
   defaultTrainerName = '',
+  takenTrainerNames = [],
+  onCheckTrainerName,
   onSelectStarter,
   onOpenGuide,
 }) => {
@@ -52,16 +58,59 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
   const nameInputRef = useRef<HTMLInputElement>(null)
   const [trainerName, setTrainerName] = useState(defaultTrainerName)
   const [nameTouched, setNameTouched] = useState(false)
+  const [checkingName, setCheckingName] = useState(false)
+  const [verifiedKey, setVerifiedKey] = useState<string | null>(null)
+  const [remoteTakenKey, setRemoteTakenKey] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
   const [genIdx, setGenIdx] = useState(0)
   const [pickedId, setPickedId] = useState('charmander')
   const [customAvatar, setAvatarId] = useState<string>()
   const avatarId = customAvatar ?? pickedId
 
   const trimmedName = normalizeTrainerName(trainerName)
-  const nameError = validateTrainerName(trainerName)
+  const currentKey = trainerNameKey(trimmedName)
+  const syncNameError = validateTrainerName(trainerName, takenTrainerNames)
+  const nameError: TrainerNameError | null =
+    syncNameError ?? (remoteTakenKey !== null && remoteTakenKey === currentKey ? 'duplicate' : null)
   const showNameError = Boolean(
-    nameError && (nameError === 'invalid_chars' || nameError === 'too_long' || nameTouched),
+    nameError &&
+      (nameError === 'invalid_chars' || nameError === 'too_long' || nameError === 'duplicate' || nameTouched),
   )
+
+  useEffect(() => {
+    if (!open || !onCheckTrainerName || syncNameError !== null || !currentKey) {
+      setCheckingName(false)
+      return
+    }
+    if (verifiedKey === currentKey || remoteTakenKey === currentKey) {
+      setCheckingName(false)
+      return
+    }
+    let active = true
+    const reqKey = currentKey
+    const reqName = trimmedName
+    setCheckingName(true)
+    const timer = window.setTimeout(() => {
+      void onCheckTrainerName(reqName)
+        .then((available) => {
+          if (!active) return
+          if (available) {
+            setVerifiedKey(reqKey)
+            setRemoteTakenKey((prev) => (prev === reqKey ? null : prev))
+          } else {
+            setRemoteTakenKey(reqKey)
+            setVerifiedKey((prev) => (prev === reqKey ? null : prev))
+          }
+        })
+        .finally(() => {
+          if (active) setCheckingName(false)
+        })
+    }, 280)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [open, onCheckTrainerName, syncNameError, currentKey, trimmedName, verifiedKey, remoteTakenKey])
 
   const chosenGen = STARTER_BY_GEN.findIndex(g => g.ids.includes(pickedId)) + 1
   const group = STARTER_BY_GEN[genIdx]
@@ -180,7 +229,8 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
                 </span>
               </div>
               <span className="inline-flex items-center gap-1 text-[11px] font-extrabold tabular-nums text-[var(--muted)]">
-                {nameError === null && <CheckCircle2 size={14} className="text-[var(--success)]" />}
+                {checkingName && <Loader2 size={13} className="animate-spin text-[var(--accent)]" />}
+                {!checkingName && nameError === null && <CheckCircle2 size={14} className="text-[var(--success)]" />}
                 {trimmedName.length}/{TRAINER_NAME_MAX}
               </span>
             </div>
@@ -212,6 +262,10 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
               >
                 <AlertCircle size={14} className="shrink-0" />
                 <span>{t(NAME_ERROR_KEYS[nameError])}</span>
+              </p>
+            ) : checkingName ? (
+              <p id="starter-trainer-name-help" className="text-[11px] font-semibold text-[var(--muted)]">
+                {t('starter.trainerNameChecking')}
               </p>
             ) : (
               <p id="starter-trainer-name-help" className="text-[11px] font-semibold text-[var(--muted)]">
@@ -259,15 +313,37 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
           <div className="starter-choice" aria-live="polite"><strong>{selectedTemplate.name}</strong><small>{t('starter.genLabel', { gen: chosenGen, name: nameError === null ? trimmedName : t('starter.enterNameShort') })}</small></div>
           <button aria-label={selectedTemplate.name + ' ile Maceraya Başla'}
             type="button"
-            data-start-ready={nameError === null ? 'true' : 'false'}
-            aria-disabled={nameError !== null}
-            onClick={() => {
-              const err = validateTrainerName(trainerName)
-              if (err) {
+            disabled={submitting}
+            data-start-ready={nameError === null && !checkingName ? 'true' : 'false'}
+            aria-disabled={nameError !== null || checkingName || submitting}
+            onClick={async () => {
+              if (submitting) return
+              const err = validateTrainerName(trainerName, takenTrainerNames)
+              if (err || (remoteTakenKey !== null && remoteTakenKey === currentKey)) {
                 setNameTouched(true)
                 nameCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
                 nameInputRef.current?.focus()
                 return
+              }
+              if (onCheckTrainerName && verifiedKey !== currentKey) {
+                setSubmitting(true)
+                setCheckingName(true)
+                try {
+                  const available = await onCheckTrainerName(trimmedName)
+                  if (!available) {
+                    setRemoteTakenKey(currentKey)
+                    setVerifiedKey((prev) => (prev === currentKey ? null : prev))
+                    setNameTouched(true)
+                    nameCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+                    nameInputRef.current?.focus()
+                    return
+                  }
+                  setVerifiedKey(currentKey)
+                  setRemoteTakenKey((prev) => (prev === currentKey ? null : prev))
+                } finally {
+                  setCheckingName(false)
+                  setSubmitting(false)
+                }
               }
               onSelectStarter(
                 selectedTemplate.speciesId,
@@ -275,7 +351,7 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
                 isAvatarUnlocked(avatarId, caughtCount) ? avatarId : selectedTemplate.speciesId,
               )
             }}
-            className={`starter-start ${nameError !== null ? 'opacity-70' : ''}`}
+            className={`starter-start ${nameError !== null || submitting ? 'opacity-70' : ''}`}
           >
             <Compass size={17}/> {t('starter.start')}
           </button>

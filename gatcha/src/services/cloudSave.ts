@@ -4,6 +4,7 @@ import type { GachaState } from '../utils/gacha'
 import type { ServerSummonGrant } from '../utils/gachaPool'
 import { SAVE_SCHEMA_VERSION, type PersistedRpg } from '../utils/saveSchema'
 import { trainerLevelProgress } from '../utils/trainerProfile'
+import { normalizeTrainerName } from '../utils/trainerName'
 import { supabase } from './supabaseClient'
 
 export type SaveSlotNumber = 1 | 2 | 3
@@ -298,6 +299,23 @@ export async function deleteCloudSlot(userId: string, slot: SaveSlotNumber): Pro
     .eq('slot', slot)
   if (error) return { ok: false, error: error.message }
   return { ok: true }
+}
+
+export async function checkTrainerNameAvailable(
+  name: string,
+  excludeSlot?: SaveSlotNumber,
+): Promise<{ available: boolean; offline?: boolean }> {
+  if (!supabase) return { available: true, offline: true }
+  const cleaned = normalizeTrainerName(name)
+  if (!cleaned) return { available: false }
+  const { data, error } = await supabase.rpc('rpc_check_trainer_name', {
+    p_name: cleaned,
+    p_exclude_slot: excludeSlot ?? null,
+  })
+  if (error) return { available: true, offline: true }
+  const res = (data && typeof data === 'object' ? data : {}) as { available?: boolean }
+  if (typeof res.available !== 'boolean') return { available: true, offline: true }
+  return { available: res.available }
 }
 
 // Level 2 — Server-Authoritative Economy & Gacha RPCs

@@ -1,3 +1,4 @@
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { menuIsOpen, useMenuLayer } from './hooks/useMenuLayer'
 import { useDailySummon } from './hooks/useDailySummon'
 import { SummonReveal } from './components/SummonReveal'
@@ -96,7 +97,6 @@ import { bond as partnerBond } from './utils/partner'
 const EndingCeremony = lazy(() => import('./components/EndingCeremony').then(m => ({ default: m.EndingCeremony })))
 const WatchModal = lazy(() => import('./components/WatchModal').then(m => ({ default: m.WatchModal })))
 import { LiveAnnouncer } from './components/LiveAnnouncer'
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { GlobalModals } from './components/GlobalModals'
 import { levelUpEntry, type LevelUpEntry } from './components/LevelUpSummary'
 import { FAINT_MS, RECALL_MS, TRAINER_ENTRY_MS } from './components/BattlePresence'
@@ -294,8 +294,9 @@ import {
   type AppLanguage,
   type UserProfile,
 } from './services/authService'
-import { isValidTrainerName, normalizeTrainerName } from './utils/trainerName'
+import { isTrainerNameTaken, isValidTrainerName, normalizeTrainerName, trainerNameKey } from './utils/trainerName'
 import {
+  checkTrainerNameAvailable,
   deleteCloudSlot,
   extractSaveSummary,
   forceSaveCloudSlot,
@@ -387,7 +388,29 @@ function createInitialLogs(
   return entries.filter(entry => entry.text)
 }
 
-export function App() {
+interface AppSession {
+  key: number
+  initialScreen?: AppScreen
+  cloudUser?: User | null
+  userProfile?: UserProfile | null
+  cloudSlots?: CloudSaveSlot[]
+}
+
+interface AppInnerProps {
+  initialScreen?: AppScreen
+  initialCloudUser?: User | null
+  initialUserProfile?: UserProfile | null
+  initialCloudSlots?: CloudSaveSlot[]
+  onResetSession: (next: Omit<AppSession, 'key'>) => void
+}
+
+function AppInner({
+  initialScreen,
+  initialCloudUser = null,
+  initialUserProfile = null,
+  initialCloudSlots = [],
+  onResetSession,
+}: AppInnerProps) {
   const [{ saved, blocked }] = useState(loadSavedRpg)
   const replacingSave = useRef(false)
   // QA kancaları yalnız geliştirme derlemesinde ve ?qa=1 ile çalışır; üretimde tamamen etkisizdir.
@@ -443,30 +466,37 @@ export function App() {
     return true
   }, [saveBlocked])
 
-  // Top-level screen state: starts on Title Screen unless QA mode or post-slot reload
+  // Top-level screen state: starts on Title Screen unless QA mode or post-slot reload.
+  // Başlatıcı saf kalmalı: StrictMode ilk render'ı iki kez çalıştırır; giriş işareti
+  // burada silinirse ikinci çalıştırma onu bulamaz ve oyuncu kapak ekranına geri düşer.
   const [screen, setScreen] = useState<AppScreen>(() => {
+    if (initialScreen) {
+      if (initialScreen === 'map' && !saved) return 'title'
+      return initialScreen
+    }
     if (qaActive) return saved ? 'map' : 'starter'
     try {
       const enter = sessionStorage.getItem('pokebattle.enter')
-      if (enter) {
-        sessionStorage.removeItem('pokebattle.enter')
-        if (enter === 'map' && saved) return 'map'
-        if (enter === 'starter') return 'starter'
-      }
+      if (enter === 'map' && saved) return 'map'
+      if (enter === 'starter') return 'starter'
     } catch {
       // sessionStorage kapalıysa kapak ekranından devam et.
     }
     return 'title'
   })
+  useEffect(() => {
+    // Tek seferlik giriş işaretini ekran seçildikten sonra temizle.
+    try { sessionStorage.removeItem('pokebattle.enter') } catch { /* ignore */ }
+  }, [])
   const playing = screen !== 'starter' && screen !== 'title'
   const { daylight, readCycleMs } = useDaylight(playing, saved?.cycleMs)
 
   // Dil, hesap & bulut kayıt durumu
   const { lang: language, setLang: setI18nLang, t } = useI18n()
   const [aboutOpen, setAboutOpen] = useState(false)
-  const [cloudUser, setCloudUser] = useState<User | null>(null)
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null)
-  const [cloudSlots, setCloudSlots] = useState<CloudSaveSlot[]>([])
+  const [cloudUser, setCloudUser] = useState<User | null>(initialCloudUser)
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(initialUserProfile)
+  const [cloudSlots, setCloudSlots] = useState<CloudSaveSlot[]>(initialCloudSlots)
   const [slotsLoading, setSlotsLoading] = useState(false)
   const [activeSlot, setActiveSlot] = useState<SaveSlotNumber>(() => readActiveSlot())
   const cloudRevisionRef = useRef<number | null>((() => {
@@ -1451,10 +1481,23 @@ export function App() {
     )
   }, [announcedMove, battleMoves, foeActive, hoveredMoveIdx, phase, playerActive, relicIds, stance, tacticalMode, weather])
 
+  const otherSlotTrainerNames = useMemo(
+    () => cloudSlots.filter((s) => s.slot !== activeSlot).map((s) => s.summary.trainerName),
+    [cloudSlots, activeSlot],
+  )
+
+  const handleCheckTrainerName = useMemo(() => {
+    if (!cloudUser || qaActive) return undefined
+    return async (name: string) => {
+      const res = await checkTrainerNameAvailable(name, activeSlot)
+      return res.available
+    }
+  }, [cloudUser, qaActive, activeSlot])
+
   // RPG: Start New Adventure from Starter Lab
   const handleSelectStarter = (speciesId: string, name: string, avatar: string) => {
     const cleanName = normalizeTrainerName(name)
-    if (!isValidTrainerName(cleanName)) return
+    if (!isValidTrainerName(cleanName, otherSlotTrainerNames)) return
     const starter = createPokemonAtLevel(speciesId, 5, {
       revealed: true,
       caughtBall: 'pokeball',
@@ -1550,7 +1593,11 @@ export function App() {
           setCloudConflict({ remote: res.remote, payload: starterPayload })
         } else if (res.rejected) {
           setCloudSyncStatus('error')
-          setMapBanner(t('cloud.integrityRejected', { code: res.code }))
+          setMapBanner(
+            res.code === 'trainer_name_taken'
+              ? t('cloud.trainerNameTaken')
+              : t('cloud.integrityRejected', { code: res.code }),
+          )
         } else {
           setCloudSyncStatus(res.offline ? 'offline' : 'error')
         }
@@ -4582,7 +4629,11 @@ export function App() {
       return false
     } else if (res.rejected) {
       setCloudSyncStatus('error')
-      setMapBanner(t('cloud.integrityRejected', { code: res.code }))
+      setMapBanner(
+        res.code === 'trainer_name_taken'
+          ? t('cloud.trainerNameTaken')
+          : t('cloud.integrityRejected', { code: res.code }),
+      )
       return false
     } else {
       setCloudSyncStatus(res.offline ? 'offline' : 'error')
@@ -4640,12 +4691,13 @@ export function App() {
     setScreen('title')
   }, [cloudUser, playing, pushCloudNow])
 
-  const handleSelectCloudSlot = useCallback(async (slot: SaveSlotNumber, isEmpty: boolean) => {
-    if (!cloudUser) return
+  const handleSelectCloudSlot = useCallback(async (slot: SaveSlotNumber, isEmpty: boolean): Promise<string | null> => {
+    if (!cloudUser) return t('title.slotLoadError')
     writeSaveOwner(cloudUser.id)
     writeActiveSlot(slot)
     setActiveSlot(slot)
     if (isEmpty) {
+      replacingSave.current = true
       try {
         localStorage.removeItem(EXPLORED_STORAGE_KEY)
         localStorage.removeItem(SAVE_KEY)
@@ -4653,59 +4705,88 @@ export function App() {
         localStorage.removeItem(GACHA_STORAGE_KEY)
         clearSnapshots()
         sessionStorage.removeItem('pokebattle.slotRev')
-        sessionStorage.setItem('pokebattle.enter', 'starter')
+        sessionStorage.removeItem('pokebattle.enter')
       } catch { /* ignore */ }
-      replacingSave.current = true
-      window.location.reload()
-      return
+      cloudRevisionRef.current = null
+      lastSavedPayloadRef.current = null
+      onResetSession({
+        initialScreen: 'starter',
+        cloudUser,
+        userProfile,
+        cloudSlots,
+      })
+      return null
     }
     const loaded = await loadCloudSlot(cloudUser.id, slot)
     if (!loaded?.saveData) {
       setSaveError(true)
-      return
+      return t('title.slotLoadError')
     }
     const replacement = prepareReplacement(JSON.stringify(loaded.saveData))
     if (!replacement) {
       setSaveError(true)
-      return
-    }
-    try {
-      localStorage.setItem(SAVE_KEY, replacement)
-      sessionStorage.setItem('pokebattle.slotRev', String(loaded.revision))
-      sessionStorage.setItem('pokebattle.enter', 'map')
-    } catch {
-      setSaveError(true)
-      return
+      return t('title.slotLoadError')
     }
     replacingSave.current = true
-    window.location.reload()
-  }, [cloudUser])
+    try {
+      localStorage.removeItem(EXPLORED_STORAGE_KEY)
+      localStorage.setItem(SAVE_KEY, replacement)
+      sessionStorage.setItem('pokebattle.slotRev', String(loaded.revision))
+      sessionStorage.removeItem('pokebattle.enter')
+    } catch {
+      replacingSave.current = false
+      setSaveError(true)
+      return t('title.slotLoadError')
+    }
+    cloudRevisionRef.current = loaded.revision
+    lastSavedPayloadRef.current = null
+    onResetSession({
+      initialScreen: 'map',
+      cloudUser,
+      userProfile,
+      cloudSlots,
+    })
+    return null
+  }, [cloudUser, userProfile, cloudSlots, onResetSession, t])
 
   const handleDeleteCloudSlot = useCallback(async (slot: SaveSlotNumber) => {
     if (!cloudUser) return
-    await deleteCloudSlot(cloudUser.id, slot)
+    const res = await deleteCloudSlot(cloudUser.id, slot)
+    if (res.ok && slot === activeSlot) {
+      cloudRevisionRef.current = null
+      lastSavedPayloadRef.current = null
+      try { sessionStorage.removeItem('pokebattle.slotRev') } catch { /* ignore */ }
+      if (readSaveOwner() === cloudUser.id) {
+        try {
+          localStorage.removeItem(SAVE_KEY)
+          localStorage.removeItem(EXPLORED_STORAGE_KEY)
+          localStorage.removeItem(GACHA_STORAGE_KEY)
+          clearSnapshots()
+        } catch { /* ignore */ }
+      }
+    }
     await refreshCloudSlots(cloudUser.id)
-  }, [cloudUser, refreshCloudSlots])
+  }, [cloudUser, activeSlot, refreshCloudSlots])
 
   const handlePlayGuest = useCallback(() => {
     const owner = readSaveOwner()
     if (owner) {
       // Başka bir hesaba ait önbelleği misafir moduna sızdırma.
+      replacingSave.current = true
       try {
         localStorage.removeItem(SAVE_KEY)
         localStorage.removeItem(EXPLORED_STORAGE_KEY)
         localStorage.removeItem(GACHA_STORAGE_KEY)
         clearSnapshots()
         sessionStorage.removeItem('pokebattle.slotRev')
-        sessionStorage.setItem('pokebattle.enter', 'starter')
+        sessionStorage.removeItem('pokebattle.enter')
       } catch { /* ignore */ }
       writeSaveOwner(null)
-      replacingSave.current = true
-      window.location.reload()
+      onResetSession({ initialScreen: 'starter' })
       return
     }
     setScreen(rpgParty.length > 0 ? 'map' : 'starter')
-  }, [rpgParty.length])
+  }, [rpgParty.length, onResetSession])
 
   const guestSummary = useMemo(() => {
     if (readSaveOwner() || !saved) return null
@@ -4838,6 +4919,8 @@ export function App() {
           open
           caughtCount={Object.values(pokedexDiscovery).filter((status) => status === 'caught').length}
           defaultTrainerName={qaActive ? 'Egitmen' : ''}
+          takenTrainerNames={otherSlotTrainerNames}
+          onCheckTrainerName={handleCheckTrainerName}
           onSelectStarter={handleSelectStarter}
           onOpenGuide={() => setGuideOpen(true)}
         />
@@ -5313,9 +5396,14 @@ export function App() {
           career={trainerCareerInput}
           profile={trainerProfile}
           partner={partnerBond(journal)}
+          takenTrainerNames={otherSlotTrainerNames}
+          onCheckTrainerName={handleCheckTrainerName}
           onUpdateTrainerName={(nextName) => {
             const cleaned = normalizeTrainerName(nextName)
-            if (isValidTrainerName(cleaned)) setTrainerName(cleaned)
+            const sameOwn = trainerNameKey(cleaned) === trainerNameKey(trainerName)
+            if (isValidTrainerName(cleaned) && (sameOwn || !isTrainerNameTaken(cleaned, otherSlotTrainerNames))) {
+              setTrainerName(cleaned)
+            }
           }}
           onUpdateProfile={(patch) => setTrainerProfile(prev => ({ ...prev, ...patch }))}
           onOpenAvatarPicker={() => {
@@ -5349,18 +5437,47 @@ export function App() {
             if (!remote?.saveData) return
             const replacement = prepareReplacement(JSON.stringify(remote.saveData))
             if (!replacement) return
+            replacingSave.current = true
             try {
+              localStorage.removeItem(EXPLORED_STORAGE_KEY)
               localStorage.setItem(SAVE_KEY, replacement)
               sessionStorage.setItem('pokebattle.slotRev', String(remote.revision))
-              sessionStorage.setItem('pokebattle.enter', 'map')
-            } catch { return }
-            replacingSave.current = true
-            window.location.reload()
+              sessionStorage.removeItem('pokebattle.enter')
+            } catch {
+              replacingSave.current = false
+              return
+            }
+            cloudRevisionRef.current = remote.revision
+            lastSavedPayloadRef.current = null
+            onResetSession({
+              initialScreen: 'map',
+              cloudUser,
+              userProfile,
+              cloudSlots,
+            })
           }}
         />
       )}
     </div>
     </>
+  )
+}
+
+export function App() {
+  const [session, setSession] = useState<AppSession>({ key: 0 })
+  const resetSession = useCallback((next: Omit<AppSession, 'key'>) => {
+    setSession((prev) => ({ key: prev.key + 1, ...next }))
+  }, [])
+
+  return (
+    <AppInner
+      key={session.key}
+      initialScreen={session.initialScreen}
+      initialCloudUser={session.cloudUser}
+      initialUserProfile={session.userProfile}
+      initialCloudSlots={session.cloudSlots}
+      onResetSession={resetSession}
+    />
   )
 }
 

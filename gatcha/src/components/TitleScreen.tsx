@@ -48,7 +48,7 @@ interface TitleScreenProps {
   onResetPassword: (email: string) => Promise<{ ok: boolean; error?: string }>
   onSignOut: () => Promise<void>
   onPlayGuest: () => void
-  onSelectCloudSlot: (slot: SaveSlotNumber, isEmpty: boolean) => Promise<void>
+  onSelectCloudSlot: (slot: SaveSlotNumber, isEmpty: boolean) => Promise<string | null>
   onDeleteCloudSlot: (slot: SaveSlotNumber) => Promise<void>
   onImportBackupJson: (text: string) => string | null
 }
@@ -96,6 +96,23 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<{ kind: 'error' | 'info'; text: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<SaveSlotNumber | null>(null)
+  const [busySlot, setBusySlot] = useState<SaveSlotNumber | null>(null)
+  const [slotError, setSlotError] = useState<string | null>(null)
+
+  const handleSlotAction = async (slot: SaveSlotNumber, isEmpty: boolean) => {
+    if (busySlot !== null) return
+    setSlotError(null)
+    setConfirmDelete(null)
+    setBusySlot(slot)
+    try {
+      const err = await onSelectCloudSlot(slot, isEmpty)
+      if (err) setSlotError(err)
+    } catch {
+      setSlotError(t('title.slotLoadError'))
+    } finally {
+      setBusySlot(null)
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -147,7 +164,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <Sparkles size={14} className="text-[var(--accent)]" />
           <span>PokéBattle Stadium</span>
           <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--accent)]">
-            v0.48
+            v0.50
           </span>
         </div>
 
@@ -240,6 +257,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </div>
 
               <div className="title-slot-list">
+                {slotError && (
+                  <p
+                    role="alert"
+                    data-slot-error
+                    className="rounded-xl border border-[var(--danger)] bg-[var(--danger-soft)] px-3 py-2 text-xs font-extrabold text-[var(--danger)]"
+                  >
+                    {slotError}
+                  </p>
+                )}
                 {slotsLoading ? (
                   <p className="py-6 text-center text-xs font-bold text-[var(--muted)]">{t('title.loadingSlots')}</p>
                 ) : (
@@ -290,17 +316,26 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                               <button
                                 type="button"
                                 className="title-primary-btn"
-                                onClick={() => { void onSelectCloudSlot(slotNum, false) }}
+                                disabled={busySlot !== null}
+                                onClick={() => { void handleSlotAction(slotNum, false) }}
                               >
-                                <Play size={15} /> {t('title.continue')}
+                                <Play size={15} /> {busySlot === slotNum ? t('title.slotLoading') : t('title.continue')}
                               </button>
                               {confirmDelete === slotNum ? (
                                 <button
                                   type="button"
-                                  className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl border border-rose-500 bg-rose-600 px-3 text-xs font-extrabold text-white"
-                                  onClick={() => {
+                                  disabled={busySlot !== null}
+                                  className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl border border-rose-500 bg-rose-600 px-3 text-xs font-extrabold text-white disabled:opacity-60"
+                                  onClick={async () => {
+                                    if (busySlot !== null) return
                                     setConfirmDelete(null)
-                                    void onDeleteCloudSlot(slotNum)
+                                    setSlotError(null)
+                                    setBusySlot(slotNum)
+                                    try {
+                                      await onDeleteCloudSlot(slotNum)
+                                    } finally {
+                                      setBusySlot(null)
+                                    }
                                   }}
                                 >
                                   {t('common.confirmDelete')}
@@ -308,8 +343,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                               ) : (
                                 <button
                                   type="button"
+                                  disabled={busySlot !== null}
                                   aria-label={t('title.slotAriaLabel', { slot: slotNum })}
-                                  className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[var(--rule)] bg-[var(--soft)] text-[var(--muted)] hover:text-rose-500"
+                                  className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[var(--rule)] bg-[var(--soft)] text-[var(--muted)] hover:text-rose-500 disabled:opacity-60"
                                   onClick={() => setConfirmDelete(slotNum)}
                                 >
                                   <Trash2 size={15} />
@@ -322,9 +358,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                             <button
                               type="button"
                               className="title-secondary-btn flex-1"
-                              onClick={() => { void onSelectCloudSlot(slotNum, true) }}
+                              disabled={busySlot !== null}
+                              onClick={() => { void handleSlotAction(slotNum, true) }}
                             >
-                              <Plus size={15} /> {t('title.newAdventure')}
+                              <Plus size={15} /> {busySlot === slotNum ? t('title.slotLoading') : t('title.newAdventure')}
                             </button>
                           </div>
                         )}

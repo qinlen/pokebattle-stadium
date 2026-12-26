@@ -1157,3 +1157,43 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 ![Başlangıç Laboratuvarı · Geçerli Ad — Cyber (v0.48)](devlog-assets/v0.48/starter-name-valid-cyber.png)
 
 ![Başlangıç Laboratuvarı · Mobil 390×844 Hata Görünümü (v0.48)](devlog-assets/v0.48/starter-name-mobile.png)
+
+## v0.49 — "Devam Et" Sonrası Kapak Ekranına Geri Düşme Hatası Düzeltildi (25.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* Kayıtlı slotta **Devam Et**'e basınca sayfa yenileniyor, kısa süre "Arena hazırlanıyor…" ekranı görünüyor, sonra oyuncu tekrar kapak ekranına dönüyordu. Sebep: tek seferlik giriş işareti (`sessionStorage['pokebattle.enter']`) ekran durumunun başlatıcısı içinde okunup hemen siliniyordu. React StrictMode ilk render'ı iki kez çalıştırdığı için ikinci çalıştırma işareti bulamıyor ve ekranı `title` yapıyordu. Aynı hata boş slotta "Yeni Macera" akışını da etkiliyordu. Ayrıca `App.tsx` içinde `lazy`, `react` importundan önce kullanıldığı için geliştirme sunucusu açılışta `Cannot access 'lazy' before initialization` hatasıyla çöküyordu.
+  - *Ne oldu:*
+    - `App.tsx`: Başlatıcı artık işareti yalnızca okuyor; silme işi ilk `useEffect`'e taşındı. Devam Et → harita, Yeni Macera → başlangıç ekranı her seferinde doğru açılıyor. İşaret kullanıldıktan sonra temizlendiği için sonraki normal yenilemeler yine kapak ekranından başlıyor.
+    - `App.tsx`: `react` importu dosyanın en üstüne alındı (geliştirme sunucusu çökmesi giderildi).
+    - Yeni tarayıcı testi: `scripts/continue-reload-check.mjs`.
+- **Önemli notlar:**
+  - Kayıt biçimi değişmedi; mevcut kayıtlar ve bulut slotları olduğu gibi çalışır.
+  - Doğrulama: `npm run check` (**72 dosya / 827 test geçti**). `continue-reload-check` düzeltilmiş kodla geçti, eski kodla aynı adımda kaldı (hatanın kaynağı doğrulandı).
+- **Görseller:**
+
+![Devam Et sonrası yenilemede harita açık kalıyor (v0.49)](devlog-assets/v0.49/continue-map.png)
+
+---
+
+## v0.50 — Benzersiz Eğitmen Adı Kontrolü & Slot Yükleme/Silme Geri Dönme Hatası (26.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* Eğitmen adı olarak aynı ad (ör. `Qinlen` / `qinlen` / `QINLEN` veya başka bir oyuncunun/slotun adı) hem istemcide hem Supabase tarafında tekrar kullanılabiliyordu. Ayrıca kayıtlı slota **Devam Et**'e veya eski kaydı silip **Slot 1**'e tekrar tıklandığında tam sayfa yenileme (`window.location.reload()`) nedeniyle kısa süre yükleme ekranı görünüp tekrar slot listesine düşme veya silinen slotun yerel önbellekle çakışarak açılamaması yaşanıyordu.
+  - *Ne oldu:*
+    - **Ortak Benzersizlik Doğrulayıcısı (`src/utils/trainerName.ts`, `trainerName.test.ts`):** Büyük/küçük harf ve Türkçe `İ`/`i` birleşik nokta farklarını normalize eden `trainerNameKey`, `isTrainerNameTaken` ve `validateTrainerName` içinde `duplicate` hatası eklendi.
+    - **Canlı Supabase Kuralı (`supabase/migrations/0004_unique_trainer_name.sql`):** `private.trainer_name_key`, `public.game_saves` üzerinde benzersiz indeks (`game_saves_trainer_name_unique_idx`), `public.rpc_check_trainer_name` ve `rpc_create_cloud_slot` / `rpc_sync_cloud_save` içinde `trainer_name_taken` (anti-cheat bayrağı koymadan reddeden) kontrolü canlı projeye (`pnviwvtxjaywboyfodxl`) uygulandı.
+    - **İstemci & Arayüz (`cloudSave.ts`, `StarterLabModal.tsx`, `TrainerCardModal.tsx`, `tr.ts`, `en.ts`):** Debounced sunucu uygunluk kontrolü, anlık kırmızı çift ad uyarısı (giriş odak kenarlığı da `--danger`), çift tıklama kilidi ve Eğitmen Kartı'nda kendi mevcut adına izin veren benzersiz ad kontrolü eklendi. Sürüm etiketi `v0.50` olarak güncellendi.
+    - **Slot Geçişi & Silme Düzeltmesi (`App.tsx`, `TitleScreen.tsx`):** `App` / `AppInner` ayrımıyla `window.location.reload()` yerine bellek içi temiz oturum sıfırlaması (`onResetSession`) kullanıldı; auth oturumu ve slot listesi sıfırlama boyunca korunduğu için slot açma/silme/yeniden açma kesintisiz çalışıyor. Aktif slot silindiğinde yerel önbellek (`SAVE_KEY`, `EXPLORED_STORAGE_KEY`, `GACHA_STORAGE_KEY`, snapshot, `pokebattle.slotRev`) temizleniyor. Slot düğmelerinde yükleme kilidi (`busySlot`) ve hata uyarısı (`slotError`) eklendi.
+- **Önemli notlar:**
+  - Canlı Supabase doğrulaması: `private.trainer_name_key('Qinlen') = private.trainer_name_key('qinlen')`, `İSTANBUL`/`istanbul`, `Çağlar`/`çağlar` eşleşmesi `true`; `game_saves_trainer_name_unique_idx` ve `rpc_check_trainer_name` doğrulandı.
+  - Doğrulama:
+    - `npm run check`: **72 test dosyası / 828 test geçti**, `tsc --noEmit` ve `eslint .` 0 hata.
+    - `npm run build`: hatasız geçti.
+    - Playwright: `v048-trainer-name-check.mjs` (`ok: true`, `mobileOverflow: 0`), `continue-reload-check.mjs` (`OK`), `v050-unique-name-and-slot-check.mjs` (`ok: true`, 0 konsol/sayfa hatası).
+- **Görseller:**
+
+![Başlangıç Laboratuvarı · Çift Eğitmen Adı Engelleme — Pastel (v0.50)](devlog-assets/v0.50/duplicate-name-pastel.png)
+
+![Başlangıç Laboratuvarı · Çift Eğitmen Adı Engelleme — Cyber (v0.50)](devlog-assets/v0.50/duplicate-name-cyber.png)
+
+![Slot 1 Silinip Tekrar Açıldığında Harita Açık Kalıyor (v0.50)](devlog-assets/v0.50/slot-reopen-map.png)

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  isTrainerNameTaken,
   isValidTrainerName,
   normalizeTrainerName,
   TRAINER_NAME_MAX,
   TRAINER_NAME_MIN,
+  trainerNameKey,
   validateTrainerName,
 } from './trainerName'
 
@@ -32,5 +34,24 @@ describe('trainerName validator', () => {
       expect(isValidTrainerName(ok)).toBe(true)
     }
     expect(normalizeTrainerName('  Çağlar99  ')).toBe('Çağlar99')
+  })
+
+  it('rejects duplicate trainer names case-insensitively including Turkish İ/i', () => {
+    const existing = ['Qinlen', 'Çağlar', 'İstanbul']
+    expect(trainerNameKey('İSTANBUL')).toBe(trainerNameKey('istanbul'))
+    expect(isTrainerNameTaken('qinlen', existing)).toBe(true)
+    expect(isTrainerNameTaken('  QINLEN  ', existing)).toBe(true)
+    expect(isTrainerNameTaken('çağlar', existing)).toBe(true)
+    expect(isTrainerNameTaken('istanbul', existing)).toBe(true)
+    expect(isTrainerNameTaken('Ash99', existing)).toBe(false)
+
+    expect(validateTrainerName('qinlen', existing)).toBe('duplicate')
+    expect(validateTrainerName('QINLEN', existing)).toBe('duplicate')
+    expect(validateTrainerName('  çağlar ', existing)).toBe('duplicate')
+    expect(validateTrainerName('istanbul', existing)).toBe('duplicate')
+    expect(isValidTrainerName('Qinlen', existing)).toBe(false)
+
+    expect(validateTrainerName('Ash99', existing)).toBeNull()
+    expect(isValidTrainerName('Ash99', existing)).toBe(true)
   })
 })

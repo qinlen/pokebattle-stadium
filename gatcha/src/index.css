@@ -3217,6 +3217,7 @@
 .starter-shell .starter-choice { width: clamp(94px,24vw,175px); min-width: 0; }
 .starter-choice strong { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .starter-shell :focus-visible, .inventory-head :focus-visible { outline-color: var(--mint); outline-offset: -3px; }
+.starter-shell [data-trainer-name-input][aria-invalid="true"]:focus-visible { outline-color: var(--danger); }
 @media (max-width: 639px) {
   .starter-number { font-size: 9px; margin-left: 2px; }
   .starter-facts dt svg { display: none; }
