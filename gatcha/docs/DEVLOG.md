@@ -1343,3 +1343,28 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 ![Özel Küre Sekme Hizalaması — 1366×768 Pastel (v0.55)](devlog-assets/v0.55/summon-banners-pastel-1366.png)
 
 ![Özel Küre Sekme Hizalaması — Mobil 390×844 (v0.55)](devlog-assets/v0.55/summon-banners-mobile-390.png)
+
+
+---
+
+## v0.56 — Otomatik & Zorunlu Canlı Güncelleme Sistemi (Kod / Oyun Matematiği Kilidi) (26.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* Yeni bir sürüm yayınlandığında güncelleme uyarısı yalnızca Kapak Ekranındaki pasif kartta görünüyordu, kullanıcı tıklamadan eski kodla (eski gacha/savaş matematiğiyle) oynamaya devam edebiliyordu; daha önce ön-yükleme yapmamış oyuncularda (`installedBuild === null`) güncelleme hiç tetiklenmiyordu ve harita/savaş açıkken yeni yayın algılanmıyordu.
+  - *Ne oldu:*
+    - **Build-Time Kod İmzası (`vite.config.ts`, `src/utils/appVersion.ts`):** Derleme sırasında `src/` içindeki tüm oyun kodu/matematiği/arayüz dosyalarından 16 karakterlik deterministik `codeHash` üretilir; hem istemci paketine (`__APP_CODE_HASH__`) gömülür hem de `dist/asset-manifest.json` içine `codeHash` + `mandatory: true` olarak yazılır.
+    - **Zorunlu Güncelleme Motoru & Önbellek Temizleme (`src/utils/assetPreloader.ts`, `public/sw.js`, `src/main.tsx`):** `isCodeUpdateRequired` çalışan kod imzası veya sürüm numarasını canlı manifest ile karşılaştırır — oyuncu daha önce ön-yükleme yapmamış olsa bile kod/matematik farkında zorunlu güncelleme (`mandatory: true`) tetikler. `applyPendingUpdate` eski kabuk önbelleğini (`pokebattle-shell-*`) temizler, Service Worker (`pokebattle-shell-v4`, `SKIP_WAITING` + `cache: 'no-cache'` navigasyon) günceller ve geçici `?v=` önbellek kırıcıyla sayfayı yeniler (`main.tsx` açılışta `?v=` parametresini temizler; `vite:preloadError` da otomatik kurtarır). `sessionStorage` tabanlı 90 sn döngü koruması sonsuz yenilemeyi önler.
+    - **Global Otomatik Güncelleme Koruyucusu (`src/components/LiveUpdateGuard.tsx`, `src/App.tsx`, `src/components/AssetUpdaterCard.tsx`, `tr.ts`, `en.ts`):** Uygulama açılışında, sekmeye dönüşte, çevrimiçi olunca, 2 dakikada bir ve chunk hatasında canlı manifesti kontrol eder. Savaş dışındaki tüm ekranlarda kullanıcıyı beklemeden ilerlemeyi kaydeder (`flushSave`), eksik kod parçalarını hızla indirir, tam ekran kilitli güncelleme penceresiyle sayfayı otomatik yeniler. Aktif savaş ortasındaysa turu bölmeden üstte sabit uyarı (`Savaş bitince otomatik güncellenecek · Şimdi Güncelle`) gösterir ve savaş bittiği anda güncellemeyi otomatik uygular.
+- **Önemli notlar:**
+  - Kayıt uyumluluğu **%100 korunmuştur** (`SAVE_SCHEMA_VERSION = 3`); `APP_VERSION` `v0.56` yapıldı.
+  - Doğrulama: `npm run check` (**74 test dosyası / 845 test geçti**, 0 TS/ESLint hatası), `VITE_BASE_PATH=/ npm run build` hatasız geçti.
+  - Playwright (`scripts/v056-mandatory-update-check.mjs`): `ok: true`, 0 konsol/sayfa hatası; güncel sürümde gereksiz yenileme olmadığı, yeni kod imzasında **tıklamasız otomatik yenileme** ve `?v=` temizliği, döngü korumasında kilidin korunduğu ve savaş ortasında üst uyarı sonrası savaştan çıkınca otomatik yenileme doğrulandı.
+- **Görseller:**
+
+![Zorunlu Otomatik Güncelleme Katmanı — Pastel (v0.56)](devlog-assets/v0.56/mandatory-update-overlay-pastel.png)
+
+![Zorunlu Otomatik Güncelleme Katmanı — Cyber (v0.56)](devlog-assets/v0.56/mandatory-update-overlay-cyber.png)
+
+![Döngü Koruması & Önbellek Temizle Ekranı — Cyber (v0.56)](devlog-assets/v0.56/mandatory-update-loopguard-cyber.png)
+
+![Savaş İçi Ertelemeli Güncelleme Şeridi — Pastel (v0.56)](devlog-assets/v0.56/battle-deferred-update-banner-pastel.png)

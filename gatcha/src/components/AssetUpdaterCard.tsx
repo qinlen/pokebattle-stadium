@@ -32,6 +32,7 @@ export const AssetUpdaterCard: React.FC = () => {
   }, [])
 
   if (!check || check.status === 'unavailable') return null
+  if (check.mandatory) return null
   if (check.status === 'up-to-date' && phase === 'idle') return null
   if (dismissed && check.status === 'initial-download' && phase === 'idle') return null
 

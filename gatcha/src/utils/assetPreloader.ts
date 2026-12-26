@@ -1,5 +1,10 @@
+import { APP_VERSION, RUNNING_CODE_HASH } from './appVersion'
+
 export const ASSET_CACHE_NAME = 'pokebattle-assets-v1'
+export const SHELL_CACHE_PREFIX = 'pokebattle-shell-'
 export const INSTALLED_BUILD_KEY = 'pokebattle.installedBuild'
+export const AUTO_RELOAD_ATTEMPT_KEY = 'pokebattle.autoReloadAttempt'
+const AUTO_RELOAD_COOLDOWN_MS = 90_000
 const DEFAULT_CONCURRENCY = 4
 const DEFAULT_TIMEOUT_MS = 4000
 
@@ -14,6 +19,8 @@ export interface PreloadAssetEntry {
 export interface AssetManifest {
   version: string
   buildId: string
+  codeHash?: string
+  mandatory?: boolean
   generatedAt: string
   totalBytes: number
   assets: PreloadAssetEntry[]
@@ -27,6 +34,8 @@ export interface AssetsUpdateCheckResult {
   missingAssets: PreloadAssetEntry[]
   missingBytes: number
   needsReload: boolean
+  /** Canlı kod/oyun matematiği çalışan sürümden farklıysa true (zorunlu güncelleme). */
+  mandatory: boolean
 }
 
 export interface AssetDownloadProgress {
@@ -78,13 +87,55 @@ function resolveRequestUrl(url: string): string {
   return url
 }
 
+export function isCodeUpdateRequired(
+  manifest: Pick<AssetManifest, 'version' | 'codeHash' | 'mandatory'>,
+  runningVersion = APP_VERSION,
+  runningCodeHash = RUNNING_CODE_HASH,
+): boolean {
+  if (manifest.mandatory === false) return false
+  const hasRunningHash = Boolean(runningCodeHash && runningCodeHash !== 'dev')
+  if (hasRunningHash && manifest.codeHash) {
+    return manifest.codeHash !== runningCodeHash || manifest.version !== runningVersion
+  }
+  if (hasRunningHash) {
+    return manifest.version !== runningVersion
+  }
+  return false
+}
+
+export function canAutoReloadForBuild(buildId: string, now = Date.now()): boolean {
+  if (typeof sessionStorage === 'undefined') return true
+  try {
+    const raw = sessionStorage.getItem(AUTO_RELOAD_ATTEMPT_KEY)
+    if (!raw) return true
+    const parsed = JSON.parse(raw) as { buildId?: string; at?: number }
+    if (parsed.buildId === buildId && typeof parsed.at === 'number' && now - parsed.at < AUTO_RELOAD_COOLDOWN_MS) {
+      return false
+    }
+  } catch {
+    return true
+  }
+  return true
+}
+
+export function markAutoReloadAttempt(buildId: string, now = Date.now()): void {
+  if (typeof sessionStorage === 'undefined') return
+  try {
+    sessionStorage.setItem(AUTO_RELOAD_ATTEMPT_KEY, JSON.stringify({ buildId, at: now }))
+  } catch {
+    // Depolama kapalıysa yoksay.
+  }
+}
+
 export async function checkForAssetsUpdate(options?: {
   manifestUrl?: string
   timeoutMs?: number
+  runningVersion?: string
+  runningCodeHash?: string
 }): Promise<AssetsUpdateCheckResult> {
   const manifestUrl = options?.manifestUrl
   if (import.meta.env.DEV && !manifestUrl) {
-    return { status: 'unavailable', missingAssets: [], missingBytes: 0, needsReload: false }
+    return { status: 'unavailable', missingAssets: [], missingBytes: 0, needsReload: false, mandatory: false }
   }
 
   const target = manifestUrl ?? `./asset-manifest.json?t=${Date.now()}`
@@ -96,15 +147,15 @@ export async function checkForAssetsUpdate(options?: {
   try {
     const res = await fetch(target, { cache: 'no-store', signal: controller.signal })
     if (!res.ok) {
-      return { status: 'unavailable', missingAssets: [], missingBytes: 0, needsReload: false }
+      return { status: 'unavailable', missingAssets: [], missingBytes: 0, needsReload: false, mandatory: false }
     }
     const parsed: unknown = await res.json()
     if (!isValidManifest(parsed)) {
-      return { status: 'unavailable', missingAssets: [], missingBytes: 0, needsReload: false }
+      return { status: 'unavailable', missingAssets: [], missingBytes: 0, needsReload: false, mandatory: false }
     }
     manifest = parsed
   } catch {
-    return { status: 'unavailable', missingAssets: [], missingBytes: 0, needsReload: false }
+    return { status: 'unavailable', missingAssets: [], missingBytes: 0, needsReload: false, mandatory: false }
   } finally {
     globalThis.clearTimeout(timer)
   }
@@ -132,15 +183,21 @@ export async function checkForAssetsUpdate(options?: {
   }
 
   const missingBytes = missingAssets.reduce((sum, item) => sum + item.size, 0)
-  const needsReload = Boolean(installedBuild && installedBuild !== manifest.buildId)
+  const mandatory = isCodeUpdateRequired(
+    manifest,
+    options?.runningVersion ?? APP_VERSION,
+    options?.runningCodeHash ?? RUNNING_CODE_HASH,
+  )
+  const installedMismatch = Boolean(installedBuild && installedBuild !== manifest.buildId)
+  const needsReload = mandatory || installedMismatch
 
   if (needsReload) {
-    return { status: 'update-available', manifest, missingAssets, missingBytes, needsReload: true }
+    return { status: 'update-available', manifest, missingAssets, missingBytes, needsReload: true, mandatory }
   }
   if (missingAssets.length > 0) {
-    return { status: 'initial-download', manifest, missingAssets, missingBytes, needsReload: false }
+    return { status: 'initial-download', manifest, missingAssets, missingBytes, needsReload: false, mandatory: false }
   }
-  return { status: 'up-to-date', manifest, missingAssets: [], missingBytes: 0, needsReload: false }
+  return { status: 'up-to-date', manifest, missingAssets: [], missingBytes: 0, needsReload: false, mandatory: false }
 }
 
 export async function downloadMissingAssets(
@@ -227,16 +284,44 @@ export async function downloadMissingAssets(
   return { ok: false, failedCount }
 }
 
-export async function applyPendingUpdate(): Promise<void> {
+export async function purgeShellCaches(): Promise<void> {
+  if (typeof caches === 'undefined') return
+  try {
+    const keys = await caches.keys()
+    await Promise.all(
+      keys
+        .filter((k) => k.startsWith(SHELL_CACHE_PREFIX))
+        .map((k) => caches.delete(k)),
+    )
+  } catch {
+    // Önbellek erişilemiyorsa yoksay.
+  }
+}
+
+export async function applyPendingUpdate(options?: { buildId?: string }): Promise<void> {
+  await purgeShellCaches()
   try {
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.getRegistration()
       await reg?.update()
+      if (reg?.waiting) {
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' })
+      }
     }
   } catch {
     // Güncelleme kontrolü başarısız olsa da sayfayı yenile.
   }
   if (typeof window !== 'undefined') {
+    if (options?.buildId) {
+      try {
+        const url = new URL(window.location.href)
+        url.searchParams.set('v', options.buildId)
+        window.location.replace(url.toString())
+        return
+      } catch {
+        // Fallback to standard reload
+      }
+    }
     window.location.reload()
   }
 }

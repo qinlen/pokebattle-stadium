@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ASSET_CACHE_NAME,
+  canAutoReloadForBuild,
   checkForAssetsUpdate,
   downloadMissingAssets,
   formatBytes,
   INSTALLED_BUILD_KEY,
+  isCodeUpdateRequired,
+  markAutoReloadAttempt,
+  purgeShellCaches,
+  SHELL_CACHE_PREFIX,
   type AssetManifest,
 } from './assetPreloader'
 
@@ -99,7 +104,11 @@ describe('assetPreloader', () => {
       vi.fn(async () => new Response(JSON.stringify(SAMPLE_MANIFEST), { status: 200 })),
     )
 
-    const initial = await checkForAssetsUpdate({ manifestUrl: 'https://example.test/asset-manifest.json' })
+    const initial = await checkForAssetsUpdate({
+      manifestUrl: 'https://example.test/asset-manifest.json',
+      runningVersion: SAMPLE_MANIFEST.version,
+      runningCodeHash: 'dev',
+    })
     expect(initial.status).toBe('initial-download')
     expect(initial.missingAssets).toHaveLength(2)
     expect(initial.missingBytes).toBe(300_000)
@@ -111,13 +120,21 @@ describe('assetPreloader', () => {
     await cache.put('/assets/MapScreen.js', new Response('js'))
     storage.setItem(INSTALLED_BUILD_KEY, SAMPLE_MANIFEST.buildId)
 
-    const upToDate = await checkForAssetsUpdate({ manifestUrl: 'https://example.test/asset-manifest.json' })
+    const upToDate = await checkForAssetsUpdate({
+      manifestUrl: 'https://example.test/asset-manifest.json',
+      runningVersion: SAMPLE_MANIFEST.version,
+      runningCodeHash: 'dev',
+    })
     expect(upToDate.status).toBe('up-to-date')
     expect(upToDate.missingAssets).toHaveLength(0)
 
     // Older installedBuild -> update-available
     storage.setItem(INSTALLED_BUILD_KEY, 'v0.50-old')
-    const update = await checkForAssetsUpdate({ manifestUrl: 'https://example.test/asset-manifest.json' })
+    const update = await checkForAssetsUpdate({
+      manifestUrl: 'https://example.test/asset-manifest.json',
+      runningVersion: SAMPLE_MANIFEST.version,
+      runningCodeHash: 'dev',
+    })
     expect(update.status).toBe('update-available')
     expect(update.needsReload).toBe(true)
   })
@@ -145,5 +162,53 @@ describe('assetPreloader', () => {
     expect(await cache.match('/assets/stale-old.webp')).toBeUndefined()
     expect(await cache.match('/assets/meadow.webp')).toBeDefined()
     expect(await cache.match('/assets/MapScreen.js')).toBeDefined()
+  })
+
+  it('detects mandatory code/math updates even without prior preload and enforces reload loop guard', async () => {
+    const liveManifest: AssetManifest = {
+      ...SAMPLE_MANIFEST,
+      version: 'v0.56',
+      buildId: 'v0.56-newbuild',
+      codeHash: 'deadbeef12345678',
+      mandatory: true,
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(liveManifest), { status: 200 })))
+
+    // Matching running version + codeHash -> no mandatory update
+    expect(isCodeUpdateRequired(liveManifest, 'v0.56', 'deadbeef12345678')).toBe(false)
+    // Different codeHash (e.g. game math tweak even on same version) -> mandatory!
+    expect(isCodeUpdateRequired(liveManifest, 'v0.56', 'oldhash000000000')).toBe(true)
+    // Different version -> mandatory!
+    expect(isCodeUpdateRequired(liveManifest, 'v0.55', 'deadbeef12345678')).toBe(true)
+    // Explicitly non-mandatory manifest -> not forced
+    expect(isCodeUpdateRequired({ ...liveManifest, mandatory: false }, 'v0.55', 'oldhash000000000')).toBe(false)
+
+    // Even with NO installedBuild in localStorage, code mismatch returns mandatory update-available
+    const res = await checkForAssetsUpdate({
+      manifestUrl: 'https://example.test/asset-manifest.json',
+      runningVersion: 'v0.55',
+      runningCodeHash: 'oldhash000000000',
+    })
+    expect(res.status).toBe('update-available')
+    expect(res.mandatory).toBe(true)
+    expect(res.needsReload).toBe(true)
+
+    // Loop protection via sessionStorage
+    const sess = createMemoryStorage()
+    vi.stubGlobal('sessionStorage', sess)
+    expect(canAutoReloadForBuild('v0.56-newbuild', 1_000)).toBe(true)
+    markAutoReloadAttempt('v0.56-newbuild', 1_000)
+    expect(canAutoReloadForBuild('v0.56-newbuild', 20_000)).toBe(false)
+    expect(canAutoReloadForBuild('v0.57-newer', 20_000)).toBe(true)
+    expect(canAutoReloadForBuild('v0.56-newbuild', 100_000)).toBe(true)
+
+    // purgeShellCaches clears shell caches while preserving large asset cache
+    const deleteSpy = vi.fn(async (name: string) => memCaches.stores.delete(name))
+    const keysSpy = vi.fn(async () => [`${SHELL_CACHE_PREFIX}v3`, `${SHELL_CACHE_PREFIX}v4`, ASSET_CACHE_NAME])
+    vi.stubGlobal('caches', { ...memCaches, keys: keysSpy, delete: deleteSpy })
+    await purgeShellCaches()
+    expect(deleteSpy).toHaveBeenCalledWith(`${SHELL_CACHE_PREFIX}v3`)
+    expect(deleteSpy).toHaveBeenCalledWith(`${SHELL_CACHE_PREFIX}v4`)
+    expect(deleteSpy).not.toHaveBeenCalledWith(ASSET_CACHE_NAME)
   })
 })

@@ -6,6 +6,31 @@ import { SAVE_KEY } from './utils/saveSchema'
 import { loadSnapshots, restoreSnapshot } from './utils/saveHistory'
 import { I18nProvider, readStoredLanguage, translate } from './i18n'
 import { telemetry } from './services/telemetry'
+import { applyPendingUpdate, canAutoReloadForBuild, markAutoReloadAttempt } from './utils/assetPreloader'
+
+// Zorunlu güncelleme sonrası eklenen geçici ?v= önbellek kırma parametresini adres çubuğundan temizle.
+if (typeof window !== 'undefined' && window.location.search.includes('v=')) {
+  try {
+    const cleanUrl = new URL(window.location.href)
+    if (cleanUrl.searchParams.has('v')) {
+      cleanUrl.searchParams.delete('v')
+      window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash)
+    }
+  } catch {
+    // ignore
+  }
+}
+
+// Yeni sürüm yayınlandığında eski lazy chunk yüklenemezse kullanıcıyı bekletmeden yeni sürüme yenile.
+if (import.meta.env.PROD && typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault()
+    if (canAutoReloadForBuild('preload-error')) {
+      markAutoReloadAttempt('preload-error')
+      void applyPendingUpdate()
+    }
+  })
+}
 
 // Oyun kabuğu ilk boyamadan sonra yüklenir; Pokédex verisi ana paketten ayrı kalır.
 const App = lazy(() => import('./App.tsx'))

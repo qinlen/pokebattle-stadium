@@ -3,6 +3,7 @@ import { menuIsOpen, useMenuLayer } from './hooks/useMenuLayer'
 import { useDailySummon } from './hooks/useDailySummon'
 import { SummonReveal } from './components/SummonReveal'
 import { LiveOpsBar } from './components/LiveOpsBar'
+import { LiveUpdateGuard } from './components/LiveUpdateGuard'
 import { telemetry } from './services/telemetry'
 import { checkAdminAccess } from './services/adminService'
 import { claimPlayerGift, fetchActiveAnnouncements, fetchPlayerGifts, type GameAnnouncement, type PlayerGift } from './services/liveOps'
@@ -5096,6 +5097,10 @@ function AppInner({
           : ''
       }`}
     >
+      <LiveUpdateGuard
+        inBattle={screen === 'rpg-battle' || screen === 'free-arena'}
+        onBeforeReload={() => { flushSave.current?.() }}
+      />
       {isRpgBattle && shrineArrival && <SummonReveal mon={shrineArrival} source="shrine" onDone={finishArrival} />}
       {(saveBlocked || saveError || explorationError) && (
         <div role="alert" className="fixed bottom-1 left-1/2 z-[200] flex w-max max-w-[95vw] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-lg bg-red-950 px-3 py-2 text-center text-xs font-bold text-white shadow-lg">
