@@ -2,9 +2,8 @@ import React, { useLayoutEffect, useMemo, useRef } from 'react'
 import { Check, Swords } from 'lucide-react'
 import { FIELD_NOTES } from '../../data/fieldNotes'
 import { tileCode } from '../../data/worldMaps'
-import { treeAt } from './fieldScenery'
+import { treeAt, type cottageAt } from './fieldScenery'
 import { BiomeDecor } from './BiomeDecor'
-import { prefersReducedMotion } from '../../utils/accessibility'
 import { WorldRegion } from '../../types/rpg'
 import { GridPoint } from './pathfinding'
 import type { FacingDir, MapStride } from './useOverworldMovement'
@@ -13,6 +12,10 @@ const RESIDENTS = [
   'meadow-scout-1', 'meadow-scout-2', 'meadow-boss', 'coast-sailor-1', 'coast-ace-2', 'coast-boss',
   'mines-miner-1', 'mines-ace-2', 'mines-boss', 'caldera-ace-1', 'caldera-ace-2', 'caldera-boss',
   'aether-oracle-1', 'aether-ace-2', 'aether-boss', 'apex-elite-1', 'apex-boss',
+]
+const RANGERS = [
+  'meadow-ranger-3', 'meadow-ace-4', 'coast-fisher-3', 'coast-ace-4', 'mines-geologist-3', 'mines-ace-4',
+  'caldera-blacksmith-3', 'caldera-ace-4', 'aether-scholar-3', 'aether-ace-4', 'apex-veteran-2', 'apex-ace-3',
 ]
 
 // The atlas uses the same profile, mirrored by the parent, for both horizontal directions.
@@ -37,20 +40,22 @@ export const TrainerNpc: React.FC<{
   watching: boolean
   facing: FacingDir
 }> = ({ npcId, isBoss, defeated, watching, facing }) => {
-  const rawIndex = RESIDENTS.indexOf(npcId)
-  const index = rawIndex >= 0
-    ? rawIndex
-    : [...npcId].reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0, 0) % RESIDENTS.length
-  const safeIndex = Math.abs(index)
-  const row = Math.floor(safeIndex / 6) + (facing === 'down' ? 0 : facing === 'up' ? 3 : 6)
+  const ranger = RANGERS.indexOf(npcId)
+  const index = ranger >= 0 ? ranger : Math.max(0, RESIDENTS.indexOf(npcId))
+  const rows = ranger >= 0 ? 6 : 9
+  const base = ranger >= 0 ? 3 * Math.floor(index / 6) : Math.floor(index / 6)
+  const offset = ranger >= 0 ? 1 : 3
+  const row = base + offset * (facing === 'down' ? 0 : facing === 'up' ? 1 : 2)
+  const height = isBoss ? .89 : npcId.includes('scout') ? .71 : .77 + (index % 4) * .023
   return (
     <div className="map-person resident" data-facing={facing} data-boss={isBoss} data-defeated={defeated}
-      data-look={watching || defeated ? undefined : safeIndex % 2 ? 'left' : 'right'}
-      style={{ '--idle-period': (4.6 + safeIndex % 5 * .83) + 's', '--stance': (safeIndex % 2 ? -1 : 1) * (isBoss ? 1 : 2.5) + 'deg',
-        '--profile': (Math.floor(safeIndex / 6) + 6) * 12.5 + '%' } as React.CSSProperties}>
+      data-atlas={ranger >= 0 ? 'rangers' : 'travelers'}
+      data-look={watching || defeated ? undefined : index % 2 ? 'left' : 'right'}
+      style={{ '--idle-period': (4.6 + index % 5 * .83) + 's', '--stance': (index % 2 ? -1 : 1) * (isBoss ? 1 : 2.5) + 'deg',
+        '--height': height, '--profile': 100 * (base + 2 * offset) / (rows - 1) + '%' } as React.CSSProperties}>
       <div
         className="map-figure"
-        style={{ backgroundPosition: frame(safeIndex % 6, row, 6, 9), animationDelay: `-${safeIndex * 0.7}s` }}
+        style={{ backgroundPosition: frame(index % 6, row, 6, rows), animationDelay: `-${index * 0.7}s` }}
       />
       <span className="map-badge">
         {defeated ? <Check /> : isBoss ? <Swords /> : '!'}
@@ -67,107 +72,184 @@ export const Scenery: React.FC<{ sprite: number; className?: string }> = ({ spri
   />
 )
 
-// Keep each trunk inside its collision tile. Only the canopy overhangs its neighbours.
-function plants(region: WorldRegion) {
-  const coastal = region.id === 'azure-coast'
-  if (!coastal && region.id !== 'verdant-meadow') return []
+// lodges.webp içindeki ahşap kanatlar. Taş söveler açılırken sabit kalır.
+const doors = [
+  [224,230,62,72], [223,228,62,75], [224,227,60,75], [224,219,62,83],
+  [221,213,66,90], [227,201,62,101], [223,220,61,84], [224,214,66,89],
+  [223,212,63,87], [222,216,61,84], [228,219,52,83], [228,220,53,86],
+]
+
+export function Lodge({ house }: { house: ReturnType<typeof cottageAt> }) {
+  const { sprite, chimney } = house
+  const [x, y, w, h] = doors[sprite]
+  const cell = 352
+  const rocky = sprite >= 4 && sprite < 8
+  const shop = sprite % 2 === 1
+  const leaves = [11, 16, 14, 13, 18, 17, 16, 17, 12, 14, 10, 11][sprite]
+  return <span className="map-scenery map-lodge" aria-hidden="true"
+    style={{ backgroundPosition: frame(sprite % 4, Math.floor(sprite / 4), 4, 3) }}>
+    <span className="lodge-entry" style={{
+      width: w*100/cell + '%', height: h*100/cell + '%', left: x*100/cell + '%', top: y*100/cell + '%',
+    }}>
+      <span style={{
+        backgroundSize: `${400*cell/w}% ${300*cell/h}%`,
+        backgroundPosition: `${100*((sprite%4)*cell+x)/(4*cell-w)}% ${100*(Math.floor(sprite/4)*cell+y)/(3*cell-h)}%`,
+      }} />
+    </span>
+    {chimney && <span className="lodge-flue" style={{ left: chimney[0] * 100 + '%', top: chimney[1] * 100 + '%' }}>
+      <i /><i /><i />
+    </span>}
+    <span className="lodge-foot" data-rock={rocky}>
+      {rocky ? <Scenery sprite={14} /> : <Plant species={leaves} flip={shop} />}
+      <Plant species={shop ? 16 : 19} />
+    </span>
+    <span className="lodge-foot east" data-rock={rocky}>
+      <Plant species={leaves} flip={!shop} />
+      <Plant species={shop ? 17 : 15} flip />
+    </span>
+  </span>
+}
+
+export function Sanctuary({ order, shrine = false }: { order: number; shrine?: boolean }) {
+  const sprite = (order - 1) * 2 + Number(shrine)
+  return <span className="map-scenery map-sanctuary" aria-hidden="true"
+    style={{ backgroundPosition: frame(sprite % 4, Math.floor(sprite / 4), 4, 3) }} />
+}
+
+const Plant = React.memo(function Plant({ species, flip = false }: { species: number; flip?: boolean }) {
+  // Eğik huş ve palmiyede sprite merkezi ile gövde merkezi farklıdır.
+  const shift = species === 2 ? 12 : species === 5 ? 24 : species === 8 ? 5 : 0
+  return <span className="map-scenery map-plant" style={{
+    backgroundPosition: frame(species % 5, Math.floor(species / 5), 5, 4),
+    translate: shift ? `${flip ? -shift : shift}% 0` : undefined,
+    scale: flip ? '-1 1' : undefined,
+  }} />
+})
+
+type PlantSite = Omit<ReturnType<typeof treeAt>, 'kind'> & { kind: 'tree' | 'bush' | 'log' }
+
+function plants(region: WorldRegion): PlantSite[] {
+  const coast = region.id === 'azure-coast'
+  if (!coast && region.id !== 'verdant-meadow') return []
   const sign = FIELD_NOTES[region.id]
-  return region.tiles.flatMap((row, y) => row.flatMap((tile, x) => {
+  const sites: PlantSite[] = []
+  region.tiles.forEach((row, y) => row.forEach((tile, x) => {
     const code = tileCode(region, x, y)
-    if (sign.x === x && sign.y === y) return []
+    if (sign.x === x && sign.y === y) return
     const seed = 113 * x + 73 * y + region.order * 37
     const a = Math.sin(seed * 3.17)
     const b = Math.cos(seed * 7.53)
     const side = a > 0 ? 1 : -1
+    const species = (coast ? [13, 10, 14, 12, 13] : [10, 11, 12, 10, 12])[(x + 2*y + Number(b > .64)) % 5]
+    const bush = (px: number, py: number, width: number, depth: number) =>
+      sites.push({ x: px, y: py, width, depth, species, kind: 'bush', tint: b, flip: a < 0 })
     const neighbours = [row[x - 1], row[x + 1], region.tiles[y - 1]?.[x], region.tiles[y + 1]?.[x]]
-    if (tile === 'ground' && neighbours.some(t => t === 'grass' || t === 'wall') && b > -.22) {
+    if (tile === 'ground' && neighbours.some(t => t === 'grass' || t === 'wall') && b > -.33 &&
+        !neighbours.includes('water') && !region.npcs.some(n => n.x === x && n.y === y)) {
       const edge = row[x - 1] === 'wall' ? -1 : row[x + 1] === 'wall' ? 1 : side
-      return [{ x: x + .5 + edge * .31, y: y + .43 + a * .22, width: .38 + b * .08, sprite: 9, depth: 4, tint: a }]
+      bush(x + .5 + edge * .38, y + .56 + a * .3, .29 + b * .19, 4)
     }
     if (code === 'R') {
       const grove = tileCode(region, x, y+1) === 'R'
       const fallen = tileCode(region, x-1, y) === 'R' && tileCode(region, x+1, y) === 'R'
-      if (grove) return [{ x: x+.5+a*.14, y: y+.93, width: 1.63+b*.17, sprite: 11, depth: 30+y*2, tint: a }]
-      if (fallen) return [{ x: x+.5, y: y+1.28, width: 2.12, sprite: 10, depth: 30+y*2, tint: b }]
-      return [{ x: x+.5, y: y+.64, width: .52+b*.16, sprite: 9, depth: 30+y*2, tint: b }]
+      if (grove) sites.push(treeAt(region, x, y))
+      else if (fallen && b < .35) sites.push({ x: x+.5, y: y+.98, width: 1.47, species: 10, kind: 'log', depth: 30+y*2, tint: b, flip: false })
+      else bush(x+.5+a*.14, y+.56+b*.06, .78+b*.18, 30+y*2)
+      return
     }
-    if (code !== '#' && code !== 'X') return []
+    if (code !== '#' && code !== 'X') return
     const tree = treeAt(region, x, y)
-    const group = [tree]
-    if (y !== region.height - 1 && b < -.5) {
-      group.push({ x: tree.x - side * .28, y: tree.y - .06, width: .51 + a * .09, sprite: 9, depth: tree.depth, tint: b })
+    sites.push(tree)
+    if (y !== region.height - 1 && b < .03) {
+      bush(tree.x - side * .36, tree.y - .015, .5 + a * .14, tree.depth)
     }
-    return group
   }))
+  return sites
 }
 
-export const TerrainProps = React.memo(({ region, player }: { region: WorldRegion; player: GridPoint }) => {
+export const TerrainProps = React.memo(({ region, player, motion, follower, visible }: Pick<GrassProps, 'region' | 'player' | 'motion' | 'follower' | 'visible'>) => {
   const containerRef = useRef<HTMLDivElement>(null)
-  const activeIndicesRef = useRef<Set<number>>(new Set())
-  const foliage = useMemo(() => {
+  const all = useMemo(() => {
     const props = plants(region)
-    if (!props.length) return props
+    if (!props.length) return []
     for (let y = 0; y < region.height; y++) {
       for (const x of [-1, region.width]) {
         const tree = treeAt(region, x, y)
         props.push({ ...tree, depth: 3, width: tree.width * 1.12 })
       }
     }
-    return props
+    return props.map((site, id) => ({ ...site, id }))
   }, [region])
+  const foliage = useMemo(() => all.filter(visible), [all, visible])
 
-  // Update only nearby canopy opacity/sway directly on the DOM to avoid re-rendering ~180 props per tile step.
   useLayoutEffect(() => {
     const container = containerRef.current
-    if (!container) return
-    const children = container.children
-    const prevActive = activeIndicesRef.current
-    const nextActive = new Set<number>()
-    const px = player.x + .5
-    const py = player.y + .62
-
-    for (let i = 0; i < foliage.length; i++) {
-      const { x, y, width, sprite } = foliage[i]
-      const dx = px - x
-      const dy = py - y
-      const tree = sprite === 11 || sprite === 15
-      const behind = tree && dy < 0 && dy > -width && Math.abs(dx) < width * .47
-      const near = dx * dx + dy * dy < 1.7
-      if (!behind && !near) continue
-      const el = children[i] as HTMLElement | undefined
-      if (!el) continue
-      nextActive.add(i)
-      el.dataset.behind = behind ? 'true' : 'false'
-      el.style.setProperty('--sway', near ? (dx > 0 ? '-4deg' : '4deg') : '0deg')
+    const stride = motion.current
+    if (!container || !stride || !foliage.length) return
+    // Rebuild the small candidate list on cell changes. Follow continuous positions between cells.
+    const local = foliage.flatMap(({ x, y, width, kind, species, flip }, i) => {
+      if (kind === 'log' || Math.abs(x - player.x - .5) > 3.5 || Math.abs(y - player.y - .62) > 4) return []
+      const el = container.children[i] as HTMLElement
+      const tree = kind === 'tree'
+      const lean = species === 5 ? .24 : species === 2 ? .12 : 0
+      const crownX = x + lean * width * (flip ? -1 : 1)
+      return [{ x: crownX, y, width, tree, el, sway: 0, behind: false, press: 0 }]
+    })
+    const update = () => {
+      const hero = stride.position
+      const pet = follower ? stride.partner : undefined
+      for (const obj of local) {
+        const dx = hero.x + .5 - obj.x, dy = hero.y + .61 - obj.y
+        const ux = pet ? pet.x + .5 - obj.x : 10, uy = pet ? pet.y + .62 - obj.y : 10
+        const behind = obj.tree && ((dy < -.14 && dy > -obj.width * .87 && Math.abs(dx) < obj.width * .4)
+          || (uy < -.14 && uy > -obj.width * .85 && Math.abs(ux) < obj.width * .36))
+        if (behind !== obj.behind) {
+          obj.el.dataset.behind = String(behind)
+          obj.behind = behind
+        }
+        const radius = obj.tree ? obj.width * .45 + .21 : obj.width * .43 + .22
+        const height = obj.tree ? obj.width * .38 : obj.width * .1
+        const pressure = (x: number, y: number) => Math.max(0, 1 - (x*x + (y + height)**2) / (radius * radius))
+        const push = pressure(dx, dy), brush = pet ? .52 * pressure(ux, uy) : 0
+        const sway = Math.round(-(dx * push + ux * brush) / radius * (obj.tree ? 9 : 38))
+        const press = obj.tree ? 0 : Math.round(Math.max(push, brush) * 28)
+        if (sway !== obj.sway) {
+          obj.sway = sway
+          obj.el.style.setProperty('--sway', sway + 'deg')
+        }
+        if (press !== obj.press) {
+          obj.press = press
+          obj.el.style.setProperty('--flatten', String(1 - press / 100))
+        }
+      }
     }
-
-    for (const idx of prevActive) {
-      if (nextActive.has(idx)) continue
-      const el = children[idx] as HTMLElement | undefined
-      if (!el) continue
-      el.dataset.behind = 'false'
-      el.style.setProperty('--sway', '0deg')
+    stride.updateCanopy = update
+    update()
+    return () => {
+      stride.updateCanopy = undefined
+      for (const obj of local) {
+        if (obj.behind) obj.el.dataset.behind = 'false'
+        if (obj.sway) obj.el.style.setProperty('--sway', '0deg')
+        if (obj.press) obj.el.style.removeProperty('--flatten')
+      }
     }
-    activeIndicesRef.current = nextActive
-  }, [foliage, player.x, player.y])
+  }, [foliage, player.x, player.y, motion, follower])
 
   return useMemo(() => (
     <div ref={containerRef} className="terrain-props" aria-hidden="true" data-terrain={region.id}>
-      {foliage.map(({ x, y, width, sprite, depth, tint }, i) => {
-        const tree = sprite === 11 || sprite === 15
-        return <div key={i} data-prop={tree ? 'tree' : sprite === 10 ? 'log' : 'bush'}
-          data-trunk={tree ? Math.floor(x) + ',' + (depth - 30) / 2 : undefined}
+      {foliage.map(({ x, y, width, kind, species, depth, tint, flip, id }) => (
+        <div key={id} data-prop={kind}
+          data-trunk={kind === 'tree' && depth >= 30 ? Math.floor(x) + ',' + (depth - 30) / 2 : undefined}
           data-behind="false"
           style={{
             left: 100 * (x - width / 2) / region.width + '%', top: 100 * (y - width) / region.height + '%',
             width: 100 * width / region.width + '%', zIndex: depth,
-            filter: `hue-rotate(${tint * (tree ? 12 : 46)}deg) brightness(${1 + tint * .12})`,
-            '--sway': '0deg',
-            animationDelay: -i * 1.83 + 's',
+            '--tone': .94 + tint * .075, '--sway': '0deg',
+            animationDelay: -id * 1.83 + 's',
           } as React.CSSProperties}>
-          <Scenery sprite={sprite} />
+          {kind === 'log' ? <Scenery sprite={10} /> : <Plant species={species} flip={flip} />}
         </div>
-      })}
+      ))}
       <BiomeDecor region={region} />
     </div>
   ), [foliage, region])
@@ -175,11 +257,12 @@ export const TerrainProps = React.memo(({ region, player }: { region: WorldRegio
 
 interface GrassProps {
   region: WorldRegion
+  visible: (point: GridPoint) => boolean
   player: GridPoint
   follower: boolean
   moving: boolean
   motion: React.RefObject<MapStride>
-  stepMs: number
+  reduced: boolean
   running: boolean
 }
 
@@ -190,68 +273,79 @@ function grassRoots(region: WorldRegion) {
     return [0, -1, 1].map(side => {
       const variation = Math.sin(17 * x + 37 * y + side * 5)
       return {
-        x, y, side,
-        rootX: x + .5 + side * .26 + variation * .11,
-        rootY: y + (side ? .91 : .59) + Math.cos(9 * x + 14 * y + side) * .064,
-        size: (side ? .75 : 1.02) + variation * .1,
-        bend: 0, speed: 0, press: 0,
+        x, y, side, id: (x + y * region.width) * 3 + side,
+        rootX: x + .5 + side * .275 + variation * .14,
+        rootY: y + (side ? .89 : .54) + Math.cos(9 * x + 14 * y + side) * .105,
+        species: 15 + (Math.floor((variation + 1) * 137) + x + 2 * y + region.order) % 5,
+        size: (side ? .7 : .94) + variation * .125,
+        bend: 0, speed: 0, press: 0, lastBend: 0, lastPress: 0,
       }
     })
   }))
 }
 
-function scatterLeaf(patch: HTMLElement, side: number, dx: number, running: boolean, stepMs: number) {
+function scatterLeaf(patch: HTMLElement, side: number, dx: number, running: boolean) {
   const drift = side * (running ? 6 : 4) + dx * 2
   patch.querySelector('.map-rustle')?.animate([
     { transform: 'translate(0,0)', opacity: 0 },
     { transform: `translate(${drift * 60}%, -620%) rotate(${side * 65}deg)`, opacity: 1, offset: .38 },
     { transform: `translate(${drift * 100}%, 30%) rotate(${side * 190}deg)`, opacity: 0 },
-  ], { delay: stepMs * .42, duration: 400 + side * 55, easing: 'ease-out' })
+  ], { duration: (running ? 480 : 385) + side * 45, easing: 'ease-out' })
 }
 
-export const GrassField = React.memo(({ region, player, follower, moving, motion, stepMs, running }: GrassProps) => {
-  const roots = useMemo(() => grassRoots(region), [region])
+export const GrassField = React.memo(({ region, player, follower, moving, motion, reduced, running, visible }: GrassProps) => {
+  const all = useMemo(() => grassRoots(region), [region])
+  const roots = useMemo(() => all.filter(visible), [all, visible])
   const field = useRef<HTMLDivElement>(null)
-  const previous = useRef(player)
+  const lastStep = useRef(motion.current?.footfall)
 
   useLayoutEffect(() => {
-    const from = previous.current
-    previous.current = player
     const step = motion.current
-    if (!step || !field.current || !roots.length || prefersReducedMotion()) return
+    if (!step || !field.current || !roots.length) return
     const nodes = field.current.children
-    const dx = player.x - from.x
-    const dy = player.y - from.y
+    if (reduced) {
+      lastStep.current = step.footfall
+      roots.forEach((root, index) => {
+        if (!root.press && !root.bend && !root.speed) return
+        root.press = root.bend = root.speed = root.lastBend = root.lastPress = 0
+        const patch = nodes[index] as HTMLElement
+        patch.style.removeProperty('--bend')
+        patch.style.removeProperty('--press')
+      })
+      return
+    }
     const active = roots.flatMap((root, i) => {
       if (!root.bend && !root.press && !root.speed && Math.hypot(root.x - player.x, root.y - player.y) > 3) return []
       return [{ root, patch: nodes[i] as HTMLElement }]
     })
     if (!active.length) return
-    if (dx || dy) {
-      for (const { root, patch } of active) {
-        if (root.side && root.x === player.x && root.y === player.y) scatterLeaf(patch, root.side, dx, running, stepMs)
-      }
-    }
     let last = performance.now()
     let frame = requestAnimationFrame(tick)
     function tick(now: number) {
       const dt = Math.max(0, Math.min(.025, (now - last) / 1000))
       last = now
       if (!step) return
-      const stride = moving ? Math.abs(Math.sin(step.travelled * Math.PI)) : 0
-      let activeMotion = moving
+      const foot = step.footfall
+      const landing = foot && foot !== lastStep.current
+      lastStep.current = foot
+      let activeMotion = step.moving
       for (const { root, patch } of active) {
         let force = 0
         let press = 0
+        if (landing && Math.hypot(root.rootX - foot.x, root.rootY - foot.y) < .58) {
+          root.speed += (root.side || -foot.dx) * (running ? 8 : 4)
+          if (root.side) scatterLeaf(patch, root.side, foot.dx, running)
+        }
         const contact = (point: GridPoint, weight: number) => {
           const x = root.rootX - (point.x + .5)
           const y = root.rootY - (point.y + .75)
           const falloff = weight * Math.max(0, 1 - (x * x + y * y * 1.25) / .72)
-          force += falloff * x * 1.7
-          press = Math.max(press, falloff * (.26 + (running ? .29 : .16) * stride))
+          force += falloff * (x * 1.88 + .1 * root.side)
+          const behindHeel = root.side && y < 0 ? Math.min(.32, -y * 1.12) : 0
+          press = Math.max(press, falloff * ((step.moving ? running ? .54 : .4 : .27) + behindHeel))
         }
         contact(step.position, 1)
-        if (follower && step.partner) contact(step.partner, .55)
+        if (follower && step.partner) contact(step.partner, .68)
         if (!force && !press && !root.bend && !root.press && !root.speed) continue
         root.speed += (650 * (force - root.bend) - 24 * root.speed) * dt
         root.bend += root.speed * dt
@@ -263,24 +357,28 @@ export const GrassField = React.memo(({ region, player, follower, moving, motion
           root.bend = force
           root.press = press
         }
-        patch.style.setProperty('--bend', String(Math.max(-1, Math.min(1, root.bend))))
-        patch.style.setProperty('--press', String(root.press))
+        const bend = Math.round(Math.max(-1, Math.min(1, root.bend)) * 100)
+        const depth = Math.round(root.press * 100)
+        if (bend !== root.lastBend) patch.style.setProperty('--bend', String(bend / 100))
+        if (depth !== root.lastPress) patch.style.setProperty('--press', String(depth / 100))
+        root.lastBend = bend
+        root.lastPress = depth
       }
       if (activeMotion) frame = requestAnimationFrame(tick)
     }
     return () => cancelAnimationFrame(frame)
-  }, [roots, player, follower, moving, motion, stepMs, running])
+  }, [roots, player, follower, moving, motion, reduced, running])
 
   return useMemo(() => (
     <div ref={field} className="map-grass" data-grass={region.id} aria-hidden="true">
-      {roots.map((root, i) => (
-        <div className="map-grass-root" key={i} style={{
+      {roots.map(root => (
+        <div className="map-grass-root" key={root.id} style={{
           '--density': root.side ? .82 : .94, '--root-x': root.rootX, '--root-y': root.rootY,
           '--depth': (root.side ? 32 : 29) + root.y * 2,
           '--wind-delay': `${root.rootX * .31 + root.rootY * .15 - 7}s`,
         } as React.CSSProperties}>
           <div className="map-blades" style={{ width: `${100 * root.size}%`, aspectRatio: root.side ? '1' : '1.2' }}>
-            <Scenery sprite={8} />
+            <Plant species={root.species} flip={root.id % 2 === 0} />
           </div>
           {!!root.side && <span className="map-rustle" />}
         </div>
@@ -288,7 +386,3 @@ export const GrassField = React.memo(({ region, player, follower, moving, motion
     </div>
   ), [region.id, roots])
 })
-
-export const DustPuff: React.FC = () => (
-  <div className="map-dust animate-dust-puff" />
-)

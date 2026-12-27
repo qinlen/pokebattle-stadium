@@ -24,7 +24,8 @@ function measure(src: string): Promise<number> {
         const canvas = document.createElement('canvas')
         canvas.width = img.naturalWidth
         canvas.height = img.naturalHeight
-        const ctx = canvas.getContext('2d')
+        // Boyut ölçümü haritanın GPU çizim kuyruğunu beklemesin.
+        const ctx = canvas.getContext('2d', { willReadFrequently: true })
         if (!ctx || !canvas.width || !canvas.height) {
           resolve(1)
           return

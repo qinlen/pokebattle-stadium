@@ -18,7 +18,7 @@ import {
   Swords,
   Zap,
 } from 'lucide-react'
-import { getEffectivenessBadge, typeNames, TYPE_STYLES } from '../data/typeChart'
+import { getEffectivenessBadge, TYPE_STYLES } from '../data/typeChart'
 import { moveUnavailable, describeMove } from '../utils/moveRules'
 import {
   BattlePhase,
@@ -101,15 +101,16 @@ function ShieldPips({ points }: { points: number }) {
   )
 }
 
-function statusSummary(move: MoveInstance, moves: MoveInstance[]) {
+function statusSummary(move: MoveInstance, moves: MoveInstance[], lang = 'tr') {
   if (move.statusEffect) return statusNames[move.statusEffect.condition]
-  if (move.setsHazard) return 'Kaya tuzağı'
-  if (move.healPercent) return 'Can yeniler'
+  if (move.setsHazard) return lang === 'en' ? 'Stealth Rock' : 'Kaya tuzağı'
+  if (move.healPercent) return lang === 'en' ? 'Restore HP' : 'Can yeniler'
   const changes = boostForMoveset(move, moves) || move.foeStatChange
   if (changes) {
     const keys = Object.keys(changes) as StageKey[]
-    return keys.map(key => statNames[key].replace('fiziksel ', '') + (changes[key]! > 0 ? ' ↑' : ' ↓')).join(' · ')
+    return keys.map(key => (lang === 'en' ? key.toUpperCase() : statNames[key].replace('fiziksel ', '')) + (changes[key]! > 0 ? ' ↑' : ' ↓')).join(' · ')
   }
+  if (lang === 'en') return { raindance: 'Rain', sunnyday: 'Sun', sandstorm: 'Sandstorm', leechseed: 'Drain HP' }[move.id] || 'Status move'
   return { raindance: 'Yağmur', sunnyday: 'Güneş', sandstorm: 'Kum fırtınası', leechseed: 'Can emer' }[move.id] || 'Durum hamlesi'
 }
 
@@ -167,7 +168,8 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
   bondPartnerName,
   onToggleBondCombo,
 }) => {
-  const { t } = useI18n()
+  const { t, lang, typeName } = useI18n()
+  const pct = (n: number) => lang === 'tr' ? `%${n}` : `${n}%`
   const canOverdrive = overdriveCharge >= 3 && !overdriveActive && !disabled
   const isCyber = themeMode === 'cyber'
   const isFinished = phase === 'VICTORY' || phase === 'DEFEAT'
@@ -346,7 +348,7 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
                   <Sparkles className="w-3 h-3" /> {alreadyAwakened ? 'Patlama [E]' : 'Uyandır [E]'}
                 </span>
               ) : (
-                <span>{overdriveActive ? 'Patlama aktif' : `Uyanış ${overdriveCharge}/3`}</span>
+                <span>{overdriveActive ? t('battle.activePower') : t('battle.awaken', { n: overdriveCharge })}</span>
               )}
             </button>
           )}
@@ -413,7 +415,7 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
         )}
       </div>
 
-      {!isFinished && <div className="move-cards" role="group" aria-label="Hamleler" data-count={moves.length}>
+      {!isFinished && <div className="move-cards" role="group" aria-label={t('battle.moves')} data-count={moves.length}>
         {moves.map((move, idx) => {
           const style = TYPE_STYLES[move.type]
           const badge = getEffectivenessBadge(move.type, move.category, foeTypes)
@@ -423,14 +425,17 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
           const status = move.category === 'Status'
           const showPreview = preview && !status && !isFinished
           const immune = showPreview && preview.effectiveness === 0
-          const result = reason ? reason : status ? preview?.immuneReason ?? statusSummary(move, moves)
-            : immune ? (preview.immuneReason ? `${preview.immuneReason} · etkisiz` : 'Etkisiz') : showPreview ? damageRange(preview)
+          const blocked = preview?.immuneReason === 'Durum etkisi var' ? t('battle.occupied')
+            : preview?.immuneReason === 'Bağışık' ? t('battle.immune') : preview?.immuneReason
+          const result = reason ? reason : status ? blocked ?? (move.statusEffect ? t(`condition.${move.statusEffect.condition}`) : statusSummary(move, moves, lang))
+            : immune ? (preview.immuneReason ? `${preview.immuneReason} · etkisiz` : t('battle.ineffective')) : showPreview ? damageRange(preview)
             : move.category === 'Physical' ? 'Fiziksel' : 'Özel'
           const effect = immune || reason || (status && preview?.immuneReason) ? ''
-            : showPreview && preview.isLethal ? 'Bayıltır'
-            : showPreview && preview.maxDamage >= foeHp && foeHp > 0 ? 'Bayıltabilir'
-            : tacticalMode && showPreview && preview.triggeredReaction ? 'Rezonans'
-            : move.id === 'struggle' ? 'Geri tepme' : badge.label
+            : showPreview && preview.isLethal ? t('battle.KO')
+            : showPreview && preview.maxDamage >= foeHp && foeHp > 0 ? t('battle.mayKO')
+            : tacticalMode && showPreview && preview.triggeredReaction ? t('condition.resonance')
+            : move.id === 'struggle' ? t('battle.recoil') : badge.kind === 'not-very' ? t('battle.weak')
+            : lang === 'en' ? badge.label.replace('Süper', 'Super') : badge.label
           const shieldBreak = tacticalMode && showPreview && move.pp > 0 ? preview.shieldBreak : 0
           const breaksShield = shieldBreak > 0 && preview.breaksShield
 
@@ -447,7 +452,7 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
               data-mirror-eligible={mirrorOk === null ? undefined : String(mirrorOk)}
               style={{ '--type-color': style.iconColor } as React.CSSProperties}>
               <button type="button" className="move-action" disabled={unavailable}
-                title={`${typeNames[move.type]} · ${kind}${accuracy} · ${reason || description}`}
+                title={`${typeName(move.type)} · ${kind}${accuracy} · ${reason || description}`}
                 aria-keyshortcuts={String(idx + 1)}
                 onFocus={() => onHoverMove(idx)} onBlur={() => onHoverMove(null)}
                 onMouseEnter={() => !unavailable && onHoverMove(idx)} onMouseLeave={() => onHoverMove(null)}
@@ -463,16 +468,16 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
                   </span>
                 </span>
                 <span className="skill-spec">
-                  <span className="skill-type inline-flex items-center gap-1"><TypeIcon type={move.type} className="w-3 h-3" />{typeNames[move.type]}</span>
+                  <span className="skill-type inline-flex items-center gap-1"><TypeIcon type={move.type} className="w-3 h-3" />{typeName(move.type)}</span>
                   <span
                     className="move-cat-chip"
                     data-move-cat={move.category}
                     title={move.category === 'Physical' ? 'Fiziksel saldırı (ATK vs DEF)' : move.category === 'Special' ? 'Özel saldırı (SPA vs SPD)' : 'Durum / destek hamlesi'}
                   >
-                    {move.category === 'Physical' ? <><Swords size={10} aria-hidden="true" />Fiz</> : move.category === 'Special' ? <><Sparkles size={10} aria-hidden="true" />Özl</> : <><Shield size={10} aria-hidden="true" />Drm</>}
+                    {move.category === 'Physical' ? <><Swords size={10} aria-hidden="true" />{t('battle.phy')}</> : move.category === 'Special' ? <><Sparkles size={10} aria-hidden="true" />{t('battle.spe')}</> : <><Shield size={10} aria-hidden="true" />{t('battle.sta')}</>}
                   </span>
                   {move.id !== 'struggle' && <span className="move-pp" data-low={move.pp <= 3} title="Kalan kullanım hakkı">PP {move.pp}/{move.maxPp}</span>}
-                  {accuracy && <span className="skill-accuracy" title="Güncel isabet">◎%{Math.round(preview.accuracy)}</span>}
+                  {accuracy && <span className="skill-accuracy" title={t('battle.accuracy')}>◎{pct(Math.round(preview.accuracy))}</span>}
                   {(shieldBreak > 0 || (showPreview && preview.opensSecondShield)) && (
                     <span className="move-shield" data-shield-break={shieldBreak}
                       data-shield-break-warn={breaksShield ? 'true' : undefined}>
@@ -518,14 +523,14 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
             disabled={disabled}
             data-quick-ball={quickBall.ball}
             onClick={onQuickThrowBall}
-            aria-label={`Hızlı top at · %${quickBall.chance} yakalama [C]`}
-            title={`Hızlı top at · %${quickBall.chance} yakalama · Kalan ${quickBall.count} [C]`}
+            aria-label={`${t('battle.quickChance', { p: quickBall.chance })} [C]`}
+            title={`${t('battle.quickChance', { p: quickBall.chance })} · ${t('battle.stock', { n: quickBall.count })} [C]`}
             className={`dock-quick-ball h-10 rounded-xl px-2.5 bg-gradient-to-r from-rose-500 to-amber-500 hover:brightness-105 text-white border border-rose-300 font-extrabold text-xs flex items-center justify-center gap-1 shadow-xs transition-all ${
               disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
             }`}
           >
             <ItemIcon item={quickBall.ball} className="size-5 shrink-0" />
-            <span className="tabular-nums">%{quickBall.chance}</span>
+            <span className="tabular-nums">{pct(quickBall.chance)}</span>
             <span className="opacity-85 tabular-nums">×{quickBall.count}</span>
             <kbd className="px-1 py-0.5 rounded bg-black/25 text-[10px] font-mono">C</kbd>
           </button>
@@ -574,7 +579,7 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
           }`}
         >
           <Flag className="w-3.5 h-3.5 text-rose-500" />
-          <span>Kaç</span>
+          <span>{t('battle.flee')}</span>
         </button>}
       </div>}
     </div>

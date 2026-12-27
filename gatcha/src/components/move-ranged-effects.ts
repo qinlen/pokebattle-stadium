@@ -1,4 +1,5 @@
 import { clamp, glow, line, shard, spark, TAU, type MoveFrame } from './move-effects-core'
+import { drawWaterMove } from './vfx/waterMove'
 
 export const rangedGroups = {
   fissure: 'earthquake bulldoze earthpower precipiceblades stompingtantrum stoneedge eruption dig fissure landswrath rocktomb thousandwaves',
@@ -123,6 +124,7 @@ function terrain(f: MoveFrame) {
 // Local +X runs from the caster to the intended point of contact.
 export function drawRanged(f: MoveFrame) {
   const { ctx, id, kind, p, t, age, rand, color, light, dark, distance: d, angle } = f
+  if (f.type === 'Water' && (kind === 'stream' || kind === 'surge' || id.startsWith('bubble'))) return drawWaterMove(f)
   const hit = age >= 0
   const a = Math.max(0, age)
   const travel = clamp((p - 0.22) / 0.78)

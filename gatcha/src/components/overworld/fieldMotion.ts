@@ -1,6 +1,6 @@
 import type { WorldRegion } from '../../types/rpg'
 import { FIELD_NOTES } from '../../data/fieldNotes'
-import { cottageAt, terrainCode, treeAt } from './fieldScenery'
+import { cottageAt, dockAt, terrainCode, treeAt } from './fieldScenery'
 import type { GridPoint } from './pathfinding'
 
 // One world unit is one tile. Integer coordinates are tile centres.
@@ -22,23 +22,25 @@ interface Footprint {
 }
 
 const shapes = new WeakMap<WorldRegion, Footprint[]>()
-// Wall edges measured across the lower storey of each 4x4 landmark atlas cell.
-const facades = [
-  [.12, .86], [.11, .87], [.12, .88], [.1, .89],
-  [.07, .92], [.06, .92], [.1, .87], [.11, .89],
-]
 
 export function footprints(region: WorldRegion) {
   const cached = shapes.get(region)
   if (cached) return cached
   const boxes: Footprint[] = []
+  const dock = dockAt(region)
   region.tiles.forEach((row, y) => row.forEach((tile, x) => {
     const cell = { x, y }
     const code = terrainCode(region, x, y)
     const add = (left: number, top: number, right: number, bottom: number, water?: string) =>
       boxes.push({ cell, left, top, right, bottom, water })
     if (tile === 'water') {
-      add(x - EDGE, y - EDGE, x + EDGE, y + EDGE, `${x},${y}`)
+      const water = `${x},${y}`
+      if (dock && y === dock.y && x === dock.x + dock.side) {
+        const end = dock.x + dock.side * dock.reach
+        add(x - EDGE, y - EDGE, x + EDGE, y - dock.halfWidth, water)
+        add(x - EDGE, y + dock.halfWidth, x + EDGE, y + EDGE, water)
+        add(dock.side > 0 ? end : x - EDGE, y - EDGE, dock.side < 0 ? end : x + EDGE, y + EDGE, water)
+      } else add(x - EDGE, y - EDGE, x + EDGE, y + EDGE, water)
     } else if (code === '~') {
       // Lava, magma, chasms, and sky voids are permanently impassable (even with ice).
       add(x - EDGE, y - EDGE, x + EDGE, y + EDGE)
@@ -46,9 +48,9 @@ export function footprints(region: WorldRegion) {
       add(x - .28, y - .12, x + .28, y + .38)
     } else if (code === '#') {
       const tree = treeAt(region, x, y)
-      const palm = tree.sprite === 15
+      const palm = tree.species === 5 || tree.species === 8
       const cx = tree.x - .5
-      const cy = tree.y - .62 - tree.width * .15
+      const cy = tree.y - .62 - tree.width * .095
       const rx = RADIUS + tree.width * (palm ? .075 : .115)
       const ry = .12 + tree.width * .075
       // Join neighbouring trunks in a continuous hedge. Leave canopy overhang walkable.
@@ -66,7 +68,7 @@ export function footprints(region: WorldRegion) {
       add(left, top + .12, right, bottom - .12)
     } else if (tile === 'heal' || tile === 'shop') {
       const house = cottageAt(region, x, y, tile === 'shop')
-      const [west, east] = facades[house.sprite]
+      const [west, east] = house.walls
       const left = house.x - .5 - house.size / 2
       const front = house.y - .62 - house.size * .08 + .12
       add(left + west * house.size - RADIUS, front - house.size * .57,
@@ -88,6 +90,11 @@ export function movementCell(region: WorldRegion, point: GridPoint, previous: Gr
   // A walkable margin under an overhang must never become a saved wall position.
   const tile = region.tiles[cell.y]?.[cell.x]
   if (tile === 'wall') return previous
+  if (tile === 'water') {
+    const dock = dockAt(region)
+    if (dock && cell.x === dock.x + dock.side && previous.x === dock.x && previous.y === dock.y &&
+        Math.abs(point.x - dock.x) <= dock.reach + EPSILON && Math.abs(point.y - dock.y) <= dock.halfWidth + EPSILON) return previous
+  }
   // Crossing the side of a cottage must not activate its front door.
   if ((tile === 'heal' || tile === 'shop') && point.y < cell.y - .1) return previous
   return cell

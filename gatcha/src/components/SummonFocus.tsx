@@ -1,22 +1,23 @@
 import { useEffect, useRef } from 'react'
 import { ease, lightTools, noise, tau, unit } from './ceremonyArt'
 import { prefersReducedMotion, watchReducedMotion } from '../utils/accessibility'
+import orbArt from '../assets/items/voyage-summonOrb.webp'
 import goldCrystalArt from '../assets/summon/summon-crystal-gold.webp'
 import violetCrystalArt from '../assets/summon/summon-crystal-violet.webp'
 import emeraldCrystalArt from '../assets/summon/summon-crystal-emerald.webp'
 
 type Context = CanvasRenderingContext2D
-export type CrystalVariant = 'gold' | 'violet' | 'emerald'
+export type CrystalVariant = 'gold' | 'violet' | 'emerald' | 'orb'
 
-const crystalArt: Record<CrystalVariant, HTMLImageElement | null> = { gold: null, violet: null, emerald: null }
+const crystalArt: Record<CrystalVariant, HTMLImageElement | null> = { gold: null, violet: null, emerald: null, orb: null }
 let crystalArtRequested = false
 function loadCrystalArt() {
   if (crystalArtRequested || typeof Image === 'undefined') return
   crystalArtRequested = true
-  for (const [key, src] of [['gold', goldCrystalArt], ['violet', violetCrystalArt], ['emerald', emeraldCrystalArt]] as const) {
+  for (const [key, src] of [['gold', goldCrystalArt], ['violet', violetCrystalArt], ['emerald', emeraldCrystalArt], ['orb', orbArt]] as const) {
     const img = new Image()
     img.decoding = 'async'
-    img.onload = () => { crystalArt[key] = img }
+    crystalArt[key] = img
     img.src = src
   }
 }
@@ -66,9 +67,10 @@ export function drawPrism(c: Context, time: number, variant: CrystalVariant, pow
   const { bloom, star } = lightTools(c)
   const violet = variant === 'violet'
   const emerald = variant === 'emerald'
-  const special = violet || emerald
-  const rim = violet ? '#e8cdff' : emerald ? '#c8ffe9' : '#ffe399'
-  const flare = violet ? '#9652ff' : emerald ? '#10b981' : '#ff982d'
+  const orb = variant === 'orb'
+  const special = violet || emerald || orb
+  const rim = orb ? '#ffe397' : violet ? '#e8cdff' : emerald ? '#c8ffe9' : '#ffe399'
+  const flare = orb ? '#178ccf' : violet ? '#9652ff' : emerald ? '#10b981' : '#ff982d'
   const pulse = .5 + .5 * Math.sin(time * 2)
   const fade = 1 - open
   c.save()
@@ -171,30 +173,71 @@ export function drawPrism(c: Context, time: number, variant: CrystalVariant, pow
       c.restore()
     }
   }
-  c.translate(0, (pulse-.5)*9*fade)
-  const size = fade * (1 + power * .21)
+  c.translate(0, (pulse-.5)*9*fade - (orb ? 0 : 6 + 9 * power))
+  const size = fade * (1 + power * (orb ? .21 : .1))
   c.scale(size,size)
   c.globalAlpha = fade
   bloom(0,0,special ? 96 : 84,special ? 128 : 112,rim,(special ? .52 : .43)*fade)
   c.globalCompositeOperation = 'source-over'
   const art = crystalArt[variant]
-  if (art) {
+  const tilt = Math.sin(time * (emerald ? 1.2 : .9))
+  const angle = orb ? .13 * Math.sin(time * .95) + power * .55 : (violet ? .1 : .06) * tilt + power * .12
+  if (art?.complete && art.naturalWidth) {
     c.save()
-    c.rotate(time * .42 + power * 1.1)
+    c.rotate(angle)
     c.scale(1 + open * 1.2, 1 + open * 1.2)
-    const drawSize = 210
+    const drawSize = orb ? 169 : violet ? 174 : emerald ? 160 : 143
     c.drawImage(art, -drawSize / 2, -drawSize / 2, drawSize, drawSize)
+    if (!special) {
+      // Parlaklık yalnızca altın sikkenin kabartması üzerinden geçsin.
+      const x = ((time * .29) % 1) * 420 - 150
+      if (x < 110) {
+        c.beginPath()
+        c.ellipse(0, 0, 64, 65, 0, 0, tau)
+        c.clip()
+        const sheen = c.createLinearGradient(x - 19, -8, x + 19, 8)
+        sheen.addColorStop(0, '#fff6cc00')
+        sheen.addColorStop(.5, '#fff9ca9c')
+        sheen.addColorStop(1, '#fff6cc00')
+        c.fillStyle = sheen
+        c.fillRect(-66, -66, 132, 132)
+      }
+    }
     c.restore()
   } else {
     crystal(c,time*.61 + power * 2.4,variant)
   }
   c.globalCompositeOperation = 'lighter'
-  bloom(0,0,special ? 42 : 32,special ? 58 : 45,rim,(.45+pulse*.3+power)*(special ? 1 : 1))
-  bloom(0,-86,special ? 78 : 58,3,rim,.46+.4*pulse)
-  if (violet) bloom(0,-86,48,48,'#8fe6ff',.32+.22*pulse)
-  if (emerald) bloom(0,-86,48,48,'#5eead4',.32+.22*pulse)
+  if (orb) {
+    // Kürenin önünden geçen ışık yayı, arka halkayla aynı elipsi izler.
+    c.save()
+    c.rotate(-.38 + .1 * Math.sin(time))
+    c.lineWidth = 1.4
+    c.strokeStyle = '#6fe2ff'
+    c.globalAlpha = .65 * fade
+    c.beginPath()
+    c.ellipse(0, 0, 111, 34, 0, -.26, Math.PI+.26)
+    c.stroke()
+    for (let i = 0; i < 3; i++) {
+      const phase = time * .91 + i * tau / 3 + power * 1.4
+      const x = Math.cos(phase) * 111, y = Math.sin(phase) * 34
+      if (y < 0 && Math.abs(x) < 77) continue
+      bloom(x,y,18,18, i ? '#5bdeff' : '#ffca5a',.85)
+      c.fillStyle = i ? '#a9ffff' : '#ffeaa5'
+      star(x,y,i ? 4 : 7)
+    }
+    c.restore()
+    bloom(0,0,25,28,rim,.45+pulse*.3+power)
+  } else {
+    c.rotate(angle)
+    c.scale(1 + open * 1.2, 1 + open * 1.2)
+  }
+  const tip = orb ? -86 : violet ? -79 : emerald ? -73 : -65
+  bloom(0,tip,orb ? 78 : 39,3,rim,.46+.4*pulse)
+  if (violet) bloom(0,tip,28,28,'#8fe6ff',.32+.22*pulse)
+  if (emerald) bloom(0,tip,28,28,'#5eead4',.32+.22*pulse)
   c.fillStyle = 'white'
-  star(0,-86,7+3*pulse)
+  star(0,tip,(orb ? 7 : 4)+3*pulse)
   c.restore()
 }
 
@@ -202,7 +245,7 @@ export function drawPrismBurst(c: Context, age: number, light: string, glow: str
   if (age < 0 || age > 1.5) return
   const { bloom, star } = lightTools(c)
   const flash = Math.exp(-age * 6)
-  const crystal = variant === 'violet'
+  const crystal = variant === 'violet' || variant === 'orb'
   const emerald = variant === 'emerald'
   const special = crystal || emerald
   const accent = crystal ? '#8fe6ff' : emerald ? '#5eead4' : rank === 5 ? '#ffe08a' : rank === 4 ? '#c9a6ff' : light
@@ -290,7 +333,7 @@ export function SummonFocus({ variant = 'gold', paused }: { variant?: CrystalVar
       const t = prefersReducedMotion() ? 0 : now / 1000
       const special = variant !== 'gold'
       const violet = variant === 'violet'
-      const tint = violet ? '#cb9aff' : variant === 'emerald' ? '#7ef0c8' : '#ffd679'
+      const tint = variant === 'orb' ? '#61deff' : violet ? '#cb9aff' : variant === 'emerald' ? '#7ef0c8' : '#ffd679'
       const ground = h * .245 / scale
       c.globalCompositeOperation = 'lighter'
       bloom(0,ground,special ? 196 : 146,special ? 21 : 15,tint,special ? .82 : .65)
@@ -334,10 +377,12 @@ export function SummonFocus({ variant = 'gold', paused }: { variant?: CrystalVar
       drawPrism(c,t,variant,0)
     }
     const refresh = () => { cancelAnimationFrame(frame); previous = -Infinity; render(performance.now()) }
+    const art = crystalArt[variant]
+    art?.addEventListener('load', refresh)
     const observer = new ResizeObserver(refresh)
     observer.observe(canvas)
     const stopMotion = watchReducedMotion(refresh)
-    return () => { cancelAnimationFrame(frame); observer.disconnect(); stopMotion() }
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); stopMotion(); art?.removeEventListener('load', refresh) }
   }, [variant, paused])
   return <canvas ref={ref} aria-hidden="true" />
 }

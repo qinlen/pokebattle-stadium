@@ -1383,3 +1383,92 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 - **Önemli notlar:**
   - Kayıt uyumluluğu **%100 korunmuştur** (`SAVE_SCHEMA_VERSION = 3`); `APP_VERSION` `v0.57` yapıldı.
   - Doğrulama: `npm run check` (**75 test dosyası / 847 test geçti**, 0 TS/ESLint hatası) ve `VITE_BASE_PATH=/ npm run build` hatasız geçti.
+
+---
+
+## v0.58 — Çağırma, savaş efektleri ve haritada kalıcı toplama (27.12.2026)
+
+- **Neydi → Ne oldu** — Savaştan dönünce tekrar alınabilen meyve ve ganimetler artık konumları ve yenilenme süreleriyle kaydediliyor. Altı meyve ve on ganimet türü için ayrı görseller kullanılıyor. Yeni konumlar yürünebilir, boş karelerden rastgele seçiliyor.
+- Yenilenme süresi aktif oyun süresine bağlı. Meyveler 6–12, temel eşyalar 12–24, altın, Ultra Ball ve Revive 25–45, evrim kristali ve beceri parçası 45–90 dakika sonra yeniden beliriyor. Apex'teki Master Ball tek kullanımlık kaldı.
+- 10'lu çağırmada Epik, Efsanevi ve Shiny sonuçlar özel gösterim alıyor. Gösterim atlandığında tüm sonuçlar özgün sırasıyla özette kalıyor. Çantaya can ve deneyim önizlemesi, eğitmen kartına seçili avatar ve rozetlerle PNG dışa aktarma eklendi.
+- Yürüyüş, koşu, çimen, su ve geçit hareketleri güncellendi. Savaşta zehir, yanık, felç, uyku, donma ve tohum etkileri ayrı simge ve animasyonlarla gösteriliyor. Dar ekranda bilgi sırası ve kontroller düzenlendi.
+- **Doğrulama** — Kayıt şeması 3 korundu. Üretim derlemesi ve 76 dosyada 850 test geçti. Chrome'da ayrı test kayıtlarıyla savaş dönüşü, sayfa yenileme, bölge değişimi, iki sekmede aynı ödül ve kayıt hatasından sonra tekrar toplama sınandı. Türkçe ve İngilizce arayüzler, iki tema ve azaltılmış hareket denetlendi.
+
+![Pastel temada harita, çağırma, çanta ve savaş](devlog-assets/v0.58/genel.webp)
+![Siber temada dar ekran görünümü](devlog-assets/v0.58/siber.webp)
+
+- [Meyve](devlog-assets/v0.58/meyve.webp) · [Ganimet](devlog-assets/v0.58/ganimet.webp) · [Koşu](devlog-assets/v0.58/kosu.webp) · [Çimen](devlog-assets/v0.58/cimen.webp) · [Kıyı](devlog-assets/v0.58/kiyi.webp) · [Açık geçit](devlog-assets/v0.58/gecit.webp) · [Kilitli geçit](devlog-assets/v0.58/kilit.webp)
+- [Çağırma](devlog-assets/v0.58/kure.webp) · [Özel gösterim](devlog-assets/v0.58/cagirma.webp) · [10'lu sonuç](devlog-assets/v0.58/onlu.webp) · [Çanta](devlog-assets/v0.58/canta.webp) · [Eğitmen kartı](devlog-assets/v0.58/egitmen.webp)
+- [Zehir ve yanık](devlog-assets/v0.58/savas.webp) · [Tur hasarı](devlog-assets/v0.58/zehir.webp) · [Donma ve felç](devlog-assets/v0.58/donma.webp) · [Uyku](devlog-assets/v0.58/uyku.webp)
+- [Mobil çağırma](devlog-assets/v0.58/mobil.webp) · [Dar çanta](devlog-assets/v0.58/dar.webp) · [Mobil kart](devlog-assets/v0.58/telefon.webp) · [Azaltılmış hareket](devlog-assets/v0.58/azaltilmis.webp)
+
+---
+
+## v0.59 — Çağırma sunağı ve nadirlik gösterimi (27.12.2026)
+
+- **Neydi → Ne oldu** — Üç sekmede aynı yıldızın renkleri kullanılıyordu. Günlük çağırmaya yapraklı zümrüt, Altın'a kanat kabartmalı sikke, Kristal'e altın kuşaklı ametist eklendi. Bu görseller açılışta da kullanılıyor.
+- Kristal ve Özel Küre'nin mor açılışı korundu. Sonuç anında Destansı için pembe kristal kemer ve mücevher rozeti, Efsanevi için altın hale ve taç rozeti beliriyor. Parçacıklar Pokémon'un arkasında kalıyor. Shiny sonuçlarda gökkuşağı halesi korunuyor.
+- **Doğrulama** — 62 çağırma testi, TypeScript ve ESLint geçti. Chrome'da iki temada tekli ve 10'lu çağırma, atlama, Shiny ve azaltılmış hareket kontrol edildi. Olasılıklar, maliyetler ve kayıt sistemi değişmedi.
+
+![Günlük, Altın, Kristal ve iki nadirlik sonucu](devlog-assets/v0.59/sunak.webp)
+![Siber temada Özel Küre açılışı, 10'lu sonuçlar ve Shiny](devlog-assets/v0.59/mobil.webp)
+
+## v0.60 — Canlı bitki örtüsü, iskeleler ve bölge geçitleri (27.12.2026)
+
+- **Neydi → Ne oldu** — Ağaçlar ve çalılar tekrarlanıyor, nesneler zeminden kopuk görünüyordu. 20 bitki çizimi, kök ve yapı gölgeleri, kıyı köpüğü ve farklı gövde konumları eklendi. Otlar, çalılar ve dallar karakter ile yol arkadaşının temasına tepki veriyor.
+- 12 yeni eğitmen çizimiyle 29 eğitmenin her birine ayrı görünüm verildi. Boylar ve ayak hizası düzeltildi.
+- Altı iskele suyun yönüne göre yerleşiyor. Karakter güverteye yürüyüp suya dönüyor. Yanlar ve uç çarpışmayı sınırlıyor. Kayıt konumu kıyıda kalıyor.
+- Açık, kilitli ve dönüş geçitleri farklı ışıklar kullanıyor. Geçiş halkası varışta karakterin üzerinde devam ediyor. Yakın bölgenin zemini önceden hazırlanıyor, kamera dışındaki bitkilerin çizimi sınırlanıyor.
+- **Doğrulama** — 74 test, TypeScript, ESLint ve üretim derlemesi geçti. Chrome'da altı iskele, beş gidiş ve beş dönüş, kilitli kapı, gece ışığı, dokunmatik kontrol ve azaltılmış hareket denendi. Kayıt biçimi değişmedi.
+- **Akıcılık** — Üretim sürümünde, 1440×960 başsız Chrome yürüyüş testinde 277 kare aralığı ortalama 17,1 ms, 95. yüzdelik 24 ms ölçüldü. İlk kıyı geçişinde en uzun aralık 255 ms oldu. Bu ölçüm fiziksel cihazın kare hızını göstermiyor.
+
+![Siber temada kıyı, iskele ve açık geçit](devlog-assets/v0.60/kiyi.webp)
+![Pastel temada ağaçlar, çalılar ve geçit](devlog-assets/v0.60/orman.webp)
+![Eğitmenlerin ölçüleri ve çimen teması](devlog-assets/v0.60/egitmenler.webp)
+![Gece kıyı ve geçit ışığı](devlog-assets/v0.60/gece.webp)
+![Mobil görünümde iskele ve olta](devlog-assets/v0.60/iskele.webp)
+![Mobil görünümde açık geçit](devlog-assets/v0.60/gecit.webp)
+
+## v0.61 — Bölge mimarisi ve hareketli geçitler (27.12.2026)
+
+- **Neydi → Ne oldu** — Geçitte sabit bir girdabın üzerinde çizgiler dönüyordu. Şimdi kemerin arkasında ışık ve sis merkeze akıyor. Oyuncu yaklaşınca akış hızlanıyor, sütunlar ve basamaklar aydınlanıyor. Dönüş kapılarının rengi ayrıldı. Kilitli kapılar mühürlü kalıyor.
+- Altı bölgeye özgü altı şifa evi, altı dükkân, altı kemer ve altı sunak oyuna eklendi. Duvar sınırları, kapı eşikleri, taş döşeme ve pencere ışıkları yeni çizimlere uyarlandı. Kapılar oyuncu eşiğe geldiğinde açılıyor. Çatılardaki simgeler saçak tabelalarına taşındı.
+- **Doğrulama** — 74 hareket ve etkileşim testi, TypeScript, ESLint ve üretim derlemesi geçti. Chrome'da 12 bina girişi, beş gidiş ve beş dönüş, kilitli kapı, gece ışığı, dokunmatik kontroller ve azaltılmış hareket denendi. Harita kareleri ve kayıt biçimi korundu.
+- **Akıcılık** — 1440×960 başsız Chrome'da açık kapı önündeki 270 kare aralığı ortalama 13,1 ms, en uzun 24 ms sürdü. İlk bölge değişiminde 200 ms'lik bir aralık ölçüldü.
+
+[Geçit, dönüş ve şifa evi girişinin oyun kaydı](devlog-assets/v0.61/gecis.webm)
+
+![Pastel temada yeni şifa evi ve dükkân](devlog-assets/v0.61/evler.webp)
+![Siber temada orman geçidi](devlog-assets/v0.61/orman.webp)
+![Kıyı bölgesinde gece ışıkları ve dönüş kapısı](devlog-assets/v0.61/kiyi-gece.webp)
+![Yanardağ geçidinin kaya sınırına oturuşu](devlog-assets/v0.61/yanardag.webp)
+![Mobil görünümde açık geçit](devlog-assets/v0.61/mobil.webp)
+
+## v0.62 — Harita havası, su ve savaş efektleri (27.12.2026)
+
+- **Neydi → Ne oldu** — İlk kıyı geçişinde yaklaşık 200 ms süren bir duraklama vardı. Geçit açılınca kıyının çizim katmanları ve şimşek dokusu önceden hazırlanıyor. Varışta aynı katmanlar kullanılıyor.
+- Yürürken oyuncuyu izleyen ışık, sis ve parçacıklar artık araziyle aynı kamera konumunu kullanıyor. Aether’de sis ve parıltılar seyrekleşti, aurora adalar arasındaki boşluklara kaydı. Yağmurda şimşeğin yeri, şiddeti ve aralığı değişiyor. Hareket azaltıldığında şimşek çakmıyor.
+- Suda kırılan ışık, kıyı köpüğü, iskele dalgaları, adım izleri ve su saldırıları yenilendi. Topun açılışı, çekişi, yakalama, kurtulma ve savaştan kaçış ayrı efektlere sahip. Bayılma parçacıkları karakterin siluetinden çıkıyor. Zaferde taç ışığı ve dönen konfetiler, yenilgide çatlayan kalkan ve sönen ışık kullanılıyor.
+- **Doğrulama** — 82 hedefli test, TypeScript, ESLint ve üretim derlemesi geçti. Chrome’da yürüyüş, kilitli kapı, gidiş ve dönüş, yağmur, iki yakalama sonucu, kaçış, her iki tarafın bayılması, zafer ve yenilgi denendi. Denemeler ayrı misafir kayıtlarında yapıldı. Oyun kuralları ve kayıt biçimi değişmedi.
+- **İlk geçiş** — 1440×960 çözünürlükte başsız Chrome ve RTX 3060 ile ön hazırlık sonrası ilk geçişte en uzun animasyon karesi aralığı 91 ms, kare sunum aralığı 61 ms oldu. Kısa süreli bir sıçrama sürüyor.
+
+![Oyundaki hava, su ve savaş efektleri](devlog-assets/v0.62/efektler.webp)
+
+[Geçiş](devlog-assets/v0.62/gecis.webp) · [Yürüyüş](devlog-assets/v0.62/yuruyus.webp) · [Aether pastel](devlog-assets/v0.62/aether.webp) · [Aether siber](devlog-assets/v0.62/aether-siber.webp) · [Yağmur ve iskele](devlog-assets/v0.62/yagmur.webp) · [Şimşek](devlog-assets/v0.62/simsek.webp) · [Su saldırısı](devlog-assets/v0.62/su.webp)
+
+[Topa çekiş](devlog-assets/v0.62/cekim.webp) · [Yakalama](devlog-assets/v0.62/yakalama.webp) · [Kurtulma](devlog-assets/v0.62/kurtulma.webp) · [Kaçış](devlog-assets/v0.62/kacis.webp) · [Vahşi rakibin bayılması](devlog-assets/v0.62/vahsi.webp) · [Geri çağırma](devlog-assets/v0.62/geri-cagirma.webp) · [Zafer](devlog-assets/v0.62/zafer.webp) · [Yenilgi](devlog-assets/v0.62/yenilgi.webp)
+
+## v0.63 — Su yüzeyindeki kare izleri (27.12.2026)
+
+- **Neydi → Ne oldu** — Su derinliği karenin ortasında aniden başka bir kıyı köşesine göre hesaplanıyordu. Tüm yakın kıyılar birlikte hesaba katıldı. Renk, gölge ve kıyı çizgisi artık köşelerde kesintisiz devam ediyor.
+- **Kapsam** — Yalnızca `MapWater.tsx` ve `TileGround.tsx` içindeki su ve kıyı çizimi değişti. Harita verileri, köprüler ve çarpışma sınırları korundu.
+- **Doğrulama** — Altı bölgedeki 147 su karesi Chrome’da kontrol edildi. Kare ortalarında ve ortak kenarlarda kesintisiz bir renk basamağı kalmadı. TypeScript ve iki dosyanın ESLint kontrolü geçti.
+
+![Azure Coast, solda önce ve sağda sonra](devlog-assets/v0.63/kiyi-karsilastirma.webp)
+
+[Çayır](devlog-assets/v0.63/cayir.webp) · [Kıyı](devlog-assets/v0.63/kiyi.webp) · [Maden](devlog-assets/v0.63/maden.webp) · [Kaldera](devlog-assets/v0.63/kaldera.webp) · [Aether](devlog-assets/v0.63/aether.webp) · [Apex](devlog-assets/v0.63/apex.webp)
+
+### v0.63 yayını (27.12.2026)
+
+- **Neydi → Ne oldu** — [Canlı oyunun](https://qinlen.github.io/) v0.57 sürümünden v0.63’e geçişi için açılış ekranı ve otomatik güncelleme bildirimi aynı sürüm numarasına alındı. Üretim paketi `v0.63-d6a6e406`.
+- Harita doğrulaması artık hem depo kökünden hem oyun klasöründen çalışıyor. Altı harita, 856 test, TypeScript, ESLint ve üretim derlemesi geçti.

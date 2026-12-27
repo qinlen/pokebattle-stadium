@@ -75,6 +75,11 @@ export const SummonModal: React.FC<SummonModalProps> = ({
   const [showResult, setShowResult] = useState(false)
   const [showOdds, setShowOdds] = useState(false)
   const [claimError, setClaimError] = useState(false)
+  const pulling = React.useRef(false)
+  const content = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    if (index === -1) content.current?.scrollTo(0, 0)
+  }, [index, showOdds, banner])
   if (!open) return null
 
   const daily = banner === 'daily'
@@ -107,8 +112,14 @@ export const SummonModal: React.FC<SummonModalProps> = ({
   const orbReady = canCraftSummonOrb(summonShards) || summonOrbs > 0
 
   const pull = async (trial: boolean) => {
-    if (pending || revealing || (!trial && (daily ? !available : !cost))) return
-    const results = await onPull(payment, trial, amount, daily && !trial)
+    if (pulling.current || pending || revealing || (!trial && (daily ? !available : !cost))) return
+    pulling.current = true
+    let results
+    try {
+      results = await onPull(payment, trial, amount, daily && !trial)
+    } finally {
+      pulling.current = false
+    }
     if (!results) { setClaimError(daily && !trial); return }
     setClaimError(false)
     setShowResult(true)
@@ -128,16 +139,16 @@ export const SummonModal: React.FC<SummonModalProps> = ({
         </div>
         <button data-back type="button" aria-label={t('common.close')} className="summon-close" disabled={pending} onClick={onClose}><X size={18}/></button>
       </header>
-      {batch && current && <SummonReveal key={index} source={revealSource} variant={banner === 'daily' ? 'emerald' : orb ? 'violet' : undefined} mon={current.mon} trial={batch.trial} position={index + 1}
+      {batch && current && <SummonReveal key={index} source={revealSource} variant={banner === 'daily' ? 'emerald' : orb ? 'orb' : undefined} mon={current.mon} trial={batch.trial} position={index + 1}
         onSkip={batch.results.length > 1 ? () => setIndex(batch.results.length) : undefined}
-        onDone={() => setIndex(batch.results.length === 1 ? -1 : index + 1)} />}
+        onDone={() => setIndex(active => active !== index ? active : batch.results.length === 1 ? -1 : index + 1)} />}
       {batch && index === batch.results.length &&
         <SummonSummary results={batch.results} trial={batch.trial} onInspect={onInspect} onDone={() => setIndex(-1)} />}
       <div className="summon-pages">
         {[t('summon.tabSummon'), t('summon.tabOdds')].map((label, i) => <button key={i} type="button" aria-pressed={showOdds === !!i}
           onClick={() => setShowOdds(!!i)}>{label}</button>)}
       </div>
-      <div className="summon-content summon-scroll">
+      <div ref={content} className="summon-content summon-scroll">
         <section className="summon-main">
           <div className="summon-banners">
             {(['daily', 'gold', 'crystal', 'orb'] as const).map(kind =>
@@ -147,8 +158,8 @@ export const SummonModal: React.FC<SummonModalProps> = ({
                 <span>{kind === 'daily' ? t('summon.bannerDaily') : kind === 'gold' ? t('summon.bannerGold') : kind === 'crystal' ? t('summon.bannerCrystal') : t('summon.bannerOrb')}</span>
                 {kind === 'crystal' && <em className="banner-tag">{t('summon.tagSpecial')}</em>}
                 {kind === 'orb' && <em className="banner-tag">{t('summon.tagBest')}</em>}
-                {kind === 'daily' && next && (available ? <i aria-label="Ücretsiz hak hazır" /> : <Check size={14}/>)}
-                {kind === 'orb' && orbReady && <i aria-label="Küre veya birleştirme hazır" />}
+                {kind === 'daily' && next && (available ? <i aria-label={t('summon.freeReady')} /> : <Check size={14}/>)}
+                {kind === 'orb' && orbReady && <i aria-label={t('summon.orbReady')} />}
               </button>)}
           </div>
           <div className="summon-scene">
@@ -175,12 +186,11 @@ export const SummonModal: React.FC<SummonModalProps> = ({
                 </div>
               </div>
             ) : <>
-              <SummonFocus variant={banner === 'daily' ? 'emerald' : special ? 'violet' : 'gold'} paused={revealing} />
+              <SummonFocus variant={daily ? 'emerald' : orb ? 'orb' : special ? 'violet' : 'gold'} paused={revealing} />
               <span className="summon-mode-badge" data-mode-badge={banner}>
-                {daily ? t('summon.badgeDaily') : orb ? t('summon.badgeOrb') : special ? t('summon.badgeCrystal') : t('summon.badgeGold')}
+                {guarantee ? t('summon.guaranteeReady') : daily ? t('summon.twiceDaily') : special ? t('summon.highIV') : t('summon.allTiers')}
               </span>
               <div className="summon-title">
-                <small>{guarantee ? t('summon.guaranteeReady') : daily ? t('summon.twiceDaily') : orb ? t('summon.orbOddsLine', { leg: legendaryChance, epic: epicChance }) : special ? t('summon.specialOddsLine', { leg: legendaryChance }) : t('summon.allTiers')}</small>
                 <h4>{daily ? t('summon.titleDaily') : orb ? t('summon.titleOrb') : special ? t('summon.titleCrystal') : t('summon.titleGold')}</h4>
                 <p>{guarantee ? t('summon.descGuarantee') :
                   daily ? (party.length < 4 ? t('summon.descDailyParty') : t('summon.descDailyPc')) :
@@ -211,7 +221,7 @@ export const SummonModal: React.FC<SummonModalProps> = ({
                     disabled={!canCraftSummonOrb(summonShards) || pending || revealing}
                     onClick={() => onCraftOrb?.(1)}
                   >
-                    <Combine size={14} /> {t('summon.forgeOne', { need: SUMMON_SHARDS_PER_ORB })}
+                    <Combine size={14} /> {t('summon.fusion')}
                   </button>
                   {craftable >= 2 && (
                     <button
@@ -224,7 +234,7 @@ export const SummonModal: React.FC<SummonModalProps> = ({
                     </button>
                   )}
                 </div>
-                <small className="shard-forge-hint">{t('summon.forgeHint', { need: SUMMON_SHARDS_PER_ORB })}</small>
+                {!craftable && <small className="shard-forge-hint">{t('summon.forgeHint')}</small>}
               </div>
             )}
             <div className="summon-thread">
@@ -260,15 +270,13 @@ export const SummonModal: React.FC<SummonModalProps> = ({
             <div className="summon-trial">
               {daily ? <span>{failed ? t('summon.connRequired') : available || !next ? t('summon.countsTowardPity') : t('summon.usedDaily')}</span> :
                 <span data-after-payment>
-                  {cost
-                    ? t('summon.remainingBalance', {
+                  {cost && t('summon.remainingBalance', {
                         amount: orb
                           ? `${summonOrbs - cost.amount} ${t('summon.unitOrb')}`
                           : payment === 'crystal'
                             ? `${crystals - cost.amount} ${t('summon.unitCrystal')}`
                             : `${formatNumber(gold - cost.amount)} ${t('summon.unitGold')}`,
-                      })
-                    : t('summon.insufficientBalance')}
+                      })}
                 </span>}
               <button type="button" data-summon-trial disabled={revealing || pending} onClick={() => pull(true)}>
                 {amount === 10 ? t('summon.trialTen') : t('summon.trialOne')} <span>{t('summon.notSaved')}</span>

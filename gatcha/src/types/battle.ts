@@ -251,6 +251,7 @@ export type BattlePhase =
   | 'DEFEAT'
 
 export interface FloatingText {
+  condition?: { uid: string; kind: 'BRN' | 'PSN' | 'SLP' | 'FRZ' | 'seed' }
   id: string
   side: 'player' | 'foe'
   text: string

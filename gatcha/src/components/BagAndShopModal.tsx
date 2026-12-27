@@ -1,21 +1,27 @@
 import { ItemIcon } from './ItemIcon'
+import { prefersReducedMotion } from '../utils/accessibility'
 import React, { useState } from 'react'
-import { X } from 'lucide-react'
+import { Check, Info, X } from 'lucide-react'
+import { SHOP_NAMES_EN } from '../i18n/enContent'
+import './BagAndShopModal.css'
 import { BallType, PokemonInstance } from '../types/battle'
 import { InventoryState } from '../types/rpg'
 import { calculateCatchChance } from '../utils/battleEngine'
 import { useI18n } from '../i18n'
 import { ConfirmAction } from './ConfirmAction'
-import { RarityBadge } from './RarityBadge'
 import { SHOP_CATALOG, SELL_RATE, healedHp, ballPower, isShopItemUnlocked, potionHealing, sellPrice, type ShopKey } from '../data/shop'
 import { effectiveShopCost } from '../utils/trainerProfile'
 import { xpNeededForLevel } from '../data/fullPokedexDb'
 import { softLevelCapForBadges } from '../utils/progression'
 import { applyXpCandy, applyXpCandyBatch, XP_CANDY_KEYS, XP_CANDY_XP, type XpCandyKey } from '../utils/xpCandy'
-import { SUMMON_ITEM_META, SUMMON_SHARDS_PER_ORB, canCraftSummonOrb, maxCraftableOrbs } from '../utils/summonShards'
+import { SUMMON_SHARDS_PER_ORB, canCraftSummonOrb } from '../utils/summonShards'
 import { PokemonSprite } from './PokemonSprite'
 import { SUPPORT_SALES } from '../utils/traceHunt'
 import { MarketSupport, TraceHunt, type TraceHuntProps } from './TraceHunt'
+
+const medicine = ['potion', 'superPotion', 'hyperPotion', 'revive'] as const
+type Consumable = typeof medicine[number] | XpCandyKey
+const isCandy = (key: Consumable): key is XpCandyKey => XP_CANDY_KEYS.some(k => k === key)
 
 interface BagAndShopModalProps {
   traceHunt: TraceHuntProps
@@ -57,13 +63,25 @@ export const BagAndShopModal: React.FC<BagAndShopModalProps> = ({
   onCraftSummonOrb,
 }) => {
   const [lastBallTarget, setLastBallTarget] = useState<string>()
-  const { t } = useI18n()
+  const { t, lang, formatNumber } = useI18n()
   const [tab, setTab] = useState<'bag' | 'shop' | 'sell' | 'traces'>(mode === 'shop' ? 'shop' : 'bag')
-  const [selectedHealItem, setSelectedHealItem] = useState<'potion' | 'superPotion' | 'hyperPotion' | 'revive'>('potion')
-  const [selectedCandy, setSelectedCandy] = useState<XpCandyKey>('xpCandyS')
+  const [selected, setSelected] = useState<Consumable>('potion')
   const [pendingSell, setPendingSell] = useState<{ key: ShopKey; count: number } | null>(null)
 
   const list = React.useRef<HTMLDivElement>(null)
+  const pendingUse = React.useRef<{ mon: PokemonInstance; item: Consumable; stock: number; row: HTMLElement } | null>(null)
+  React.useLayoutEffect(() => {
+    const used = pendingUse.current
+    pendingUse.current = null
+    if (!open || !used || !used.row.isConnected || inventory[used.item] >= used.stock || prefersReducedMotion()) return
+    const after = party.find(mon => mon.uid === used.mon.uid)
+    if (!after || (after.currentHp === used.mon.currentHp && after.level === used.mon.level && after.xp === used.mon.xp)) return
+    const color = isCandy(used.item) ? '#549efb' : '#29c585'
+    used.row.animate([
+      { boxShadow: `0 0 0 2px ${color}, inset 0 0 20px ${color}70` },
+      { boxShadow: `0 0 0 6px ${color}00, inset 0 0 0 ${color}00` },
+    ], { duration: 540, easing: 'ease-out' })
+  }, [open, party, inventory])
   const offsets = React.useRef({ bag: 0, shop: 0, sell: 0, traces: 0 })
   const switchTab = (key: typeof tab) => {
     offsets.current[tab] = list.current?.scrollTop ?? 0
@@ -73,13 +91,10 @@ export const BagAndShopModal: React.FC<BagAndShopModalProps> = ({
     offsets.current = { bag: 0, shop: 0, sell: 0, traces: 0 }
     setTab(mode === 'shop' ? 'shop' : 'bag')
     setPendingSell(null)
-    if (open && mode !== 'shop') {
-      const hasFainted = party.some(m => m.fainted || m.currentHp <= 0)
-      if (hasFainted && inventory.revive > 0) setSelectedHealItem('revive')
-      else {
-        const firstHeal = (['potion', 'superPotion', 'hyperPotion', 'revive'] as const).find(k => inventory[k] > 0)
-        if (firstHeal) setSelectedHealItem(firstHeal)
-      }
+    if (open) {
+      const revive = inventory.revive > 0 && party.some(m => m.fainted)
+      setSelected(revive ? 'revive' : medicine.find(k => inventory[k] > 0) ?? 'potion')
+      setLastBallTarget(undefined)
     }
     if (list.current) list.current.scrollTop = 0
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -90,6 +105,9 @@ export const BagAndShopModal: React.FC<BagAndShopModalProps> = ({
 
   if (!open) return null
 
+  const inBattle = mode === 'battle-catch'
+  const itemName = (key: ShopKey) => lang === 'en' ? SHOP_NAMES_EN[key].name : SHOP_CATALOG.find(c => c.key === key)!.name
+  const softCap = softLevelCapForBadges(badgeCount)
   const sellable = SHOP_CATALOG.filter(item => inventory[item.key] > 0)
   const pendingSellEntry = pendingSell ? SHOP_CATALOG.find(item => item.key === pendingSell.key) : undefined
   const pendingSellPrice = pendingSell ? sellPrice(pendingSell.key) : null
@@ -122,28 +140,18 @@ export const BagAndShopModal: React.FC<BagAndShopModalProps> = ({
               <button key={key} aria-pressed={tab === key} data-inventory-tab={key}
                 onClick={() => switchTab(key)}>{{ bag: t('bag.tabBag'), shop: t('bag.tabShop'), sell: t('bag.tabSell'), traces: t('bag.tabTraces') }[key]}</button>
             ))}
-            <span><ItemIcon item="gold" /> {inventory.gold} G</span>
+            <span><ItemIcon item="gold" /> {formatNumber(inventory.gold)} G</span>
           </>}
           <button aria-label={t('common.close')} onClick={onClose}><X size={18}/></button>
         </header>
         <div ref={list} className="min-h-0 flex-1 p-3 sm:p-4 overflow-y-auto space-y-4 battle-scroll">
           {tab === 'bag' ? (
             <>
-              {mode !== 'battle-catch' && <section>
-                <h4 className="text-xs font-extrabold mb-2">Toplar</h4>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {balls.map(({key, label}) => <div key={key} className="bag-slot">
-                    <ItemIcon item={key} /><span>×{inventory[key]}</span>
-                    <b>{label}</b>
-                    <small>{key === 'masterball' ? 'Kesin yakalama' : `Yakalama ×${ballPower[key]}`}</small>
-                  </div>)}
-                </div>
-              </section>}
               {wildTarget && lastBallTarget === wildTarget.uid && onThrowBall && inventory.masterball === 1 &&
-                <ConfirmAction title="Son Master Ball kullanılsın mı?" action="Topu at"
+                <ConfirmAction title={t('bag.lastMaster')} action={t('bag.throw')}
                   cancel={() => setLastBallTarget(undefined)}
                   confirm={() => { setLastBallTarget(undefined); onThrowBall('masterball') }}>
-                  {wildTarget.shiny && '★ Shiny '}{wildTarget.name} · Lv.{wildTarget.level} · %100 yakalama
+                  {wildTarget.shiny && '★ Shiny '}{wildTarget.name} · Lv.{wildTarget.level} · {t('bag.certain')}
                 </ConfirmAction>}
               {/* Wild Catch Section */}
               {mode === 'battle-catch' && wildTarget && onThrowBall && (
@@ -151,10 +159,10 @@ export const BagAndShopModal: React.FC<BagAndShopModalProps> = ({
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="text-xs font-extrabold uppercase text-[var(--accent)]">
-                        Yakalama · {wildTarget.shiny && '✦ Shiny '}{wildTarget.name} · Lv.{wildTarget.level}
+                        {t('bag.catch')} · {wildTarget.shiny && '✦ Shiny '}{wildTarget.name} · Lv.{wildTarget.level}
                       </div>
                       <div className="text-[11px] text-[var(--muted)]">
-                        Kaçarsa rakip oynar. Kırık kalkan +25 yüzde puanı verir. Master Ball dışında üst sınır %98.
+                        {t('bag.catchHint')}
                       </div>
                     </div>
                   </div>
@@ -180,7 +188,7 @@ export const BagAndShopModal: React.FC<BagAndShopModalProps> = ({
                             <span className="font-mono text-xs font-bold text-[var(--muted)]">×{qty}</span>
                           </div>
                           <div className="mt-1.5 font-extrabold text-xs text-[var(--ink)]">{b.label}</div>
-                          <div className="text-[11px] font-extrabold text-[var(--accent)]">{qty ? '%' + chance + ' Yakalama' : 'Tükendi'}</div>
+                          <div className="text-[11px] font-extrabold text-[var(--accent)]">{qty ? (lang === 'tr' ? '%' + chance : chance + '%') + ' ' + t('bag.catch') : t('bag.empty')}</div>
                         </button>
                       )
                     })}
@@ -188,198 +196,113 @@ export const BagAndShopModal: React.FC<BagAndShopModalProps> = ({
                 </div>
               )}
 
-              {/* Inventory Summary */}
-              <div>
-                <h4 className="text-xs font-extrabold uppercase text-[var(--muted)] mb-2">
-                  İyileştirme
-                </h4>
-                {mode === 'battle-catch' && <p className="mb-2 text-[11px] font-bold text-[var(--warn)]">
-                  Eşya kullanmak bir tur harcar. Rakip karşılık verir.
-                </p>}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(['potion', 'superPotion', 'hyperPotion', 'revive'] as const).map((k) => {
-                    const meta = SHOP_CATALOG.find((c) => c.key === k)!
-                    const active = selectedHealItem === k
-                    return (
-                      <button
-                        key={k}
-                        type="button"
-                        aria-pressed={active}
-                        disabled={mode === 'battle-catch' && !inventory[k]}
-                        onClick={() => setSelectedHealItem(k)}
-                        className="bag-slot"
-                      >
-                        <ItemIcon item={k} /><span>×{inventory[k]}</span>
-                        <b>{meta.name}</b>
-                        <small>{k === 'revive' ? 'Canlandır · %50 HP' : `+${potionHealing[k]} HP`}</small>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              {/* Apply Selected Healing Item to Party */}
-              <div>
-                <h4 className="text-xs font-extrabold uppercase text-[var(--muted)] mb-2">
-                  {SHOP_CATALOG.find(c => c.key === selectedHealItem)?.name} · Hedef seç
-                </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {party.map((mon, idx) => {
-                    const after = healedHp(mon, selectedHealItem)
-                    const needsHeal = after > mon.currentHp
-                    const canUse = inventory[selectedHealItem] > 0 && needsHeal
-                    return (
-                      <button
-                        key={mon.uid}
-                        type="button"
-                        disabled={!canUse}
-                        data-heal-target={idx}
-                        onClick={() => canUse && onUseHealingItem(selectedHealItem, idx)}
-                        className={`flex items-center gap-3 p-2.5 rounded-2xl border text-left transition-all ${
-                          canUse
-                            ? 'bg-[var(--paper)] border-[var(--success-line)] hover:bg-[var(--success-soft)] cursor-pointer'
-                            : 'bg-[var(--soft)] border-[var(--rule)] cursor-not-allowed'
-                        }`}
-                      >
-                        <PokemonSprite speciesId={mon.speciesId} shiny={mon.shiny} name={mon.name} side="icon" fillTarget={0.82} fainted={mon.fainted} className="w-14 h-14 shrink-0" />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between">
-                            <span className="font-extrabold text-xs text-[var(--ink)]">{mon.name}</span>
-                            <span className="text-[10px] font-bold text-[var(--muted)]">Lv.{mon.level}</span>
-                          </div>
-                          <RarityBadge mon={mon} quality />
-                          <div className="mt-1 h-1.5 rounded-full bg-[var(--elev-2)] overflow-hidden">
-                            <div
-                              className="h-full bg-[var(--success)]"
-                              style={{ width: `${Math.round((mon.currentHp / mon.maxHp) * 100)}%` }}
-                            />
-                          </div>
-                          <div className="mt-0.5 text-[10px] font-mono text-[var(--muted)] flex items-center justify-between">
-                            <span>{mon.currentHp}/{mon.maxHp} {canUse
-                              ? `→ ${after}/${mon.maxHp} · +${after - mon.currentHp} HP`
-                              : !inventory[selectedHealItem] ? '· Stok yok' : mon.fainted ? '· Revive gerekli' : selectedHealItem === 'revive' ? '· Baygın değil' : '· HP tam'}</span>
-                          </div>
-                        </div>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-              {mode !== 'battle-catch' && <div>
-                <h4 className="text-xs font-extrabold uppercase text-[var(--muted)] mb-2">XP Şekerleri</h4>
-                <div className="grid grid-cols-3 gap-2">
-                  {XP_CANDY_KEYS.map((k) => {
-                    const meta = SHOP_CATALOG.find((c) => c.key === k)!
-                    return (
-                      <button key={k} type="button" aria-pressed={selectedCandy === k} data-xp-candy={k}
-                        onClick={() => setSelectedCandy(k)} className="bag-slot">
-                        <ItemIcon item={k} /><span>×{inventory[k]}</span>
-                        <b>{meta.name}</b>
-                        <small>{k === 'xpCandyL' ? '+1 seviye' : `+${XP_CANDY_XP[k].toLocaleString('tr-TR')} XP`}</small>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>}
-              {mode !== 'battle-catch' && <div>
-                <h4 className="text-xs font-extrabold uppercase text-[var(--muted)] mb-2">
-                  {SHOP_CATALOG.find(c => c.key === selectedCandy)?.name} · Hedef seç
-                </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {party.map((mon, idx) => {
-                    const softCap = softLevelCapForBadges(badgeCount)
-                    const atBadgeCap = mon.level >= softCap && softCap < 100
-                    const preview = applyXpCandy(mon, selectedCandy, softCap)
-                    const canUse = inventory[selectedCandy] > 0 && !!preview
-                    const multiCount = Math.min(5, inventory[selectedCandy])
-                    const batchPreview = canUse && multiCount >= 2 ? applyXpCandyBatch(mon, selectedCandy, multiCount, softCap) : null
-                    const need = mon.nextLevelXp || xpNeededForLevel(mon.level)
-                    const pct = need ? Math.min(100, Math.round(((mon.xp ?? 0) / need) * 100)) : 100
-                    return (
-                      <div
-                        key={mon.uid}
-                        className={`flex items-center gap-2 p-2.5 rounded-2xl border text-left transition-all ${
-                          canUse
-                            ? 'bg-[var(--paper)] border-[var(--accent-line)]'
-                            : 'bg-[var(--soft)] border-[var(--rule)] opacity-75'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          disabled={!canUse}
-                          data-candy-target={idx}
-                          onClick={() => canUse && onUseXpCandy(selectedCandy, idx, 1)}
-                          className={`flex items-center gap-3 flex-1 min-w-0 text-left ${canUse ? 'cursor-pointer hover:opacity-90' : 'cursor-not-allowed'}`}
-                        >
-                          <PokemonSprite speciesId={mon.speciesId} shiny={mon.shiny} name={mon.name} side="icon" fillTarget={0.82} fainted={mon.fainted} className="w-14 h-14 shrink-0" />
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between">
-                              <span className="font-extrabold text-xs text-[var(--ink)]">{mon.name}</span>
-                              <span className="text-[10px] font-bold text-[var(--muted)]">Lv.{mon.level}</span>
-                            </div>
-                            <RarityBadge mon={mon} quality />
-                            <div className="mt-1 h-1.5 rounded-full bg-[var(--elev-2)] overflow-hidden">
-                              <div className="h-full bg-[var(--accent)]" style={{ width: `${pct}%` }} />
-                            </div>
-                            <div className="mt-0.5 text-[10px] font-mono text-[var(--muted)]">
-                              {canUse && preview
-                                ? `+${preview.gainedXp.toLocaleString('tr-TR')} XP · Lv.${mon.level} → Lv.${preview.pokemon.level}`
-                                : atBadgeCap ? `· Rozet eşiği (Lv.${softCap})` : !inventory[selectedCandy] ? '· Stok yok' : '· Lv.100 · kullanılamaz'}
-                            </div>
-                          </div>
-                        </button>
-                        {batchPreview && batchPreview.used >= 2 && (
-                          <button
-                            type="button"
-                            data-candy-multi={idx}
-                            title={`×${batchPreview.used} kullan → Lv.${batchPreview.pokemon.level}`}
-                            onClick={() => onUseXpCandy(selectedCandy, idx, batchPreview.used)}
-                            className="shrink-0 min-h-10 px-2 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-line)] text-[var(--accent)] text-[11px] font-extrabold hover:brightness-95 cursor-pointer"
-                          >
-                            ×{batchPreview.used}
-                            <span className="block text-[9px] font-mono">→{batchPreview.pokemon.level}</span>
+              <div className="kit" data-battle-kit={inBattle}>
+                {inBattle && <p className="kit-warning">{t('bag.oneTurn')}</p>}
+                <div className="kit-pockets">
+                  {(inBattle ? [medicine] : [medicine, XP_CANDY_KEYS]).map(keys => (
+                    <section key={keys[0]}>
+                      <h4>{t(keys === medicine ? 'bag.medicine' : 'bag.candy')}</h4>
+                      <div className="kit-items" style={{ gridTemplateColumns: `repeat(${keys.length}, minmax(0,1fr))` }}>
+                        {keys.map(k => {
+                          const effect = isCandy(k) ? k === 'xpCandyL' ? t('bag.level') : `+${XP_CANDY_XP[k]} XP`
+                            : k === 'revive' ? t('bag.revive') : `+${potionHealing[k]} HP`
+                          return <button key={k} type="button" className="kit-item" aria-pressed={selected === k}
+                            data-xp-candy={isCandy(k) ? k : undefined} data-consumable={k} data-empty={!inventory[k]}
+                            disabled={inBattle && !inventory[k]} onClick={() => setSelected(k)}>
+                            <ItemIcon item={k} /><span>×{inventory[k]}</span>
+                            <b>{itemName(k)}</b><small>{effect}</small>
                           </button>
-                        )}
+                        })}
                       </div>
-                    )
-                  })}
+                    </section>
+                  ))}
                 </div>
-              </div>}
-              {mode !== 'battle-catch' && <section>
-                <h4 className="mb-2">Gelişim</h4>
-                <div className="grid grid-cols-2 gap-2">
-                  {SHOP_CATALOG.filter(item => item.key === 'skillShard' || item.key === 'evoCrystal').map(item =>
-                    <div className="bag-slot" key={item.key}>
-                      <ItemIcon item={item.key} /><span>×{inventory[item.key]}</span>
-                      <b>{item.name}</b>
-                      <small>{item.key === 'skillShard' ? 'Hamle ve yetenek' : 'Erken evrim veya çağırma'}</small>
+                <section className="kit-party" data-targets-for={selected}>
+                  <h4 aria-live="polite">
+                    <ItemIcon item={selected} />{itemName(selected)}
+                    <span>{inventory[selected] ? t('bag.choice') : t('bag.empty')}</span>
+                  </h4>
+                  <div className="kit-targets">
+                    {party.map((mon, idx) => {
+                      const candy = isCandy(selected)
+                      const xp = mon.xp ?? 0
+                      const need = mon.nextLevelXp || xpNeededForLevel(mon.level)
+                      const preview = candy ? applyXpCandy(mon, selected, softCap) : null
+                      const after = candy ? mon.currentHp : healedHp(mon, selected)
+                      const usable = inventory[selected] > 0 && (candy ? !!preview : after > mon.currentHp)
+                      const multi = candy && usable && inventory[selected] >= 2
+                        ? applyXpCandyBatch(mon, selected, Math.min(5, inventory[selected]), softCap) : null
+                      const amount = candy ? xp : mon.currentHp
+                      const max = candy ? need : mon.maxHp
+                      const future = !usable ? amount : preview ? (preview.levelsGained ? need : preview.pokemon.xp ?? 0) : after
+                      const percent = (n: number) => `${max ? Math.min(100, 100 * n / max) : 100}%`
+                      const reason = !inventory[selected] ? t('bag.empty') : candy
+                        ? softCap < 100 ? t('bag.levelCap', { level: softCap }) : t('bag.maxLevel')
+                        : mon.fainted ? t('bag.needRevive') : selected === 'revive' ? t('bag.notFainted') : t('bag.hpFull')
+                      const apply = (button: HTMLButtonElement, count = 1) => {
+                        if (!usable) return
+                        pendingUse.current = { mon, item: selected, stock: inventory[selected], row: button.parentElement! }
+                        if (candy) onUseXpCandy(selected, idx, count)
+                        else onUseHealingItem(selected, idx)
+                      }
+                      return <div key={mon.uid} className="kit-member" data-ready={usable}>
+                        <button type="button" className="kit-use" onClick={e => apply(e.currentTarget)} disabled={!usable}
+                          data-heal-target={candy ? undefined : idx} data-candy-target={candy ? idx : undefined}>
+                          <PokemonSprite speciesId={mon.speciesId} shiny={mon.shiny} name={mon.name} side="icon"
+                            fillTarget={0.82} fainted={mon.fainted} className="w-12 h-12 shrink-0" />
+                          <span className="kit-details">
+                            <span className="kit-name"><b>{mon.shiny && '✦ '}{mon.name}</b>Lv.{mon.level}</span>
+                            <span className="kit-meter" data-xp={candy} aria-hidden="true">
+                              <i style={{ width: percent(future) }} /><i style={{ width: percent(amount) }} />
+                            </span>
+                            <span className="kit-gain">
+                              {!usable ? <>{amount}/{max} · {reason}</> : preview
+                                ? <>+{formatNumber(preview.gainedXp)} XP {preview.levelsGained
+                                  ? `→ Lv.${preview.pokemon.level}`
+                                  : `· ${xp} → ${preview.pokemon.xp}/${need}`}</>
+                                : <>{mon.currentHp} → {after}/{mon.maxHp} · +{after - mon.currentHp} HP</>}
+                            </span>
+                          </span>
+                          {usable && !multi && <Check size={15} aria-hidden="true" />}
+                        </button>
+                        {multi && multi.used >= 2 && candy &&
+                          <button type="button" data-candy-multi={idx} className="kit-multi"
+                            aria-label={t('bag.batch', { count: multi.used, level: multi.pokemon.level })}
+                            onClick={e => apply(e.currentTarget, multi.used)}>
+                            ×{multi.used}<small>→ Lv.{multi.pokemon.level}</small>
+                          </button>}
+                        {!inBattle && <button type="button" className="kit-info" aria-label={t('bag.inspect', { name: mon.name })}
+                          onClick={() => onInspect(mon.uid)}><Info size={17} /></button>}
+                      </div>
+                    })}
+                  </div>
+                </section>
+                {!inBattle && <>
+                  <section>
+                    <h4>{t('bag.balls')}</h4>
+                    <div className="kit-storage">
+                      {balls.map(({ key, label }) => <div key={key} data-empty={!inventory[key]}>
+                        <ItemIcon item={key} /><span>×{inventory[key]}</span><b>{label}</b>
+                        <small>{key === 'masterball' ? t('bag.certain') : t('bag.catchRate', { rate: formatNumber(ballPower[key]) })}</small>
+                      </div>)}
                     </div>
-                  )}
-                  <div className="bag-slot" data-bag-item="summonShard">
-                    <ItemIcon item="summonShard" /><span>×{inventory.summonShard}</span>
-                    <b>{SUMMON_ITEM_META.summonShard.name}</b>
-                    <small>{inventory.summonShard}/{SUMMON_SHARDS_PER_ORB} küre için</small>
-                    {onCraftSummonOrb && canCraftSummonOrb(inventory.summonShard) && (
-                      <button
-                        type="button"
-                        data-bag-craft-orb
-                        onClick={() => onCraftSummonOrb(1)}
-                        className="mt-1 rounded-lg px-2 py-1 text-[11px] font-extrabold bg-[var(--accent)] text-white cursor-pointer"
-                      >
-                        Birleştir → +1 Küre
-                      </button>
-                    )}
-                  </div>
-                  <div className="bag-slot" data-bag-item="summonOrb">
-                    <ItemIcon item="summonOrb" /><span>×{inventory.summonOrb}</span>
-                    <b>{SUMMON_ITEM_META.summonOrb.name}</b>
-                    <small>{maxCraftableOrbs(inventory.summonShard) > 0 ? 'Özel çağırmaya hazır' : 'Sunakta özel çağırma'}</small>
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-2 mt-1">
-                  {party.map(m => <button key={m.uid} onClick={() => onInspect(m.uid)} className="min-h-11 rounded-xl bg-[var(--soft)] px-2 text-xs font-bold">{m.name} · İncele<br /><RarityBadge mon={m} quality /></button>)}
-                </div>
-              </section>}
+                  </section>
+                  <section>
+                    <h4>{t('bag.progress')}</h4>
+                    <div className="kit-storage">
+                      {(['skillShard', 'evoCrystal', 'summonShard', 'summonOrb'] as const).map(key =>
+                        <div key={key} data-bag-item={key} data-empty={!inventory[key]}>
+                          <ItemIcon item={key} /><span>×{inventory[key]}</span>
+                          <b>{key === 'summonShard' ? t('bag.shard') : key === 'summonOrb' ? t('bag.orb') : itemName(key)}</b>
+                          <small>{key === 'skillShard' ? t('bag.skill') : key === 'evoCrystal' ? t('bag.evolve')
+                            : key === 'summonShard' ? t('bag.shardsForOrb', { count: SUMMON_SHARDS_PER_ORB }) : t('bag.orbHint')}</small>
+                          {key === 'summonShard' && onCraftSummonOrb && canCraftSummonOrb(inventory.summonShard) &&
+                            <button type="button" data-bag-craft-orb onClick={() => onCraftSummonOrb(1)}>{t('bag.makeOrb')}</button>}
+                        </div>)}
+                    </div>
+                  </section>
+                </>}
+              </div>
             </>
           ) : tab === 'shop' ? (
             <div className="space-y-4">

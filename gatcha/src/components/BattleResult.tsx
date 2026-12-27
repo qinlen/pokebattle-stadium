@@ -4,6 +4,9 @@ import type { BallType, PokemonInstance } from '../types/battle'
 import { prefersReducedMotion } from '../utils/accessibility'
 import type { BattleOutcomeReport } from '../utils/battleOutcome'
 import { BattleOutcomeSummary } from './BattleOutcomeSummary'
+import { Moment } from './vfx/Moment'
+import { paintVictory } from './vfx/victory'
+import { paintDefeat } from './vfx/defeat'
 import './BattleOutcomeSummary.css'
 
 export type ArenaResult = 'victory' | 'defeat' | BallType
@@ -150,6 +153,8 @@ export function BattleResult({
       <div className="absolute inset-0" style={{
         background: 'radial-gradient(ellipse 27% 12% at ' + (lost ? '74.5% 64%' : '29% 84%') + ', ' + (lost ? '#a1c6ff' : accent) + 'a6, transparent 83%)',
       }} />
+      {won && <Moment name="victory" duration={3960} paint={paintVictory} />}
+      {lost && <Moment name="defeat" duration={3440} paint={paintDefeat} />}
       {outcome ? (
         <div
           className="battle-result-stack"

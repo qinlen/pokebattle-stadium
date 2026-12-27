@@ -9,6 +9,7 @@ import { EVENT_STEP_THRESHOLD } from './naturalEvents'
 import { restorePartner } from './partner'
 import { restoreJournal, type Journal } from './adventure'
 import { restoreStories, type StoryLog } from '../data/fieldStories'
+import { restoreFieldDrops, type FieldDrops } from './fieldDrops'
 import { restoreCollectedLoot } from '../data/fieldLoot'
 import type { WorldMark } from './worldMarks'
 import type { NaturalEvent } from './naturalEvents'
@@ -77,6 +78,7 @@ export interface PersistedRpg {
   badges: string[]
   defeatedNpcIds: string[]
   collectedLoot?: string[]
+  fieldDrops?: FieldDrops
   inventory: InventoryState
   pokedex: Record<string, PokedexDiscoveryStatus>
   trail?: TrailRoute | null
@@ -154,6 +156,7 @@ export function migrateSave(parsed: PersistedRpg): PersistedRpg | null {
     badges: parsed.badges ?? [],
     defeatedNpcIds: parsed.defeatedNpcIds ?? [],
     collectedLoot: restoreCollectedLoot(parsed.collectedLoot),
+    fieldDrops: restoreFieldDrops(parsed.fieldDrops),
     pokedex: { ...parsed.pokedex },
     gacha: parsed.gacha ? normalizeGachaState(parsed.gacha) : undefined,
     endingSeen: parsed.endingSeen === true ? true : undefined,

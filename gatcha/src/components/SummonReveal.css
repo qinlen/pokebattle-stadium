@@ -209,3 +209,104 @@ dialog.summon-stage:not([data-source=shrine])[data-opened=true] button[data-back
 @keyframes summon-approach {
   from { opacity: .25; scale: .94; }
 }
+
+.summon-position {
+  position: absolute; top: 15px; left: 16px; font-size: 13px; color: var(--light);
+  background: #07132ddd; padding: 6px 12px; border-radius: 16px; font-variant-numeric: tabular-nums;
+}
+.summon-progress {
+  position: absolute; pointer-events: none; left: 5%; width: 90%; bottom: 6px;
+  display: flex; gap: 4px; z-index: 3;
+}
+.summon-progress i { flex: 1; height: 3px; border-radius: 4px; overflow: hidden; background: #e0eeff30; }
+.summon-progress [data-past=true] { background: #89dcdd; }
+.summon-progress [data-current=true] { background: var(--light); }
+dialog.summon-stage[data-variant=orb] {
+  border-color: #a5ede5;
+  box-shadow: 0 12px 88px #030617eb, 0 0 50px #20e1d638;
+}
+dialog.summon-stage[data-variant=orb]::after {
+  background: radial-gradient(ellipse at 50% 42%, transparent 35%, #00c2ad19 68%, #0833556b);
+}
+/* Kristal ve Özel Küre açıldıktan sonra çerçeveyi sonuç belirler. */
+dialog.summon-stage[data-source=crystal][data-award] {
+  --award-edge: #ffa6fa;
+  --award-glow: #da50ff;
+  --award-ink: #310a51;
+  animation: none;
+  border-color: var(--award-edge);
+  box-shadow: 0 18px 90px #010414cd, 0 0 60px color-mix(in srgb, var(--award-glow) 35%, transparent);
+}
+dialog.summon-stage[data-source=crystal][data-award=Legendary] {
+  --award-edge: #ffe39a;
+  --award-glow: #ffa923;
+  --award-ink: #4c2401;
+}
+dialog.summon-stage[data-source=crystal][data-award]::backdrop {
+  background: radial-gradient(ellipse, #080d23d9 30%, #040718f2 90%);
+}
+dialog.summon-stage[data-source=crystal][data-award]::after {
+  animation: none;
+  background: linear-gradient(transparent 55%, #04071b99 75%, #04081bee);
+  box-shadow: inset 0 0 34px color-mix(in srgb, var(--award-glow) 30%, transparent);
+}
+dialog.summon-stage[data-source=crystal][data-award] .summon-caption {
+  animation-delay: 0s;
+  animation-duration: .18s;
+}
+dialog.summon-stage[data-award] .summon-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 16px;
+  border: 1px solid #fff9dc;
+  border-radius: 99px;
+  color: var(--award-ink);
+  background: linear-gradient(#fffc, transparent 55%), linear-gradient(110deg, var(--award-edge), var(--light), var(--award-edge));
+  font-size: clamp(12px, 2.3cqh, 16px);
+  line-height: 1.3;
+  font-weight: 900;
+  letter-spacing: .11em;
+  text-shadow: none;
+  box-shadow: 0 2px 9px #010313, 0 0 18px color-mix(in srgb, var(--award-glow) 45%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.summon-stage[data-source=crystal][data-award]::after {
+    animation: summon-award-rim .64s ease-out;
+  }
+  @keyframes summon-award-rim {
+    from { box-shadow: inset 0 0 44px 5px var(--award-glow); }
+  }
+}
+@container (width < 490px) {
+  dialog.summon-stage[data-award] .summon-tier { padding: 3px 9px; gap: 4px; letter-spacing: .06em; }
+  dialog.summon-stage[data-award] .summon-caption strong::before,
+  dialog.summon-stage[data-award] .summon-caption strong::after { display: none; }
+}
+dialog.summon-stage[data-quick=true] { animation: none; }
+dialog.summon-stage[data-quick=true] .summon-caption { animation: caption-appear .2s ease-out both; }
+dialog.summon-stage[data-quick=true] button[data-back] { box-shadow: none; }
+dialog.summon-stage[data-summon-reveal] .summon-caption strong { flex-wrap: wrap; gap: 4px 7px; }
+[data-summon-summary] [data-tier=Epic] { box-shadow: inset 0 -3px #a469eb; }
+[data-summon-summary] [data-tier=Legendary] { box-shadow: inset 0 -3px #efac35; }
+[data-summon-summary] [data-result] > div:first-child { flex-wrap: wrap; }
+@media (prefers-reduced-motion:no-preference) {
+  .summon-stage[data-quick=true] [data-current=true] { background: #ffffff4d; }
+  .summon-stage[data-quick=true][data-opened=true] [data-current=true]::after {
+    display: block; content: ""; height: 100%; background: var(--light);
+    transform-origin: left; animation: summon-elapsed var(--hold) linear both;
+  }
+  @keyframes summon-elapsed { from { transform: scaleX(0); } }
+}
+@media (max-width:480px) {
+  dialog.summon-stage:not([data-source=shrine]) .summon-caption { bottom: 62px; }
+  dialog.summon-stage .summon-caption strong { letter-spacing: .07em; font-size: 11px; }
+  dialog.summon-stage .summon-caption strong::before, dialog.summon-stage .summon-caption strong::after { display: none; }
+  dialog.summon-stage .summon-caption h3 { font-size: min(6cqh,6.6cqw); }
+  dialog.summon-stage .summon-caption p { font-size: 11px; }
+  .summon-stage button[data-back] { bottom: 13px; }
+  .summon-stage button.skip-batch { padding: 0 11px; height: 40px; font-size: 12px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  dialog.summon-stage[data-quick=true] .summon-caption { animation: none; }
+}

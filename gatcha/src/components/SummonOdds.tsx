@@ -93,6 +93,7 @@ export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: Gac
   const selected = group.rarity
 
   const rarityLabel = (rarity: EncounterTier) => t(`rarity.${rarity}` as const)
+  const pct = (p: number) => chanceText(p, lang)
   const formatPct = (val: number) => lang === 'en'
     ? `${val.toLocaleString('en-US', { maximumFractionDigits: 4 })}%`
     : `%${val.toLocaleString('tr-TR', { maximumFractionDigits: 4 })}`
@@ -119,7 +120,7 @@ export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: Gac
     <div className="summon-shiny-odds" data-shiny-odds={shinyOdds}>
       <b><ItemIcon item="shiny" />Shiny</b>
       <span>{t('odds.single')} <b>1/{shinyOdds}</b></span>
-      <span>{t('odds.tenAtLeastOne')} <b>{chanceText(1 - (1 - 1 / shinyOdds) ** 10)}</b></span>
+      <span>{t('odds.tenAtLeastOne')} <b>{pct(1 - (1 - 1 / shinyOdds) ** 10)}</b></span>
     </div>
     {guarantee && gacha.pinnedType && !guaranteed[0]?.types?.includes(gacha.pinnedType) &&
       <p className="text-xs">{t('odds.noPinnedLegend')}</p>}
@@ -131,14 +132,14 @@ export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: Gac
           return <button key={row.rarity} type="button" data-tier={row.rarity} aria-pressed={active}
             disabled={!row.entries.length || row.chance <= 0} onClick={() => setIvTier(row.rarity)}
             style={{ '--tier': style.border, '--shade': style.bg } as CSSProperties}>
-            <b>{row.entries.length && row.chance > 0 ? chanceText(row.chance) : '%0'}</b>
+            <b>{row.entries.length && row.chance > 0 ? pct(row.chance) : pct(0)}</b>
             <span>{rarityLabel(row.rarity)}</span>
             <small>{t('odds.speciesCount', { count: row.entries.length })}</small>
           </button>
         })}
       </div>
       <div className="summon-iv summon-scroll">
-        <p className="text-sm font-extrabold">{rarityLabel(selected)} · {chanceText(group.chance)}</p>
+        <p className="text-sm font-extrabold">{rarityLabel(selected)} · {pct(group.chance)}</p>
         <table data-iv-bands={selected} className="mt-1 w-full text-right text-xs tabular-nums">
           <thead className="text-[var(--muted)]"><tr>
             <th className="text-left">IV</th><th>{t('odds.colInTier')}</th><th>{t('odds.colPerPull')}</th>
@@ -147,7 +148,7 @@ export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: Gac
             const share = summonIvChance(min, max, payment)
             return <tr key={min} className="border-b border-[var(--rule)] last:border-0">
               <th scope="row" className="py-1 text-left font-semibold">{lang === 'en' ? `${min}${max !== min ? '–' + max : ''}%` : `%${min}${max !== min ? '–' + max : ''}`}</th>
-              <td><span className="odds-bar" style={{ width: share * 100 + '%' }} />{chanceText(share)}</td>
+              <td><span className="odds-bar" style={{ width: share * 100 + '%' }} />{pct(share)}</td>
               <td className="font-bold">{formatPct(100 * group.chance * share)}</td>
             </tr>
           })}</tbody>
@@ -214,9 +215,9 @@ export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: Gac
                 </span>
                 <span className="odds-acc-right">
                   {available ? (
-                    <b className="odds-acc-pct">{chanceText(row.chance)}</b>
+                    <b className="odds-acc-pct">{pct(row.chance)}</b>
                   ) : (
-                    <span className="odds-acc-empty-tag">%0 · {t('odds.notInBanner')}</span>
+                    <span className="odds-acc-empty-tag">{pct(0)} · {t('odds.notInBanner')}</span>
                   )}
                 </span>
               </button>
@@ -243,8 +244,8 @@ export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: Gac
                                 <span className="min-w-0">{chosen.name}</span>
                               </button>
                             </th>
-                            <td>{chanceText(share)}</td>
-                            <td className="pr-2 font-bold text-[var(--accent)]">{chanceText(chance)}</td>
+                            <td>{pct(share)}</td>
+                            <td className="pr-2 font-bold text-[var(--accent)]">{pct(chance)}</td>
                           </tr>
                           {open && <tr><td colSpan={3} className="bg-[var(--soft)] p-3 text-left">
                             <div className="flex gap-2 items-center">
@@ -263,8 +264,8 @@ export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: Gac
                                   {[50, 60, 70, 80, 90, 95, 99, 100].map(v => <option key={v} value={v}>{lang === 'en' ? `${v}%` : `%${v}`}</option>)}
                                 </select>
                               </label>
-                              <p className="flex flex-wrap justify-between gap-1"><span>{t('odds.ivBeforeShiny', { threshold })}</span><b>{chanceText(ivChance)}</b></p>
-                              <p data-combined-chance className="flex flex-wrap justify-between gap-1 border-t border-[var(--rule)] pt-2"><span>{t('odds.combinedPerPull')}</span><b>{chanceText(chance * ivChance)}</b></p>
+                              <p className="flex flex-wrap justify-between gap-1"><span>{t('odds.ivBeforeShiny', { threshold })}</span><b>{pct(ivChance)}</b></p>
+                              <p data-combined-chance className="flex flex-wrap justify-between gap-1 border-t border-[var(--rule)] pt-2"><span>{t('odds.combinedPerPull')}</span><b>{pct(chance * ivChance)}</b></p>
                             </div>
                           </td></tr>}
                         </Fragment>

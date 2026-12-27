@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
-import type { PokemonInstance, StatusCondition } from '../types/battle'
+import type { FloatingText, PokemonInstance } from '../types/battle'
+import { drawCondition, drawSeedDrain, type StatusPhase } from './vfx/conditions'
+import { battlePace } from '../utils/battlePace'
 import { heightMeters } from '../data/fullPokedexDb'
 import { acquireParticlePool, clamp, glow, line, releaseParticlePool, shard, spark, TAU, type ParticlePool, type PooledParticle } from './move-effects-core'
 import { vfxScale } from '../utils/vfxQuality'
@@ -12,6 +14,7 @@ import { individualLook, lookStyle } from '../utils/individuality'
 
 import { BattleBall } from './ItemIcon'
 import { drawBallBeam } from './vfx/capture'
+import { dissolve } from './vfx/faint'
 import { ease } from './ceremonyArt'
 
 export const TRAINER_ENTRY_MS = 620
@@ -38,6 +41,7 @@ function slots(pool: ParticlePool | undefined, want: number): PooledParticle[] {
 type Context = CanvasRenderingContext2D
 type Props = {
   mon: PokemonInstance
+  cue?: FloatingText
   side: 'player' | 'foe'
   wild?: boolean
   anim: import('../hooks/useBattle').AnimState
@@ -53,6 +57,7 @@ function trainerTransfer(body: HTMLDivElement, ball: HTMLDivElement, returning: 
   const r = ball.offsetWidth * .4
   const reach = Math.min(95, (stage?.clientWidth ?? 600)*.17, Math.max(r*3.8,size*.73))
   const lift = Math.min(84, Math.max(38,size*.46))
+  const collapse = fainted ? dissolve(body, size, false) : null
   return (ctx: Context, age: number, ms: number) => {
     const t = clamp(age)
     const travel = 1-ease(t/.19)
@@ -73,6 +78,7 @@ function trainerTransfer(body: HTMLDivElement, ball: HTMLDivElement, returning: 
     body.style.transform = t === 1 ? '' : `translate(${bx}px,${by}px) scale(${scale})`
     body.style.filter = white && t < 1 ? `contrast(${1-white}) brightness(${1+white}) drop-shadow(0 0 8px #ff4866)` : ''
     if (shadow) shadow.style.opacity = String(scale*scale)
+    collapse?.(ctx, t, x, y)
     if (open > 0) {
       const extend = returning ? ease((t-.14)/.13) : 1
       drawBallBeam(ctx,x,y,(bx-x)*extend,(by-y)*extend,r,size*.46*scale*extend,open,!returning,ms)
@@ -119,7 +125,7 @@ function stagger(ctx: Context, age: number, top: number, pool?: ParticlePool) {
   }
 }
 
-function condition(ctx: Context, status: StatusCondition, t: number, heal: number, pool?: ParticlePool) {
+function healing(ctx: Context, heal: number, pool?: ParticlePool) {
   if (heal >= 0 && heal < 0.68) {
     const u = heal / 0.68
     for (const p of slots(pool, count(8))) {
@@ -130,59 +136,11 @@ function condition(ctx: Context, status: StatusCondition, t: number, heal: numbe
       line(ctx, x, y - s, x, y + s, s * 0.55, '#edfff4')
     }
   }
-  if (status === 'none') return
-  if (status === 'SLP' || status === 'FRZ') {
-    for (const p of slots(pool, count(6))) {
-      const u = (p.index / 6 + t * 0.6) % 1
-      const x = (p.index % 2 ? 1 : -1) * (35 + 9 * sin(t * 2 + p.index))
-      const y = 32 - u * 96
-      const alpha = sin(u * PI)
-      glow(ctx, x, y, 15, status === 'SLP' ? '#ba9eff' : '#67dbff', alpha)
-      if (status === 'FRZ') shard(ctx, x, y, t + p.index, 13, 6, '#47b5ff', '#eeffff', alpha)
-      else spark(ctx, x, y, 4, '#f2e9ff', alpha)
-    }
-    return
-  }
-  if (status === 'PAR') {
-    for (const side of [-1, 1]) {
-      const u = (t * 1.1 + side * 0.18 + 1) % 1
-      if (u > 0.56) continue
-      const x = side * (43 + sin(t * 15) * 6), y = 17 * sin(t * 5)
-      const alpha = sin(PI * u / 0.56)
-      glow(ctx, x, y, 26, '#ffbd00', alpha * 0.78)
-      for (const w of [5, 2]) {
-        const paint = w === 5 ? '#ffac08' : '#fffeab'
-        line(ctx, x + 7, y - 19, x - 6, y, w, paint, alpha)
-        line(ctx, x - 6, y, x + 6, y, w, paint, alpha)
-        line(ctx, x + 6, y, x - 7, y + 19, w, paint, alpha)
-      }
-    }
-    return
-  }
-  for (const p of slots(pool, count(10))) {
-    const u = (t * 0.84 + p.index * 0.37) % 1
-    const x = (p.index % 2 ? 1 : -1) * (38 + 13 * sin(p.index * 2.4 + u * 4))
-    const y = 49 - u * (72 + 18 * sin(p.index))
-    const alpha = sin(PI * u)
-    if (status === 'PSN') {
-      const r = (4 + 2 * cos(p.index)) * alpha
-      glow(ctx, x, y, r * 2.6, '#ae23ed', alpha)
-      ctx.fillStyle = '#832adcba'
-      ctx.beginPath()
-      ctx.arc(x, y, r, 0, TAU)
-      ctx.fill()
-      spark(ctx, x - r * 0.3, y - r * 0.3, r * 0.65, '#ffdbff')
-    } else {
-      glow(ctx, x, y, 16 * alpha, '#ff4606', 0.87)
-      glow(ctx, x, y, 8 * alpha, '#ffb413')
-      shard(ctx, x, y - 2, -PI / 2 + 0.34 * cos(t * 11 + p.index), 13 * alpha, 4, '#ff6a11', '#fff493')
-    }
-  }
 }
 
-export function BattlePresence({ mon, side, anim, wild = false, aura, lingerUntil = 0, enterDelay = 0 }: Props) {
+export function BattlePresence({ mon, cue, side, anim, wild = false, aura, lingerUntil = 0, enterDelay = 0 }: Props) {
   const still = useSyncExternalStore(watchReducedMotion, prefersReducedMotion)
-  const { fainted, currentHp, status, brokenTurns } = mon
+  const { fainted, currentHp, status, brokenTurns, seeded } = mon
   const player = side === 'player'
   const dir = player ? -1 : 1
   const ball = useRef<HTMLDivElement>(null)
@@ -193,7 +151,11 @@ export function BattlePresence({ mon, side, anim, wild = false, aura, lingerUnti
   const layer = useRef<HTMLCanvasElement>(null)
   const wildEntry = useRef(wild && anim === 'enter').current
   const enterDelayMs = useRef(anim === 'enter' ? enterDelay : 0).current
-  const clock = useRef({ start: 0, hp: currentHp, healed: -Infinity, stun: -Infinity, broken: false })
+  const clock = useRef({
+    start: 0, hp: currentHp, healed: -Infinity, stun: -Infinity, broken: false,
+    status, visible: status, phase: 'idle' as StatusPhase, since: -Infinity, span: 1,
+    seedAt: -Infinity, lastCue: cue?.id,
+  })
   const motion = anim === 'lunge' ? (player ? 'animate-lunge-right' : 'animate-lunge-left')
     : anim === 'hit' ? 'animate-hit-shake' : anim === 'enter' || recall ? '' : 'animate-float-idle'
 
@@ -223,10 +185,12 @@ export function BattlePresence({ mon, side, anim, wild = false, aura, lingerUnti
         return () => { arrival?.cancel(); steps.cancel() }
       }
       const collapse = body.current.animate([
-        { transform: 'none', opacity: 1 },
-        { offset: .34, transform: 'translateY(6%) rotate(8deg)', opacity: 1 },
-        { transform: 'translateY(36%) rotate(14deg)', opacity: 0 },
-      ], { duration, delay, fill: 'both', easing: 'ease-in' })
+        { transform: 'none', opacity: 1, filter: 'none' },
+        { offset: .26, transform: 'translateY(6%) rotate(8deg)', opacity: 1, filter: 'saturate(.51) brightness(1.25)' },
+        { offset: .54, transform: 'translateY(14%) rotate(12deg) scale(1,.91)', opacity: .75, filter: 'saturate(.22) brightness(2.55) drop-shadow(0 0 7px #86eaff)' },
+        { offset: .83, transform: 'translateY(27%) rotate(14deg) scale(.8,.44)', opacity: 0, filter: 'brightness(3)' },
+        { transform: 'translateY(29%) scale(.7,.35)', opacity: 0, filter: 'none' },
+      ], { duration, delay, fill: 'both', easing: 'ease-in-out' })
       return () => collapse.cancel()
     }
   }, [wild, wildEntry, fainted, duration, lingerUntil, enterDelayMs, player, recall])
@@ -241,17 +205,40 @@ export function BattlePresence({ mon, side, anim, wild = false, aura, lingerUnti
     if (brokenTurns > 0 && !fx.broken) fx.stun = now
     fx.hp = currentHp
     fx.broken = brokenTurns > 0
-    const reduced = prefersReducedMotion()
+    const reduced = still
+    const pace = battlePace()
+    // A keyed presence starts at the current status. Only a confirmed change on the field is an onset.
+    if (status !== fx.status) {
+      fx.visible = status === 'none' ? fx.status : status
+      fx.phase = status === 'none' ? 'clear' : 'onset'
+      fx.since = now
+      fx.span = Math.min(750, pace.read * .76)
+      fx.status = status
+    }
+    if (cue?.condition && cue.id !== fx.lastCue) {
+      fx.lastCue = cue.id
+      if (cue.condition.kind === 'seed') fx.seedAt = now
+      else if (status === cue.condition.kind) {
+        fx.visible = status
+        fx.phase = cue.tone === 'damage' ? 'damage' : 'blocked'
+        fx.since = now
+        fx.span = fx.phase === 'damage' ? Math.min(530, pace.short) : Math.min(625, pace.read)
+      }
+    }
+    if (reduced || recall) {
+      fx.since = fx.seedAt = -Infinity
+      fx.visible = status
+    }
     let drawTransfer = !wild && !reduced && ball.current && now < fx.start + duration
       ? trainerTransfer(body.current, ball.current, returning, fainted, dir) : null
-    const span = drawTransfer ? 352 : 272
-    if (drawTransfer) canvas.style.width = canvas.style.height = span + 'px'
+    const wildFade = wild && fainted && !reduced ? dissolve(body.current, body.current.offsetHeight, true) : null
+    const span = drawTransfer || fainted ? 352 : 272
+    canvas.toggleAttribute('data-transferring', !!drawTransfer)
     let pendingEntry = drawTransfer && !returning && now < fx.start
     let lastFrame = now
     const ratio = Math.min(2, devicePixelRatio || 1)
     const size = Math.round(span * ratio)
     if (canvas.width !== size) canvas.width = canvas.height = size
-    const top = -body.current.clientHeight * 0.30
     const poolKey = `presence:${mon.uid}`
     const pool = acquireParticlePool(poolKey, Math.max(1, count(36)))
     if (pool.activeCount === 0) {
@@ -266,10 +253,23 @@ export function BattlePresence({ mon, side, anim, wild = false, aura, lingerUnti
     }
     let raf = 0
     const draw = (time: number) => {
+      const u = clamp((time - fx.since) / fx.span)
+      const seedProgress = clamp((time - fx.seedAt) / Math.min(480, pace.short))
+      const pulse = u < 1
+      const phase = pulse ? fx.phase : 'idle'
+      const visible = pulse ? fx.visible : status
+      const active = visible !== 'none' && (!returning || (fainted && phase === 'damage'))
+      const seed = seedProgress < 1 && !recall
+      const animate = active || seed || fx.broken || time - fx.stun < 900 || time - fx.healed < 680
+      // Limit steady ambient work, keeping the entry beam and event timing frame-accurate.
+      if (!reduced && !drawTransfer && !wildFade && animate && time !== now && time - lastFrame < (pulse || seed ? 14 : 28)) {
+        raf = requestAnimationFrame(draw)
+        return
+      }
       Q = vfxScale()
       ctx.setTransform(1,0,0,1,0,0)
       ctx.clearRect(0,0,size,size)
-      const density = size / (drawTransfer ? span : 272)
+      const density = size / (drawTransfer || fainted ? span : 272)
       ctx.setTransform(density, 0, 0, density, size / 2, size / 2)
       ctx.lineCap = ctx.lineJoin = 'round'
       // Start on a rendered frame even if loading the arena took longer than the entry delay.
@@ -282,30 +282,34 @@ export function BattlePresence({ mon, side, anim, wild = false, aura, lingerUnti
       }
       lastFrame = time
       const age = (time - fx.start) / duration
+      wildFade?.(ctx, age)
       const stun = (time - fx.stun) / 1000
       const heal = (time - fx.healed) / 1000
       if (drawTransfer) {
         drawTransfer(ctx,age,time-fx.start)
         if (age >= 1) {
           drawTransfer = null
-          canvas.style.width = canvas.style.height = ''
+          canvas.removeAttribute('data-transferring')
         }
       }
+      if (active && (age > .53 || reduced || pulse)) {
+        if (canvas.dataset.statusPhase !== phase) canvas.dataset.statusPhase = phase
+        drawCondition(ctx, visible, phase, reduced ? .1 : (time - fx.start) / 1000, u, dir, Q)
+      } else if (canvas.dataset.statusPhase) delete canvas.dataset.statusPhase
+      if (seed) drawSeedDrain(ctx, seedProgress)
       if (!returning) {
-        if (fx.broken || (!reduced && stun < 0.9)) stagger(ctx, reduced ? 0.7 : stun, top, pool)
-        if (age > 0.53 || reduced) condition(ctx, status, reduced ? 0.11 : age * 0.57, reduced ? -1 : heal, pool)
+        if (fx.broken || (!reduced && stun < .9)) stagger(ctx, reduced ? .7 : stun, -88, pool)
+        if (!reduced && heal < .68) healing(ctx, heal, pool)
       }
-      if (!reduced && (age < 1 || (!returning && (status !== 'none' || fx.broken || stun < 0.9 || heal < 0.68)))) {
-        raf = requestAnimationFrame(draw)
-      }
+      if (!reduced && (age < 1 || (!returning && animate))) raf = requestAnimationFrame(draw)
     }
     draw(now)
     return () => {
       cancelAnimationFrame(raf)
-      if (drawTransfer) canvas.style.width = canvas.style.height = ''
+      if (drawTransfer) canvas.removeAttribute('data-transferring')
       releaseParticlePool(poolKey)
     }
-  }, [player, wild, fainted, currentHp, brokenTurns, status, returning, duration, dir, lingerUntil, mon.uid])
+  }, [player, wild, fainted, currentHp, brokenTurns, status, returning, recall, duration, dir, lingerUntil, mon.uid, cue, still])
 
   // Bireyin görünümü yalnız uid'den türetilir; boy hitbox veya stat değiştirmez.
   const look = individualLook(mon.uid, mon.ivs, mon.speciesId)
@@ -316,7 +320,8 @@ export function BattlePresence({ mon, side, anim, wild = false, aura, lingerUnti
     : 1 + 0.1 * (1 - 2 / height)
 
   return (
-    <div className="relative" data-battle-side={side} data-presence={fainted ? 'faint' : anim} data-condition={brokenTurns ? 'broken' : status}>
+    <div className="relative" data-battle-side={side} data-presence={fainted ? 'faint' : anim} data-condition={brokenTurns ? 'broken' : status}
+      data-status={status} data-seeded={seeded || undefined}>
       <div ref={body} style={{ opacity: fainted ? 0 : 1, '--species-scale': speciesScale } as React.CSSProperties}>
         <div className={motion}>
           <div
@@ -352,7 +357,7 @@ export function BattlePresence({ mon, side, anim, wild = false, aura, lingerUnti
       {!wild && <div className="capture-ball presence-ball" ref={ball} aria-hidden="true" style={{ color: '#ff485e' }}>
         <BattleBall item={mon.caughtBall ?? 'pokeball'} />
       </div>}
-      <canvas ref={layer} aria-hidden="true" className="presence-layer" />
+      <canvas ref={layer} aria-hidden="true" className="presence-layer" style={fainted ? { width: 352, height: 352 } : undefined} />
     </div>
   )
 }

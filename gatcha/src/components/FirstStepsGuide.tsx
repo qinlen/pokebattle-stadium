@@ -1,4 +1,5 @@
-import { CheckCircle2, Circle, Sparkles, X } from 'lucide-react'
+import { useState } from 'react'
+import { CheckCircle2, ChevronDown, Circle, Sparkles, X } from 'lucide-react'
 import { useI18n } from '../i18n'
 
 interface FirstStepsGuideProps {
@@ -15,6 +16,8 @@ export function FirstStepsGuide({
   onDismiss,
 }: FirstStepsGuideProps) {
   const { t } = useI18n()
+  const [expanded, setExpanded] = useState(() =>
+    !window.matchMedia('(max-width: 1080px), (max-height: 600px), (any-pointer: coarse)').matches)
   const steps = [
     { done: wildCaught, label: t('ftue.step1') },
     { done: talkedOrHealed, label: t('ftue.step2') },
@@ -27,22 +30,25 @@ export function FirstStepsGuide({
     <aside
       data-first-steps
       aria-label={t('ftue.aria')}
-      className="pointer-events-auto fixed bottom-[118px] left-3 z-30 w-[min(270px,calc(100vw-24px))] rounded-2xl border-2 border-[var(--frame-gold)] bg-[var(--paper)] p-3 text-xs text-[var(--ink)] shadow-[var(--shadow-1)] sm:bottom-[82px] sm:left-4 sm:w-[300px]"
+      className="first-steps"
+      data-expanded={expanded}
     >
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 font-extrabold text-[var(--accent)]">
-          <Sparkles size={14} /> {t('ftue.title', { done: completedCount })}
-        </span>
+      <div className="flex items-center justify-between gap-1">
+        <button type="button" className="first-steps-toggle" aria-expanded={expanded}
+          aria-controls="first-steps-list" onClick={() => setExpanded(value => !value)}>
+          <Sparkles size={15} /> {t('ftue.title', { done: completedCount })} <ChevronDown size={14} />
+        </button>
         <button
           type="button"
+          hidden={!expanded}
           onClick={onDismiss}
           aria-label={t('ftue.hide')}
-          className="inline-flex items-center gap-0.5 rounded-lg px-1.5 py-0.5 text-[10px] font-bold text-[var(--muted)] hover:bg-[var(--soft)] hover:text-[var(--ink)]"
+          className="items-center gap-0.5 rounded-lg px-2 py-2 text-[11px] [&:not([hidden])]:inline-flex font-bold text-[var(--muted)] hover:bg-[var(--soft)] hover:text-[var(--ink)]"
         >
           {t('common.skip')} <X size={12} />
         </button>
       </div>
-      <ul className="space-y-1">
+      <ul id="first-steps-list" hidden={!expanded} className="space-y-1.5">
         {steps.map((step) => (
           <li
             key={step.label}

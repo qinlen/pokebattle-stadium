@@ -378,9 +378,9 @@ export class SoundEngine {
     source.stop(start + dur)
   }
 
-  public playFootstep(tile: MapTileType, stepMs: number) {
+  public playFootstep(tile: MapTileType) {
     if (!this._enabled || !this.ctx || this.ctx.state !== 'running') return
-    const start = this.ctx.currentTime + stepMs * .00066
+    const start = this.ctx.currentTime
     const grass = tile === 'grass'
     const hard = tile === 'stairs' || tile === 'crystal'
     this.noise({ start, dur: grass ? .16 : .09, filter: grass ? 3200 : hard ? 1250 : 670, level: .078 })

@@ -1,6 +1,7 @@
 import { CAPTURE_MS as time, captureDuration, type VfxEvent } from '../../types/vfx'
 import { ease, noise, tau, unit } from '../ceremonyArt'
 import { glow, line, spark } from '../move-effects-core'
+import { fract, mote, Mote, ray, Ray, veil, Veil } from './materials'
 
 export function capturePose(ms: number, caught: boolean, w: number, h: number, size: number) {
   const r = Math.min(26, Math.max(13, Math.min(w*.048, h*.078)))
@@ -50,38 +51,46 @@ export function capturePose(ms: number, caught: boolean, w: number, h: number, s
 
 export function drawBallBeam(ctx: CanvasRenderingContext2D, x: number, y: number, dx: number, dy: number,
   r: number, spread: number, beam: number, outward: boolean, elapsed: number) {
-  const length = Math.hypot(dx,dy)
+  const length = Math.hypot(dx, dy)
+  const mouth = Math.max(spread, r * .38)
+  const clock = elapsed / 1000
   ctx.save()
-  ctx.translate(x,y)
-  ctx.rotate(Math.atan2(dy,dx))
-  ctx.globalAlpha = beam
-  const g = ctx.createLinearGradient(0,0,length+spread,0)
-  g.addColorStop(0,'#fff8ec')
-  g.addColorStop(.38,'#ff598fba')
-  g.addColorStop(.76,'#ff316578')
-  g.addColorStop(1,'#ff1b5500')
-  ctx.fillStyle = g
-  ctx.beginPath()
-  ctx.moveTo(0,-r*.18)
-  ctx.lineTo(length+spread,-spread)
-  ctx.lineTo(length+spread,spread)
-  ctx.lineTo(0,r*.18)
-  ctx.fill()
-  line(ctx,0,0,length,0,r*.48,'#ff477d',.68)
-  line(ctx,0,0,length,0,r*.17,'#fff4f8',.96)
-  glow(ctx,length,0,spread*1.55,'#ff5783',.52)
-  for(let i=0;i<24;i++) {
-    const p = (noise(i)+elapsed/330)%1
-    const side = Math.sin(i*2.4+p*2)*spread
-    const progress = outward ? p : 1-p
-    const px = length*progress, py = side*progress
-    const tail = Math.min(p,.14)*(outward ? -1 : 1)
-    line(ctx,px,py,px+length*tail,py+side*tail,r*.07,'#ffd9e7',Math.sin(p*Math.PI))
-    spark(ctx,px,py,r*(.09+.11*noise(i+7)),'#fffbea',Math.sin(p*Math.PI))
+  ctx.translate(x, y)
+  ctx.rotate(Math.atan2(dy, dx))
+  ctx.globalAlpha *= beam
+  const extent = length + mouth * .82
+  ray(ctx, Ray.beam, extent * .49, 0, extent, mouth * 2.7, .92)
+  ray(ctx, Ray.braid, length * .5, 0, length, mouth * 1.33, .56, .036 * Math.sin(clock * 18))
+  glow(ctx, length, 0, mouth * 1.45, '#ff376d', .67)
+  const phase = (outward ? -1 : 1) * clock * 12
+  for (let j = 0; j < 3; j++) {
+    const start = j * tau / 3 + phase
+    for (let i = 0; i < 38; i++) {
+      const u = (i + .5) / 38
+      const a = start + u * 7.4
+      const radius = r * .1 + u ** 1.52 * mouth * .96
+      const y0 = radius * Math.sin(a)
+      const tilt = Math.atan2(Math.cos(a) * radius * 7.4 + Math.sin(a) * mouth * 1.5 * Math.sqrt(u), length)
+      const depth = .64 + .34 * Math.cos(a)
+      mote(ctx, i % 7 === 0 ? Mote.star : Mote.flare, u * length, y0,
+        r * .56 + length * .12, r * (.14 + .44 * depth), depth * (.43 + .55 * u), tilt)
+    }
   }
+  ctx.globalCompositeOperation = 'lighter'
+  for (let i = 0; i < 42; i++) {
+    const p = fract(noise(i) + clock * (1.42 + 1.57 * noise(i + 13)))
+    const u = outward ? p : 1 - p
+    const twist = i * 2.4 + u * 5 + .4 * phase
+    const py = Math.sin(twist) * mouth * u * (1.47 - noise(i + 29))
+    const light = Math.sin(p * Math.PI) * (.6 + .4 * Math.cos(twist))
+    const size = r * (.27 + .62 * noise(i + 7))
+    mote(ctx, Mote.star, length * u, py, size, size, light, twist)
+  }
+  ray(ctx, Ray.lens, length / 2, 0, length * 1.36, r * 1.47, .79)
   ctx.restore()
-  glow(ctx,x,y,r*2.6,'#ff425a',beam*.85)
-  glow(ctx,x,y,r*1.4,'#fffbea',beam*.85)
+  ray(ctx, Ray.rose, x + dx, y + dy, mouth * 3.24, mouth * 2.69, beam * .87, clock * 1.7)
+  ray(ctx, Ray.lens, x, y, r * 9, r * 2.38, beam)
+  glow(ctx, x, y, r * 1.48, '#fff6ee', beam * .96)
 }
 
 export function drawCapture(ctx: CanvasRenderingContext2D, ev: VfxEvent, t: number, w: number, h: number,
@@ -114,14 +123,21 @@ export function drawCapture(ctx: CanvasRenderingContext2D, ev: VfxEvent, t: numb
   }
 
   if (flight < 1) {
-    for (let i=1; i<=18; i++) {
-      const a = path(Math.max(0,flight-i*.009))
-      const b = path(Math.max(0,flight-(i-1)*.009))
-      const f = 1-i/19
-      line(ctx,a.x,a.y,b.x,b.y,r*.88*f,'#ffba64',.7*f)
-      line(ctx,a.x,a.y,b.x,b.y,r*.28*f,'#fffbe9',f)
-      if (!(i%4)) spark(ctx,a.x,a.y+r*Math.sin(i*4+ms*.01),r*.34*f,'#fff6aa',f)
+    const tail = path(Math.max(0, flight - .21))
+    const turn = Math.atan2(y - tail.y, x - tail.x)
+    const length = Math.hypot(x - tail.x, y - tail.y)
+    ray(ctx, Ray.braid, (x + tail.x) / 2, (y + tail.y) / 2, length, r * 2.54, .74, turn)
+    for (let i = 0; i < 34; i++) {
+      const q = i / 34
+      const p = flight - q * .27
+      if (p < 0) break
+      const a = path(p)
+      const dy = r * Math.sin(i * .48 + ms * .011) * (.27 + q)
+      const size = (1 - q) * r
+      mote(ctx, Mote.gold, a.x, a.y + dy, size * 2.1, size * 1.2, .7 * (1 - q), turn)
+      if (i % 3 === 1) mote(ctx, Mote.star, a.x, a.y - dy, size * 1.33, size, 1 - q, turn + q)
     }
+    mote(ctx, Mote.star, x - .9 * r, y - .36 * r, r * 2, r * 2, .72, turn)
     return
   }
 
@@ -144,7 +160,10 @@ export function drawCapture(ctx: CanvasRenderingContext2D, ev: VfxEvent, t: numb
   }
   const impact = unit((ms-time.contact)/(time.rebound-time.contact))
   if (impact < 1) {
-    ring(hit,r+size*.46*impact,'#fff6cd',1-impact,false,target)
+    ring(hit,r+size*.46*impact,'#fff6cd',.62*(1-impact),false,target)
+    const span = r * 2 + size * 1.92 * ease(impact)
+    ray(ctx, Ray.gold, target, hit, span, span, 1 - impact, .56 * impact)
+    ray(ctx, Ray.burst, target, hit, span * 1.6, span * 1.35, (1 - impact) ** 2)
     glow(ctx,target,hit,r*2.5,'#ffe3a2',(1-impact)**2)
     spark(ctx,target,hit,r*1.7*(1-impact),'#ffffff')
   }
@@ -155,8 +174,17 @@ export function drawCapture(ctx: CanvasRenderingContext2D, ev: VfxEvent, t: numb
       beam,escaping,ms-(escaping ? time.verdict : time.beam))
   }
   const landing = unit((ms-time.land)/290)
-  if(landing>0 && landing<1) ring(ground,r*(.5+2.5*landing),'#ffefc2',(1-landing)*.78,true,target)
-  if (pulse) glow(ctx,x,y,r*3.2,glowColor,pulse*.95)
+  if (landing > 0 && landing < 1) {
+    const span = r * (1.2 + 7.2 * ease(landing))
+    ray(ctx, Ray.gold, target, ground, span, span * .26, 1 - landing)
+    for (const side of [-1, 1]) veil(ctx, Veil.dust, target + side * span * .31, ground - r * landing * .64,
+      span * .71, span * .27, .87 * Math.sin(Math.PI * landing), side * -.16)
+  }
+  if (pulse) {
+    glow(ctx, x, y, r * 2.6, glowColor, pulse * .89)
+    ray(ctx, Ray.lens, x, y, r * (4 + 7 * pulse), r * 2.61, pulse * .92)
+    ray(ctx, Ray.rose, target, ground, r * (3 + 3 * pulse), r * 1.36, pulse * .75)
+  }
   if (!verdict) return
 
   const elapsed = ms-time.verdict
@@ -175,43 +203,66 @@ export function drawCapture(ctx: CanvasRenderingContext2D, ev: VfxEvent, t: numb
     glow(ctx,x,y,r*3.6,glowColor,shine*.68)
     glow(ctx,x,y,r*1.85,'#fff5b2',shine)
 
-    // A short fan of light settles into three staggered glints.
-    for (let i=0;i<13;i++) {
-      const a = Math.PI*(1.06+i*.073)
-      const length = r*(1.8+noise(i)*2.7)*ease(elapsed/310)
-      const dx = Math.cos(a), dy = Math.sin(a)
-      line(ctx,x+dx*r,y+dy*r,x+dx*length,y+dy*length,1.6,'#fff2ad',flash*.82)
-      const p = unit((elapsed-noise(i+1)*320)/1250)
-      const d = r*(1.2+(1-(1-p)**3)*(1.1+noise(i)*2))
-      spark(ctx,x+dx*d,y+dy*d-r*p,r*(.09+.16*noise(i+8)),'#fffadc',Math.sin(p*Math.PI))
+    const pulseRadius = r * (3 + 13 * spread)
+    ray(ctx, Ray.burst, x, y, r * (9 + spread * 12), r * (9 + spread * 10),
+      flash * .92 + .18 * shine, verdict * .52)
+    ray(ctx, Ray.gold, x, ground, pulseRadius, pulseRadius * .31, .96 * (1 - wave), 0)
+    ray(ctx, Ray.gold, x, y, r * (2.3 + .88 * spread), r * (2.3 + .88 * spread), shine * .95, elapsed * .002)
+    for (let i = 0; i < 47; i++) {
+      const p = unit((elapsed - noise(i + 102) * 431) / (1030 + noise(i + 31) * 603))
+      if (p <= 0 || p === 1) continue
+      const a = Math.PI * (1.055 + .89 * noise(i + 7))
+      const range = r * (2.1 + 4.7 * noise(i + 19))
+      const travel = 1 - (1 - p) ** 3
+      const px = x + Math.cos(a) * range * travel + .23 * r * Math.sin(p * 12 + i)
+      const py = y + Math.sin(a) * range * travel + r * (3.42 * p * p - 1.6 * p)
+      const k = Math.sin(Math.PI * Math.sqrt(p)) * burst
+      const span = (.35 + noise(i + 44) * .8) * r
+      mote(ctx, Mote.gold, px, py, span * 1.6, span * 1.6, k)
+      if (i % 3 === 1) spark(ctx, px, py, span * .26 * k, '#fffacc', k)
+      else mote(ctx, Mote.star, px, py, span, span * 1.55, k, a + p * 2)
     }
-    for (let i=-1; i<=1; i++) {
-      const p = unit((elapsed-85-Math.abs(i)*115)/1310)
-      const rise = 1-(1-p)**4
-      const px = x+i*r*2.28*rise
-      const py = y-r*((i ? 2.25 : 3.65)*rise+.48*p)
-      const strength = ease(p/.18)*(1-ease((p-.52)/.48))
-      const radius = r*(i ? .61 : .87)*strength
-      glow(ctx,px,py,radius*2.6,'#ffb21b',strength*.85)
-      spark(ctx,px,py,radius*1.3,'#ffb321')
-      spark(ctx,px,py,radius,'#fff9bd')
-      spark(ctx,px,py,radius*.57,'#ffffff')
+    for (let i = -1; i <= 1; i++) {
+      const p = unit((elapsed - 85 - Math.abs(i) * 115) / 1640)
+      const rise = 1 - (1 - p) ** 4
+      const px = x + i * r * (2.7 * rise + .27 * Math.sin(p * Math.PI))
+      const py = y - r * ((i ? 3.33 : 4.64) * rise - 1.27 * p * p)
+      const strength = ease(p / .17) * (1 - ease((p - .57) / .43))
+      const size = r * (i ? 1.93 : 2.42) * strength
+      const tilt = i * .29 + Math.sin(p * tau) * .14
+      mote(ctx, Mote.gold, px, py, size * 3.53, size * 3.53, strength)
+      ray(ctx, Ray.medal, px, py, size, size, strength, tilt)
+      mote(ctx, Mote.star, px - .14 * size, py - .16 * size, size * 1.28, size, strength * .87, tilt)
+      spark(ctx, px, py, size * .2, '#ffffef', strength)
     }
   } else {
-    const wave = unit(elapsed/580)
-    const radius = r+size*.7*ease(wave)
-    const cy = y+(hit-y)*release
-    ring(cy,radius,'#ff965f',(1-wave)*.5,false,target)
-    glow(ctx,target,cy,r*2.8,'#fff7e5',flash)
-    for (let i=0;i<17;i++) {
-      const a = Math.PI*(1.05+.9*i/16)
-      const p = unit((elapsed-noise(i)*110)/620)
-      const d = (r+size*(.54+.56*noise(i+18)))*(1-(1-p)**3)
-      const dx = Math.cos(a), dy = Math.sin(a)
-      const px = target+dx*d, py = y+dy*d-r*release+r*p*p
-      const length = r*1.7*Math.sin(p*Math.PI)
-      line(ctx,px,py,px-dx*length,py-dy*length,3,'#ff7045',burst*flash)
-      line(ctx,px,py,px-dx*length,py-dy*length,1.3,'#fff4d7',burst*flash)
+    const wave = unit(elapsed / 640)
+    const span = r * 2 + size * 2.24 * (1 - (1 - wave) ** 3)
+    const cy = hit + bodyY
+    ray(ctx, Ray.rose, target, y, span, span * .58, 1 - wave, wave * .46)
+    ray(ctx, Ray.cyan, target, cy, span * .83, span * .79, burst, -wave * 1.4)
+    ray(ctx, Ray.lens, target, cy, span * 1.8, r * 3.5, flash + burst * .44, -.08)
+    mote(ctx, Mote.ice, target, cy, r * 7, r * 9, burst)
+    for (let i = 0; i < 38; i++) {
+      const p = unit((elapsed - noise(i) * 168) / (610 + noise(i + 9) * 438))
+      if (p <= 0 || p === 1) continue
+      const a = Math.PI * (1.07 + .86 * noise(i + 53))
+      const range = r + size * (.63 + .89 * noise(i + 18))
+      const d = range * (1 - (1 - p) ** 3)
+      const px = target + Math.cos(a) * d + Math.sin(a + p * 8) * r * p
+      const py = ground - r + Math.sin(a) * d - r * release + p * p * range * .74
+      const side = r * (.36 + noise(i + 12) * .95)
+      const intensity = Math.sin(Math.sqrt(p) * Math.PI)
+      mote(ctx, i % 3 ? Mote.ice : Mote.fire, px, py, side * 2, side * 2, intensity)
+      if (p < .45) mote(ctx, Mote.flare, px, py, side * (4 - 8 * p), side * .39, 1 - p / .45, a)
+      mote(ctx, i % 3 ? Mote.crystal : Mote.ember, px, py, side * .73, side, intensity, a + 7 * p)
+    }
+    const land = unit((verdict - .46) / .34)
+    if (land > 0 && land < 1) {
+      const ripple = size * (.5 + 2.3 * Math.sqrt(land))
+      ray(ctx, Ray.cyan, target, ground, ripple, ripple * .24, Math.sin(Math.PI * land))
+      for (const side of [-1, 1]) veil(ctx, Veil.mist, target + side * ripple * .33, ground - r * land,
+        ripple * .58, ripple * .29, Math.sin(Math.PI * land) * .9, -.24 * side)
     }
   }
   if (label > 0) drawVerdict(ctx,caught,target,ground,r,w,h,verdict,label)

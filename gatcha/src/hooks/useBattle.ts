@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type {
@@ -168,7 +169,7 @@ export interface BattleState {
   dragonDanceAura: { casterUid: string; atk: boolean; spe: boolean } | null
   setDragonDanceAura: Dispatch<SetStateAction<{ casterUid: string; atk: boolean; spe: boolean } | null>>
   floatingTexts: FloatingText[]
-  spawnFloatingText: (side: 'player' | 'foe', text: string, tone: FloatingText['tone'], subtext?: string) => void
+  spawnFloatingText: (side: 'player' | 'foe', text: string, tone: FloatingText['tone'], subtext?: string, condition?: FloatingText['condition']) => void
 
   secondsLeft: number
   setSecondsLeft: Dispatch<SetStateAction<number>>
@@ -186,6 +187,7 @@ export interface BattleState {
 // Savaşa ait sunum ve akış durumu: günlük, arena VFX'i, tur saati, hamle çözümü.
 // App.tsx bu değerleri aynı adlarla tükettiği için çağrı yerleri değişmez.
 export function useBattle(options: UseBattleOptions): BattleState {
+  const { t } = useI18n()
   const {
     initialLogs,
     active,
@@ -276,9 +278,9 @@ export function useBattle(options: UseBattleOptions): BattleState {
   }, [])
 
   const spawnFloatingText = useCallback(
-    (side: 'player' | 'foe', text: string, tone: FloatingText['tone'], subtext?: string) => {
+    (side: 'player' | 'foe', text: string, tone: FloatingText['tone'], subtext?: string, condition?: FloatingText['condition']) => {
       const id = `text-${++eventSequence.current}`
-      setFloatingTexts((prev) => [...prev.filter(item => item.side !== side), { id, side, text, tone, subtext }])
+      setFloatingTexts((prev) => [...prev.filter(item => item.side !== side), { id, side, text, tone, subtext, condition }])
       setTimeout(() => {
         setFloatingTexts((prev) => prev.filter((item) => item.id !== id))
       }, FLOATING_TEXT_MS)
@@ -344,7 +346,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     // Uyanan/çözülen Pokémon aynı turda hamlesini yapar.
     const { incapacitated, recovers } = resolveActionStatus(attacker.status, move.id, Math.random())
     if (attacker.flinched || incapacitated) {
-      const reason = attacker.flinched ? 'İrkildi' : attacker.status === 'SLP' ? 'Uyuyor' : 'Dondu'
+      const reason = t(attacker.flinched ? 'condition.flinch' : attacker.status === 'SLP' ? 'condition.blocked.SLP' : 'condition.blocked.FRZ')
       const ready: PokemonInstance = { ...attacker, hasActed: true, flinched: false, status: attacker.status }
       if (attackerSide === 'player') {
         pTeam = pTeam.map((m, i) => i === pIdx ? ready : m)
@@ -353,7 +355,9 @@ export function useBattle(options: UseBattleOptions): BattleState {
         fTeam = fTeam.map((m, i) => i === fIdx ? ready : m)
         setFoeTeam(fTeam)
       }
-      spawnFloatingText(attackerSide, reason, 'resisted')
+      const blocked = !attacker.flinched && (attacker.status === 'SLP' || attacker.status === 'FRZ')
+        ? { uid: attacker.uid, kind: attacker.status } : undefined
+      spawnFloatingText(attackerSide, reason, 'resisted', undefined, blocked)
       appendLog({ turn: currentTurn, side: attackerSide === 'player' ? 'you' : 'foe', kind: 'status', outcome: 'blocked',
         text: `${attacker.name} · ${reason}, bu tur hamle yapamadı.` })
       await pause(pace.read)
@@ -831,6 +835,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
     setWeather,
     spawnFloatingText,
     stance,
+    t,
     tacticalMode,
   ])
 

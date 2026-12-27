@@ -23,8 +23,10 @@ import {
   ThemeMode,
 } from '../types/battle'
 import { ItemBadgeIcon, PokeballIcon, TrainerAvatar, TypeIcon } from './TypeIcons'
-import { damageRange, getStageMultiplier, statNames, statusNames } from '../utils/moveRules'
-import { TYPE_STYLES, typeNames } from '../data/typeChart'
+import { StatusBadge } from './StatusBadge'
+import { useI18n } from '../i18n'
+import { damageRange, getStageMultiplier, statNames } from '../utils/moveRules'
+import { TYPE_STYLES } from '../data/typeChart'
 import { ShinyBadge } from './PokemonSprite'
 import { chanceLabel, SHINY_ODDS, tierLabel } from '../data/encounters'
 import { xpNeededForLevel } from '../data/fullPokedexDb'
@@ -218,6 +220,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
   onInspectFoe,
 }) => {
   const isCyber = themeMode === 'cyber'
+  const { t, typeName } = useI18n()
   const playerRatio = playerMon.maxHp > 0 ? playerMon.currentHp / playerMon.maxHp : 0
   const foeRatio = foeMon.maxHp > 0 ? foeMon.currentHp / foeMon.maxHp : 0
   const foeCurrentPct = Math.max(0, Math.min(100, foeRatio * 100))
@@ -239,6 +242,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
     const hideTypes = foe && (foeTypesHidden || !mon.revealed)
     const hiddenItem = foe && !mon.itemConsumed
     const itemState = ['berry', 'sash'].includes(mon.item.id) ? mon.itemConsumed ? 'Kullanıldı' : 'Hazır' : ''
+    const inspect = foe ? onInspectFoe : onInspectPlayer
     const xpCap = mon.nextLevelXp || xpNeededForLevel(mon.level)
     const xpPct = mon.level >= 100 ? 100 : xpCap > 0 ? Math.min(100, Math.max(0, ((mon.xp ?? 0) / xpCap) * 100)) : 0
     return (
@@ -257,13 +261,13 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
             {!hiddenItem && <ItemBadgeIcon kind={mon.item.iconKind} className="w-3.5 h-3.5" />}
             {hiddenItem ? 'Eşya gizli' : itemState || mon.item.name}
           </span>
-          <button className="inspect-mon" aria-label={`${mon.name} bilgileri · ${hiddenItem ? 'Eşya gizli' : mon.item.name + ' ' + itemState}`} onClick={foe ? onInspectFoe : onInspectPlayer} title={`${mon.name} bilgileri`}>
+          <button className="inspect-mon" aria-label={`${mon.name} bilgileri · ${hiddenItem ? 'Eşya gizli' : mon.item.name + ' ' + itemState}`} onClick={inspect} title={`${mon.name} bilgileri`}>
             <Info size={16} />
           </button>
         </div>
         <div className="type-row" data-types={hideTypes ? '' : mon.types.join(' ')} data-side={foe ? 'foe' : 'player'}
           data-types-hidden={hideTypes ? 'true' : undefined}
-          title={hideTypes ? 'Türler sahaya çıkınca görünür' : `Tür: ${mon.types.map(t => typeNames[t]).join(' / ')}`}>
+          title={hideTypes ? 'Türler sahaya çıkınca görünür' : `Tür: ${mon.types.map(typeName).join(' / ')}`}>
           {hideTypes ? (
             <span className="type-chip type-chip-hidden" data-type="hidden">
               <TypeIcon type="Normal" className="w-3 h-3" />
@@ -272,7 +276,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
           ) : mon.types.map(t => (
             <span key={t} className={`type-chip ${TYPE_STYLES[t].pillBg} ${TYPE_STYLES[t].pillText}`} data-type={t}>
               <TypeIcon type={t} className="w-3 h-3" colored />
-              <span>{typeNames[t]}</span>
+              <span>{typeName(t)}</span>
             </span>
           ))}
         </div>
@@ -298,11 +302,13 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
         )}
         <div className="health-details">
           <strong className="tabular-nums">{mon.currentHp}/{mon.maxHp} HP</strong>
+          {!mon.fainted && mon.status !== 'none' && <StatusBadge kind={mon.status} onInspect={inspect} />}
+          {!mon.fainted && mon.seeded && <StatusBadge kind="seed" onInspect={inspect} />}
           {foe && hoveredPreview && hoveredPreview.maxDamage > 0 && (
             <span className="hp-estimate" title="Tahmini hasar · Kritik vuruş hariç">−{damageRange(hoveredPreview)}</span>
           )}
           {mon.shiny && <ShinyBadge />}
-          {!foe && tacticalMode && resonanceCount > 0 && <span className="font-bold text-[var(--special)]">Rezonans ×{resonanceCount}</span>}
+          {!foe && tacticalMode && resonanceCount > 0 && <span className="font-bold text-[var(--special)]">{t('condition.resonance')} ×{resonanceCount}</span>}
           {mon.awakened && (
             <span
               className="mega-badge tabular-nums"
@@ -319,7 +325,6 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
               {mon.megaTurnsLeft !== undefined && <em>{mon.megaTurnsLeft} tur</em>}
             </span>
           )}
-          {mon.status !== 'none' && <span className="rounded bg-amber-100 text-amber-800 px-1 font-bold">{statusNames[mon.status]}</span>}
           {(Object.entries(mon.stages) as [StageKey, number][])
             .filter(([, value]) => value !== 0)
             .map(([key, value]) => {
@@ -347,15 +352,12 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
               data-side={foe ? 'foe' : 'player'} data-shield={mon.shield} data-shield-max={mon.maxShield}
               data-hp={mon.currentHp} data-hp-max={mon.maxHp}
               data-break-peak={breakPeak}
-              aria-label={mon.brokenTurns > 0 ? `Kalkan kırık, ${mon.brokenTurns} tur` : `Kalkan ${mon.shield}/${mon.maxShield}`}
-              title={mon.brokenTurns > 0
-                ? `Kalkan ${mon.brokenTurns} tur daha kırık kalacak: alınan hasar %35 artar, hız %35 azalır.`
-                : mon.masterPhase === 1 ? 'İlk kalkan kırıldığında ikinci kalkan açılır. Faz geçişi tur harcamaz.'
-                : 'Kalkan kırılırsa alınan hasar %35 artar ve hız %35 azalır.'}>
-              {mon.brokenTurns > 0 ? <><ShieldOff size={13} /><span>Kalkan kırık ·</span><b className="tabular-nums">{mon.brokenTurns} tur</b></>
-                : <><Shield size={13} /><span>Kalkan</span><b className="tabular-nums">{mon.shield}/{mon.maxShield}</b></>}
+              aria-label={mon.brokenTurns > 0 ? `${t('condition.broken')} · ${t(mon.brokenTurns === 1 ? 'condition.oneTurn' : 'condition.turns', { turns: mon.brokenTurns })}` : `${t('condition.shield')} ${mon.shield}/${mon.maxShield}`}
+              title={t(mon.brokenTurns > 0 ? 'condition.brokenHint' : mon.masterPhase === 1 ? 'condition.secondShield' : 'condition.shieldHint')}>
+              {mon.brokenTurns > 0 ? <><ShieldOff size={13} /><span>{t('condition.broken')} ·</span><b className="tabular-nums">{t(mon.brokenTurns === 1 ? 'condition.oneTurn' : 'condition.turns', { turns: mon.brokenTurns })}</b></>
+                : <><Shield size={13} /><span>{t('condition.shield')}</span><b className="tabular-nums">{mon.shield}/{mon.maxShield}</b></>}
               <em className="shield-hint">
-                {mon.brokenTurns > 0 ? 'hasar +%35 · hız −%35' : mon.masterPhase === 1 ? 'ikinci kalkan hazır' : 'kırılınca hasar +%35'}
+                {t(mon.brokenTurns > 0 ? 'condition.brokenHint' : mon.masterPhase === 1 ? 'condition.secondShield' : 'condition.shieldHint')}
               </em>
             </span>
           )}
@@ -368,7 +370,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
     <div className="battle-hud">
       {activeCard(playerMon, false)}
       <div className="turn-clock">
-        <span data-battle-turn={turn}>Tur <b>{turn}</b></span>
+        <span data-battle-turn={turn}>{t('battle.turn')} <b>{turn}</b></span>
         {!isRpgBattle && <button
           type="button"
           onClick={onToggleTimer}

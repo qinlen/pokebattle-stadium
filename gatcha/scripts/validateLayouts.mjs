@@ -1,7 +1,6 @@
 import fs from 'node:fs'
-import path from 'node:path'
 
-const LAYOUTS_PATH = path.resolve(process.cwd(), 'src/data/mapLayouts.json')
+const LAYOUTS_PATH = new URL('../src/data/mapLayouts.json', import.meta.url)
 const VALID_CHARS = new Set(['#', 'R', 'X', '~', 'h', 'H', 'm', 'M', ',', '.', '=', '^', 'g', 'w', 'c', 's', 'P'])
 const WALL_CHARS = new Set(['#', 'R', 'X', '~', 'h', 'm', 'w'])
 const PLAIN_WALKABLE = new Set([',', '.', '=', '^', 'g', 'c'])

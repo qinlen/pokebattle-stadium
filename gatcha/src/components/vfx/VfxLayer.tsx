@@ -1,5 +1,6 @@
 import { BattleBall } from '../ItemIcon'
 import { drawCapture } from './capture'
+import { Mote, mote, veil, Veil } from './materials'
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import type { VfxEvent, VfxSide } from '../../types/vfx'
 import { prefersReducedMotion } from '../../utils/accessibility'
@@ -40,26 +41,24 @@ function poolSlots(pool: ParticlePool | undefined, seed: number, want: number): 
   }))
 }
 
-function drawFaint(ctx: CanvasRenderingContext2D, ev: VfxEvent, t: number, x: number, y: number, scale: number, pool?: ParticlePool) {
-  const [light, color, dark] = palettes[ev.type ?? 'Normal']
-  const fade = 1 - t
-  glow(ctx, x, y, 62 * scale * (0.6 + t * 0.7), dark, fade * 0.5)
+function drawFaint(ctx: CanvasRenderingContext2D, ev: VfxEvent, t: number, x: number, ground: number, scale: number, pool?: ParticlePool) {
+  const fade = (1 - t) ** 2
+  const spread = scale * (106 + 84 * t)
+  ctx.save()
+  ctx.translate(x, ground)
+  ctx.scale(1, .25)
+  glow(ctx, 0, 0, spread * .49, '#293457', fade * .55)
+  ctx.restore()
+  veil(ctx, Veil.mist, x, ground - t * 15, spread, spread * .43, fade * .67)
   for (const p of poolSlots(pool, ev.seed, count(16))) {
-    const a = p.angle
-    const r = (14 + p.radius * 46) * scale
-    const drift = t * t * 46 * scale
-    const px = x + Math.cos(a) * r * (1 + t * 0.5)
-    const py = y + Math.sin(a) * r * 0.7 + drift
-    glow(ctx, px, py, 5 * scale * fade, color, fade * 0.8)
-    spark(ctx, px, py, 3.4 * scale * fade, light, fade)
+    const a = p.angle + t * 2
+    const r = (.13 + p.radius * .38) * spread
+    const px = x + Math.cos(a) * r
+    const py = ground + Math.sin(a) * r * .29 - (8 + t * (14 + 49 * p.delay)) * scale
+    const width = (10 + 18 * p.size) * scale
+    mote(ctx, Mote.ice, px, py, width, width, fade)
+    mote(ctx, Mote.crystal, px, py, width * .23, width * .46, fade, a)
   }
-  ctx.globalAlpha *= fade * 0.7
-  ctx.strokeStyle = dark
-  ctx.lineWidth = 2 * scale
-  ctx.beginPath()
-  ctx.arc(x, y, (30 + t * 44) * scale, 0, TAU)
-  ctx.stroke()
-  ctx.globalAlpha /= fade * 0.7
 }
 
 function drawAwaken(ctx: CanvasRenderingContext2D, ev: VfxEvent, t: number, x: number, y: number, scale: number, pool?: ParticlePool) {
@@ -164,7 +163,7 @@ export function drawEvent(ctx: CanvasRenderingContext2D, ev: VfxEvent, t: number
   const [x, y] = anchor(ev.side, w, h)
   switch (ev.kind) {
     case 'faint':
-      drawFaint(ctx, ev, t, x, y, scale, pool)
+      drawFaint(ctx, ev, t, x, h * (ev.side === 'foe' ? .7 : .88), scale, pool)
       break
     case 'awaken':
       drawAwaken(ctx, ev, t, x, y, scale, pool)

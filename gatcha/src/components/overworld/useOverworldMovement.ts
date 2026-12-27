@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { marginApproach, movementCell, slide, steeringPath } from './fieldMotion'
-import type { StoryLog } from '../../data/fieldStories'
+import { dockAt } from './fieldScenery'
 import type { WorldRegion } from '../../types/rpg'
 import { explorationPercent, explorationProgress, tileKey, walkableTileKeys, type ExplorationMap } from '../../utils/exploration'
 import type { GridPoint } from './pathfinding'
-import { DELTA, direction, distance, mapInteractions, nearbyTarget, routeTo, withinReach, type FacingDir, type Interaction } from './interactions'
+import { DELTA, direction, distance, nearbyTarget, routeTo, withinReach, type FacingDir, type Interaction } from './interactions'
 export type { FacingDir } from './interactions'
 
 const WALK_STEP_MS = 200
@@ -15,6 +15,9 @@ export interface MapStride {
   partner?: GridPoint
   travelled: number
   moving: boolean
+  footfall?: GridPoint & { dx: number; dy: number; running: boolean }
+  updateCanopy?: () => void
+  updateAtmosphere?: () => void
   pin?: HTMLElement | null
   draw?: () => void
 }
@@ -23,10 +26,7 @@ interface UseOverworldMovementOptions {
   playerPos: GridPoint
   region: WorldRegion
   iceTiles?: Set<string>
-  stories: StoryLog
-  collectedLoot?: string[]
-  harvestedBerries?: string[]
-  partnerPoint?: Interaction
+  targets: Interaction[]
   locked: boolean
   onMoveStep: (dx: number, dy: number) => void
   onInteract: (target: Interaction) => void
@@ -39,10 +39,7 @@ export function useOverworldMovement({
   playerPos,
   region,
   iceTiles,
-  stories,
-  collectedLoot = [],
-  harvestedBerries = [],
-  partnerPoint,
+  targets,
   locked,
   onMoveStep,
   onInteract,
@@ -70,11 +67,6 @@ export function useOverworldMovement({
   playerPosRef.current = playerPos
   const regionRef = useRef(region)
   regionRef.current = region
-  const targets = useMemo(() => {
-    const points = mapInteractions(region, stories, collectedLoot, harvestedBerries)
-    if (partnerPoint) points.push(partnerPoint)
-    return points
-  }, [region, stories, collectedLoot, harvestedBerries, partnerPoint])
   const targetsRef = useRef(targets)
   targetsRef.current = targets
   const [nearby, setNearby] = useState<Interaction>()
@@ -149,6 +141,7 @@ export function useOverworldMovement({
     body.position = playerPos
     body.partner = undefined
     body.travelled = 0
+    body.footfall = undefined
     body.draw?.()
   }, [playerPos, region, clearAllInput])
 
@@ -217,8 +210,10 @@ export function useOverworldMovement({
       if (target && (target.kind === 'sign' || target.kind === 'npc'
         ? withinReach(body.position, target, target.kind)
         : distance(pos, target) <= 1)) {
-        const heading = distance(pos, target) ? direction(body.position, target) : lastFacing ?? 'down'
-        if (distance(pos, target)) setFacing(heading)
+        const dock = target.kind === 'fishing' && dockAt(regionRef.current)
+        const heading = dock ? dock.side === 1 ? 'right' : 'left'
+          : distance(pos, target) ? direction(body.position, target) : lastFacing ?? 'down'
+        if (dock || distance(pos, target)) setFacing(heading)
         updateNearby(nearbyTarget(targetsRef.current, pos, heading, body.position))
         onInteractRef.current(target)
       } else {
@@ -299,7 +294,15 @@ export function useOverworldMovement({
       updateNearby(nearbyTarget(targetsRef.current, next, heading, point))
       if (next.x !== cell.x || next.y !== cell.y) {
         const place = targetsRef.current.find(t => t.x === next.x && t.y === next.y)
-        if (place && (place.kind === 'shrine' || place.kind === 'portal' ||
+        if (place?.kind === 'fishing' && (!goal || pendingRef.current?.kind === 'fishing')) {
+          const dock = dockAt(reg)
+          if (dock && !goal) {
+            keys.current.clear()
+            input.current = null
+            pathQueueRef.current = [dock, dock.landing]
+            pendingRef.current = place
+          }
+        } else if (place && (place.kind === 'shrine' || place.kind === 'portal' ||
             ((place.kind === 'clue' || place.kind === 'loot' || place.kind === 'berry' || place.kind === 'fishing' || place.kind === 'backPortal') &&
               (!goal || place === pendingRef.current || !pathQueueRef.current.length)))) {
           clearRoute()
@@ -332,8 +335,10 @@ export function useOverworldMovement({
     const target = targets.find(t => t.x === tx && t.y === ty)
     const talk = target?.kind === 'npc' || target?.kind === 'sign' ? target.kind : null
     const point = stride.current.position
-    if (target && (talk ? withinReach(point, target, talk) : !distance(pos, target))) {
-      if (distance(pos, target)) setFacing(direction(point, target))
+    const dock = target?.kind === 'fishing' ? dockAt(reg) : undefined
+    if (target && (dock ? distance(point, dock.landing) < .01 : talk ? withinReach(point, target, talk) : !distance(pos, target))) {
+      if (dock) setFacing(dock.side > 0 ? 'right' : 'left')
+      else if (distance(pos, target)) setFacing(direction(point, target))
       onInteractRef.current(target)
       return
     }
@@ -353,7 +358,9 @@ export function useOverworldMovement({
       const gap = talk === 'npc' ? .65 : .46
       end = { x: tx + (side.x - tx) * gap, y: ty + (side.y - ty) * gap }
     }
-    const route = steeringPath(reg, point, path, end, iceRef.current, pos)
+    const alongDeck = dock && !path.length && Math.abs(point.y - dock.y) <= dock.halfWidth
+    const route = alongDeck ? [] : steeringPath(reg, point, path, end, iceRef.current, pos)
+    if (dock) route.push(dock.landing)
     if (!route.length) return
     pathQueueRef.current = route
     pendingRef.current = target && (talk || target.kind === 'clue' || target.kind === 'partner' || target.kind === 'loot' || target.kind === 'berry' || target.kind === 'fishing' || target.kind === 'backPortal') ? target : null

@@ -1,3 +1,4 @@
+import { StatusDetails } from './StatusBadge'
 import { ItemIcon } from './ItemIcon'
 import { MoveIcon } from './MoveIcon'
 import React, { useState } from 'react'
@@ -197,6 +198,7 @@ export const PokemonInfoModal: React.FC<PokemonInfoModalProps> = ({ mon, isFoe, 
         </div>
 
         <div className="p-5 space-y-4">
+          <StatusDetails mon={mon} />
           {/* Ability & Item */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div className="rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-3">

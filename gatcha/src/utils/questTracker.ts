@@ -1,3 +1,4 @@
+import { TRACKER_ACTIONS_EN } from '../i18n/enContent'
 import type { Task } from '../data/campaign'
 import { testimony } from '../data/testimony'
 import { WORLD_REGIONS } from '../data/worldMaps'
@@ -27,26 +28,27 @@ type Objective = {
   credit?: string[]
 }
 
-function objective(j: Journal, q: Quest, region: string): Objective {
+function objective(j: Journal, q: Quest, region: string, english: boolean): Objective {
   const state = questStatus(j, q)
   const world = WORLD_REGIONS.find(r => r.id === q.region)!
   const person = world.npcs.find(n => n.id === q.owner)!
-  if (state === 'reward') return { q, state, action: 'Ödül bekliyor' }
-  if (q.region !== region) return { q, state, action: world.name + ' bölgesine git' }
-  if (state === 'available') return { q, state, action: person.name + ' ile konuş' }
-  if (state === 'ready') return { q, state, action: person.name + ' · Teslim et' }
+  if (state === 'reward') return { q, state, action: english ? 'Claim your reward' : 'Ödül bekliyor' }
+  if (q.region !== region) return { q, state, action: english ? 'Travel to ' + world.name : world.name + ' bölgesine git' }
+  if (state === 'available') return { q, state, action: english ? 'Talk to ' + person.name : person.name + ' ile konuş' }
+  if (state === 'ready') return { q, state, action: person.name + (english ? ' · Turn in' : ' · Teslim et') }
   const entry = j.entries[q.id]
   const goals = goalProgress(q, entry)
   const index = goals.findIndex(goal => goal.count < goal.total)
   const { task, total, count, label } = goals[index]
   const returnToCamp = task === 'witness' && entry.won
-  const action = returnToCamp ? label
-    : task === 'habitat' && world.tiles.some(row => row.includes('crystal')) ? 'Çim veya kristalleri gez'
-    : actions[task]
+  const crystals = task === 'habitat' && world.tiles.some(row => row.includes('crystal'))
+  const action = english
+    ? returnToCamp ? 'Return to camp' : crystals ? 'Explore grass or crystals' : TRACKER_ACTIONS_EN[task]
+    : returnToCamp ? label : crystals ? 'Çim veya kristalleri gez' : actions[task]
   return { q, state, action, progress: count + '/' + total, task: returnToCamp ? 'camp' : task, credit: entry.credit[index] }
 }
 
-export function questTracker(j: Journal, region: string) {
+export function questTracker(j: Journal, region: string, english = false) {
   let selected: Quest | undefined
   const choices: Quest[] = []
   let priority = Infinity
@@ -66,8 +68,8 @@ export function questTracker(j: Journal, region: string) {
     }
   }
   const preview = !selected && j.tracked !== null && nextScene(j)
-  return { ready, rewards, choices, target: selected && objective(j, selected, region),
-    preview: preview ? objective(j, preview, region) : undefined }
+  return { ready, rewards, choices, target: selected && objective(j, selected, region, english),
+    preview: preview ? objective(j, preview, region, english) : undefined }
 }
 
 export function questDestination(objective: Objective, world: WorldRegion, player: GridPoint, targets: Interaction[]) {

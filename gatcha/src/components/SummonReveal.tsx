@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { Crown, Gem } from 'lucide-react'
 import type { PokemonInstance } from '../types/battle'
+import { useI18n } from '../i18n'
 import { useMenuLayer } from '../hooks/useMenuLayer'
 import { speciesTier, type SummonResult } from '../utils/gachaPool'
 import { rarityStyle } from '../utils/gacha'
@@ -7,6 +9,7 @@ import { prefersReducedMotion } from '../utils/accessibility'
 import { ivQuality } from '../utils/pokemonStats'
 import { soundEngine } from '../utils/soundEngine'
 import { PokemonSprite } from './PokemonSprite'
+import { qualityName } from './IndividualSummary'
 import { ItemIcon } from './ItemIcon'
 import { ease, lightTools, noise, prepareArt, setStage, tau, unit, type Artwork } from './ceremonyArt'
 import { drawSkyLights, LIGHTS_MS } from './summonLights'
@@ -28,6 +31,77 @@ const effects = {
 }
 const REVEAL_MS = 5800
 const SUMMON_MS = 8000
+const QUICK_HOLD_MS = 1080
+const quickResult = (rank: number, shiny: boolean) => rank < 4 && !shiny
+
+// Işık çemberi ve kesik kristal kemer, Pokémon'un arkasında açılır.
+function drawRarityHalo(c: CanvasRenderingContext2D, age: number, seconds: number, legendary: boolean) {
+  const { bloom } = lightTools(c)
+  const open = ease(age / .54)
+  const pulse = .5 + .5 * Math.sin(seconds * 1.8)
+  const edge = legendary ? '#ffe191' : '#ffadff'
+  const tint = legendary ? '#ff9a19' : '#d341ff'
+  c.save()
+  c.translate(0, -17)
+  // Patlama aydınlığını merkezde bastır, dış kenarları parlak tut.
+  bloom(0, 0, 212, 161, legendary ? '#281139' : '#130938', .83)
+  bloom(0, -9, 146, 123, legendary ? '#ffdf95' : '#d7baff', .35 * open)
+  c.scale(.78 + .22 * open, .78 + .22 * open)
+  c.lineJoin = c.lineCap = 'round'
+  for (const side of [-1, 1]) {
+    c.save()
+    c.scale(side, 1)
+    c.beginPath()
+    if (legendary) c.arc(0, 0, 121, -Math.PI / 2, .84)
+    else {
+      c.moveTo(0, -120)
+      c.lineTo(94, -81)
+      c.lineTo(145, 0)
+      c.lineTo(96, 84)
+      c.lineTo(51, 108)
+    }
+    c.strokeStyle = tint
+    c.lineWidth = 9
+    c.globalAlpha = open * .21
+    c.stroke()
+    const gleam = c.createLinearGradient(0, -121, 0, 110)
+    gleam.addColorStop(0, '#fffbea')
+    gleam.addColorStop(.4, edge)
+    gleam.addColorStop(.7 + .12 * pulse, '#fffaff')
+    gleam.addColorStop(1, tint + '00')
+    c.strokeStyle = gleam
+    c.lineWidth = 1.6
+    c.globalAlpha = open * (.65 + .25 * pulse)
+    c.stroke()
+    bloom(0, -120, 23, 9, tint, open * (.45 + .15 * pulse))
+    c.scale(1.055, 1.055)
+    const count = legendary ? 25 : 5
+    for (let i = 0; i < count; i++) {
+      const a = (i + .5) * 2.28 / count
+      const length = legendary ? (i % 5 === 2 ? 23 : i % 2 ? 9 : 5) : 18
+      const r = legendary ? 122 : 132 + 3 * Math.sin(seconds * 1.9 + i)
+      c.save()
+      c.rotate(a)
+      c.translate(0, -r)
+      c.globalAlpha = open * (.67 + .26 * Math.sin(seconds * 2 - i))
+      c.fillStyle = legendary ? edge : i % 2 ? '#d58bff' : '#ffc9ff'
+      const w = legendary ? 1.65 : 5
+      c.beginPath()
+      c.moveTo(0, -length); c.lineTo(w, -4); c.lineTo(0, 2); c.lineTo(-w, -4)
+      c.fill()
+      if (!legendary) {
+        c.fillStyle = '#fff6ffb8'
+        c.beginPath()
+        c.moveTo(0, -length); c.lineTo(-w, -4); c.lineTo(0, 0)
+        c.fill()
+      }
+      if (length > 12) bloom(0, -6, 12, 21, tint, .55 * open)
+      c.restore()
+    }
+    c.restore()
+  }
+  c.restore()
+}
 
 function drawField(canvas: HTMLCanvasElement, art: Artwork, scene: HTMLImageElement, source: 'gold' | 'crystal' | 'shrine', fx: typeof effects.Common, reduced: boolean, reveal: () => void, batch: boolean, shiny: boolean, skipRef: { current: boolean }, variant: CrystalVariant) {
   const context = canvas.getContext('2d')
@@ -35,12 +109,14 @@ function drawField(canvas: HTMLCanvasElement, art: Artwork, scene: HTMLImageElem
   const c = context
   const { light, glow, rank } = fx
   const shrine = source === 'shrine'
-  const crystal = source === 'crystal'
-  const speed = shrine ? 1 : batch ? 1.95 : 1.55 - rank * .09
+  const spotlight = source === 'crystal' && rank >= 4
+  const quick = batch && quickResult(rank, shiny)
+  const speed = shrine ? 1 : batch ? quick ? 1.55 : shiny || rank === 5 ? 1.95 : 2.45 : 1.55 - rank * .09
   const entrance = prepareEntrance(art,rank,glow,light)
   const surge = rank === 5 ? new Image() : null
   if (surge) surge.src = surgeSrc
-  let started = performance.now()
+  // Sıradan toplu sonuçlar yalnızca açılışın son bölümünü oynatır.
+  let started = performance.now() - (quick ? (REVEAL_MS - 560) / speed : 0)
   let frame = 0, shown = false, landed = false, charging = false
   const { star, bloom } = lightTools(c)
   function render(now: number) {
@@ -54,6 +130,8 @@ function drawField(canvas: HTMLCanvasElement, art: Artwork, scene: HTMLImageElem
     const t = Math.max(0, elapsed - LIGHTS_MS)
     const charge = unit(t / (REVEAL_MS - LIGHTS_MS))
     const age = (elapsed - REVEAL_MS) / 1000
+    const featured = spotlight && age >= 0
+    const crystal = source === 'crystal' && !featured
     const ambientAge = (rawElapsed - REVEAL_MS) / 1000
     const seconds = rawElapsed / 1000
     const rising = Math.max(0, rawElapsed - LIGHTS_MS) / 1000
@@ -63,7 +141,7 @@ function drawField(canvas: HTMLCanvasElement, art: Artwork, scene: HTMLImageElem
       landed = true
       soundEngine.playResonance()
     }
-    if (!charging && age >= -.98 && age < 0) {
+    if (!quick && !charging && age >= -.98 && age < 0) {
       charging = true
       soundEngine.playAwakening()
     }
@@ -341,15 +419,21 @@ function drawField(canvas: HTMLCanvasElement, art: Artwork, scene: HTMLImageElem
       drawPrismBurst(c,split,light,glow,rank,variant)
     }
     if (elapsed >= LIGHTS_MS) {
-      drawAltar(c, rising, age, charge, source === 'gold', light, glow, pillar, surge, crystal, rank)
+      drawAltar(c, rising, age, charge, source === 'gold' || (featured && rank === 5), light, glow, pillar, surge, crystal, rank)
       drawSpirals(c, rising, age, rank, light, false, crystal)
       if (shiny) drawShinyHalo(c, age, seconds)
       drawAmbient(c, seconds, age, rank, crystal, light, glow, false)
-      entrance(c, age, seconds)
-      drawAmbient(c, seconds, age, rank, crystal, light, glow, true)
-      drawSpirals(c, rising, age, rank, light, true, crystal)
+      if (featured) {
+        if (rank === 5) drawLegendaryAfterglow(c, ambientAge)
+        if (!shiny) drawRarityHalo(c, age, seconds, rank === 5)
+      }
+      entrance(c, featured ? age * 1.7 : age, seconds)
+      if (!featured) {
+        drawAmbient(c, seconds, age, rank, crystal, light, glow, true)
+        drawSpirals(c, rising, age, rank, light, true, crystal)
+      }
     }
-    if (rank === 5) drawLegendaryAfterglow(c, ambientAge)
+    if (rank === 5 && !featured) drawLegendaryAfterglow(c, ambientAge)
     if (!reduced || elapsed < SUMMON_MS) frame = requestAnimationFrame(render)
   }
   frame = requestAnimationFrame(render)
@@ -363,6 +447,7 @@ export function SummonSummary({ results, trial, onInspect, onDone }: {
   onDone: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const { t, lang } = useI18n()
   const shinyCount = results.filter(result => result.mon.shiny).length
   useMenuLayer(true, onDone, '[data-summon-summary]')
   useLayoutEffect(() => {
@@ -370,41 +455,41 @@ export function SummonSummary({ results, trial, onInspect, onDone }: {
     panel.showModal()
     return () => panel.close()
   }, [])
-  return <dialog ref={dialog} data-summon-summary aria-label="10’lu çağırma sonuçları"
+  return <dialog ref={dialog} data-summon-summary aria-label={t('summon.summary')}
     className="summon-scroll m-auto w-[min(96vw,1050px)] max-w-none max-h-[96dvh] rounded-3xl border border-[var(--rule)] bg-[var(--paper)] p-3 sm:p-6 text-[var(--ink)] backdrop:bg-slate-950/85"
     onCancel={onDone} onClick={e => e.stopPropagation()}>
     <div className="flex flex-wrap items-center justify-between gap-2 mb-3 sm:mb-5">
       <div>
-        <h3 className="font-black text-base sm:text-xl">10’lu çağırma
+        <h3 className="font-black text-base sm:text-xl">{t('summon.summary')}
           {shinyCount > 0 && <span className="summon-shiny"><ItemIcon item="shiny" />{shinyCount} Shiny</span>}
         </h3>
-        <p className="text-xs text-[var(--muted)]">{trial ? 'Deneme · Pokémon’lar kaydedilmedi.' : 'Koleksiyonuna eklendi. İncelemek için bir Pokémon seç.'}</p>
+        <p className="text-xs text-[var(--muted)]">{t(trial ? 'summon.trialHint' : 'summon.savedHint')}</p>
       </div>
-      <button data-back type="button" className="min-h-11 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] px-4 text-sm font-bold" onClick={onDone}>Tamam</button>
+      <button data-back type="button" className="min-h-11 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] px-4 text-sm font-bold" onClick={onDone}>{t('summon.summaryDone')}</button>
     </div>
     <ol className="grid grid-cols-2 md:grid-cols-5 gap-2 sm:gap-3">
       {results.map(({ mon, guaranteed, placedInParty }, index) => {
         const tier = speciesTier(mon.speciesId)
         const style = rarityStyle(tier)
-        return <li key={index} data-result={mon.speciesId} data-shiny-result={mon.shiny || undefined} className="relative min-w-0 rounded-2xl border bg-[var(--soft)] py-1 px-1 md:p-3 text-center"
+        return <li key={index} data-result={mon.speciesId} data-tier={tier} data-shiny-result={mon.shiny || undefined} className="relative min-w-0 rounded-2xl border bg-[var(--soft)] py-1 px-1 md:p-3 text-center"
           style={{ animationDelay: index * 55 + 'ms', borderColor: style.border, backgroundImage: 'radial-gradient(ellipse at 50% 35%, ' + style.border + '4a, transparent 75%)' }}>
           <div className="flex items-center justify-center gap-1">
             <span className="text-[10px] text-[var(--muted)]">#{index + 1}</span>
-            <span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold" style={{ background: style.bg, color: style.color }}>{style.label}{guaranteed && ' · Garanti'}</span>
+            <span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold" style={{ background: style.bg, color: style.color }}>{t(`rarity.${tier}` as const)}{guaranteed && ` ${t('summon.guaranteedTag')}`}</span>
           </div>
           <PokemonSprite speciesId={mon.speciesId} shiny={mon.shiny} name={mon.name} dexNumber={mon.dexNumber} side="front" still
             className="mx-auto size-[clamp(2rem,5.5dvh,4rem)] md:size-[clamp(4rem,14dvh,9rem)]" />
           <p className="font-extrabold text-xs md:text-base [overflow-wrap:anywhere]">{mon.shiny && <span className="summon-shiny">Shiny </span>}{mon.name}</p>
-          <p className="text-[11px] md:text-sm tabular-nums">Lv.{mon.level} · <b>IV %{ivQuality(mon.ivs).percent}</b></p>
-          {!trial && <p className="text-[10px] md:text-xs text-[var(--muted)]">{placedInParty ? 'Takımda' : 'PC kutusunda'}</p>}
-          {!trial && <button type="button" aria-label={(mon.shiny ? 'Shiny ' : '') + mon.name + ' · İncele'} className="absolute inset-0 rounded-2xl hover:bg-white/10" onClick={() => onInspect(mon.uid)} />}
+          <p className="text-[11px] md:text-sm tabular-nums">Lv.{mon.level} · <b>IV {lang === 'en' ? `${ivQuality(mon.ivs).percent}%` : `%${ivQuality(mon.ivs).percent}`}</b></p>
+          {!trial && <p className="text-[10px] md:text-xs text-[var(--muted)]">{t(placedInParty ? 'summon.inTeam' : 'summon.inBox')}</p>}
+          {!trial && <button type="button" aria-label={(mon.shiny ? 'Shiny ' : '') + mon.name + ' · ' + t('summon.inspect')} className="absolute inset-0 rounded-2xl hover:bg-white/10" onClick={() => onInspect(mon.uid)} />}
         </li>
       })}
     </ol>
   </dialog>
 }
 
-export function SummonReveal({ mon, onDone, trial, position, onSkip, source, variant }: {
+export function SummonReveal({ mon, onDone, trial, position = 1, onSkip, source, variant }: {
   mon: PokemonInstance
   onDone: () => void
   trial?: boolean
@@ -415,14 +500,21 @@ export function SummonReveal({ mon, onDone, trial, position, onSkip, source, var
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const { lang, t } = useI18n()
   const [fallback, setFallback] = useState(false)
   const shrine = source === 'shrine'
   const tier = speciesTier(mon.speciesId)
   const fx = effects[tier]
   const [opened, setOpened] = useState(false)
+  const featured = opened && source === 'crystal' && fx.rank >= 4
+  const TierIcon = tier === 'Legendary' ? Crown : Gem
   const skipRef = useRef(false)
   const batch = Boolean(onSkip)
+  const quick = batch && quickResult(fx.rank, !!mon.shiny)
+  const done = useRef(onDone)
+  useLayoutEffect(() => { done.current = onDone }, [onDone])
   const quality = ivQuality(mon.ivs)
+  const qualityText = qualityName(quality.label, lang)
   useMenuLayer(true, onSkip ?? onDone, '[data-summon-reveal]')
   useLayoutEffect(() => {
     const panel = dialog.current!
@@ -442,7 +534,7 @@ export function SummonReveal({ mon, onDone, trial, position, onSkip, source, var
     Promise.all([prepareArt(mon), scene.decode()]).then(([art]) => {
       if (!active) return
       if (!canvas.current?.getContext('2d')) throw new Error('Canvas')
-      if (!shrine && !reduced) soundEngine.playSummon(fx.rank)
+      if (!shrine && !quick && !reduced) soundEngine.playSummon(fx.rank)
       stop = drawField(canvas.current, art, scene, source, fx, reduced, reveal, batch, !!mon.shiny && !shrine, skipRef, variant ?? (source === 'crystal' ? 'violet' : 'gold'))
     }).catch(() => {
       if (!active) return
@@ -450,16 +542,19 @@ export function SummonReveal({ mon, onDone, trial, position, onSkip, source, var
       reveal()
     })
     return () => { active = false; stop?.(); panel.close() }
-  }, [fx, mon, source, shrine, batch, variant])
+  }, [fx, mon, source, shrine, batch, variant, quick])
   useLayoutEffect(() => {
-    if (!shrine || !opened) return
-    const timer = window.setTimeout(onDone, prefersReducedMotion() ? 1650 : SUMMON_MS - REVEAL_MS)
+    if (!opened || (!shrine && !quick)) return
+    const reduced = prefersReducedMotion()
+    if (quick && reduced) return
+    const timer = window.setTimeout(() => done.current(), quick ? QUICK_HOLD_MS : reduced ? 1650 : SUMMON_MS - REVEAL_MS)
     return () => window.clearTimeout(timer)
-  }, [shrine, opened, onDone])
+  }, [shrine, opened, quick])
   return (
     <dialog ref={dialog} data-summon-reveal={tier} data-opened={opened} data-source={source} data-shiny-result={mon.shiny && !shrine || undefined}
-      className="summon-stage" aria-label="Çağırma sonucu"
-      style={{ '--light': fx.light, '--glow': fx.glow } as CSSProperties}
+      className="summon-stage" aria-label={t('summon.reveal')} data-quick={quick || undefined} data-variant={variant}
+      data-award={featured ? tier : undefined}
+      style={{ '--light': fx.light, '--glow': fx.glow, '--hold': `${QUICK_HOLD_MS}ms` } as CSSProperties}
       onCancel={onSkip ?? onDone} onClick={e => e.stopPropagation()}>
       <canvas ref={canvas} aria-hidden="true" />
       {fallback && <div className="summon-creature" aria-hidden="true">
@@ -467,16 +562,22 @@ export function SummonReveal({ mon, onDone, trial, position, onSkip, source, var
       </div>}
       {opened && <div className="summon-caption" role="status">
         <strong>{!shrine && mon.shiny && <span className="summon-shiny"><ItemIcon item="shiny" />Shiny</span>}
-          {shrine ? 'Nadir sunak · ' : trial && 'Deneme · '}{rarityStyle(tier).label}</strong>
+          {(shrine || trial) && `${t(shrine ? 'summon.altar' : 'summon.trial')} · `}
+          {featured ? <span className="summon-tier"><TierIcon size={17} strokeWidth={2.5} aria-hidden="true" />{t(`rarity.${tier}` as const)}</span>
+            : t(`rarity.${tier}` as const)}</strong>
         <h3>{shrine && mon.shiny && '✦ Shiny '}{mon.name}</h3>
-        <p>Lv.{mon.level}{!shrine && <> · IV %{quality.percent} · {quality.label}</>}</p>
+        <p>Lv.{mon.level}{!shrine && <> · IV {lang === 'en' ? `${quality.percent}%` : `%${quality.percent}`} · {qualityText}</>}</p>
       </div>}
       <button data-back type="button" onClick={() => { if (!opened && !shrine) skipRef.current = true; else onDone() }}>
-        {!opened ? 'Atla' : shrine ? 'Savaşa geç' : !onSkip ? 'Devam et' : position === 10 ? 'Tümünü gör' : 'Sıradaki'}
+        {t(!opened ? 'summon.skip' : shrine ? 'summon.battleNow' : !onSkip ? 'summon.continue' : position === 10 ? 'summon.viewAll' : 'summon.nextMon')}
       </button>
       {onSkip && <>
-        <b className="absolute left-5 top-5 tabular-nums">{position} / 10</b>
-        <button className="skip-batch" type="button" onClick={onSkip}>Tümünü atla</button>
+        <b className="summon-position">{position} / 10</b>
+        <div className="summon-progress" aria-hidden="true">
+          {Array.from({ length: 10 }, (_, i) =>
+            <i key={i} data-past={i + 1 < position} data-current={i + 1 === position} />)}
+        </div>
+        <button className="skip-batch" type="button" onClick={onSkip}>{t('summon.skipAll')}</button>
       </>}
     </dialog>
   )

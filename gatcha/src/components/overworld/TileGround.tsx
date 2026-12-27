@@ -1,7 +1,8 @@
 import { memo, useLayoutEffect, useRef } from 'react'
-import { terrainCode as cell } from './fieldScenery'
+import { cottageAt, dockAt, gateAt, terrainCode as cell, treeAt } from './fieldScenery'
 import type { WorldRegion } from '../../types/rpg'
 import { decorTileKeys } from './BiomeDecor'
+import { backPortalFor } from '../../data/fieldExtras'
 
 const size = 48
 type Context = CanvasRenderingContext2D
@@ -101,7 +102,9 @@ function paintTile(ctx: Context, region: WorldRegion, x: number, y: number, scal
   const path = road(tile)
   const north = road(n), east = road(e), south = road(s), west = road(w)
   const nw = wet(n), ew = wet(e), sw = wet(s), ww = wet(w)
-  const shadow = (v: string) => v === 'R' || v === '#' || v === 'h' || v === 'm'
+  const lowerLeft = s === 'w' && !wet(diagonals[2])
+  const lowerRight = s === 'w' && !wet(diagonals[3])
+  const shadow = (v: string) => v === 'R' || v === '#'
   const above = shadow(n), left = shadow(w)
   for (let py = 0; py < pixels; py++) {
     const j = (py + .5) / scale - .5
@@ -112,14 +115,22 @@ function paintTile(ctx: Context, region: WorldRegion, x: number, y: number, scal
       const fleck = noise(X / 4, Y / 3)
       const grain = hash(ax * scale + px, ay * scale + py) - .5
       const detail = cluster * 32 + fleck * 21 + grain * 12
-      const wobble = 3 * cluster + 2 * fleck + grain / scale
+      const wobble = 4.5 * cluster + 2 * fleck + grain / scale
       const dx = ww && ew ? Math.min(i,47-i) : ww ? i : ew ? 47-i : 48
       const dy = nw && sw ? Math.min(j,47-j) : nw ? j : sw ? 47-j : 48
       const sideX = i < 24 ? w : e, sideY = j < 24 ? n : s
       const nearX = i < 24 ? i : 47-i, nearY = j < 24 ? j : 47-j
       const diagonal = diagonals[Number(i>=24) + 2*Number(j>=24)]
-      const corner = wet(diagonal) ? Math.hypot(nearX,nearY) : 48
-      const edge = Math.min(dx, dy, (dx+dy-9)*.72, corner) + wobble
+      let corner = wet(diagonal) ? Math.hypot(nearX,nearY) : 48
+      let shoreX = dx, shoreY = dy
+      if (nearX < 20 && nearY < 20) {
+        if (diagonal === 'w' && !wet(sideX) && !wet(sideY)) corner = Math.hypot(20+nearX,20+nearY)-20
+        if (!wet(diagonal)) {
+          if (sideX === 'w' && !wet(sideY)) shoreX = Math.hypot(20+nearX,20-nearY)-20
+          if (sideY === 'w' && !wet(sideX)) shoreY = Math.hypot(20+nearY,20-nearX)-20
+        }
+      }
+      const edge = Math.min(shoreX, shoreY, (dx+dy-9)*.72, corner) + wobble
       if (edge < 0 && (dx < 6 || dy < 6)) continue
       let tone = detail
       let color = p.soil
@@ -131,13 +142,13 @@ function paintTile(ctx: Context, region: WorldRegion, x: number, y: number, scal
         color = p.verge
         tone += habitat < 7 ? 7 : -4
       } else if (tile === 'c') {
-        color = p.stone
-        tone += 8 + fleck * 30
+        tone += 3 + fleck * 30
       }
       if (coast && edge < 20 + wobble * 3) {
         color = p.trail
         tone -= Math.max(0, 8 - edge) * 2 + Math.max(0,edge-12)*3
       }
+      let worn = 0
       if (path) {
         const rx = (i < 24 ? west : east) ? 0 : Math.abs(i - 23.5)
         const ry = (j < 24 ? north : south) ? 0 : Math.abs(j - 23.5)
@@ -147,7 +158,8 @@ function paintTile(ctx: Context, region: WorldRegion, x: number, y: number, scal
           + wobble * 1.6 - (turn ? Math.max(0, 3 - Math.abs(nearX-nearY)) : 0)
         if (dist < 19) {
           color = p.trail
-          tone = detail * .73 + (dist > 16 ? -17 : dist > 13 ? -7 : 3)
+          tone = detail * .8 + (dist > 16 ? -12 : dist > 13 ? -5 : 3)
+          if (region.order < 3) worn = Math.max(0, (dist - 13) * .128)
           if (sky) {
             const row = Math.floor((Y + .5) / 12)
             const u = (X + .5 + row * 11) % 24, v = (Y + .5) % 12
@@ -155,7 +167,7 @@ function paintTile(ctx: Context, region: WorldRegion, x: number, y: number, scal
             if (v >= 11 || u >= 23) tone -= 31
             else if (v < 1 || u < 1) tone += 11
           }
-        } else if (dist < 21) tone -= 15
+        } else if (dist < 21) tone -= 9
       }
 
       if (rock) {
@@ -185,18 +197,30 @@ function paintTile(ctx: Context, region: WorldRegion, x: number, y: number, scal
       if (edge < 2 && !coast) {
         color = p.stone
         tone = detail - 43
-      } else if (sw && s !== '=' && 47-j+wobble < (sky ? 15 : 9)) {
+      } else if (sw && s !== '=' && 47-j+wobble < (sky ? 15 : 9) -
+        Math.max(0, lowerLeft ? 15 - i : 0, lowerRight ? i - 32 : 0)) {
         color = coast ? p.trail : p.stone
         tone = coast ? -14 + detail : detail + noise(X/6,Y/18)*45 - 32 + (47-j)*2
       } else if (edge < 4) tone += 17
+      let blend = worn
+      if (tile === 'c' && color === p.soil) {
+        blend = Math.min(.84, Math.max(0, 1.21 - Math.hypot(i-24,j-24) / 23 + wobble * .13))
+      }
+      if (!rock && edge > 4 && tile !== 'c') {
+        if (color === p.verge) blend = Math.max(0, .55 - habitat * .054)
+        else if (color === p.soil) blend = Math.max(0, .45 + habitat * .054)
+        else if (coast && !path) blend = Math.min(1, Math.max(0, (edge - 7 - wobble * 2) * .081))
+      }
+      const into = tile === 'c' ? p.stone : color === p.soil ? p.verge : p.soil
       const k = (py * pixels + px) * 4
-      data[k] = color[0] + tone
-      data[k+1] = color[1] + tone
-      data[k+2] = color[2] + tone * .65
+      data[k] = color[0] + (into[0] - color[0]) * blend + tone
+      data[k+1] = color[1] + (into[1] - color[1]) * blend + tone
+      data[k+2] = color[2] + (into[2] - color[2]) * blend + tone * .65
       data[k+3] = 255
     }
   }
-  ctx.putImageData(terrain,ax * scale,ay * scale)
+  // putImageData tuvalin ötelemesini kullanmaz.
+  ctx.putImageData(terrain,(ax + size) * scale,ay * scale)
 
   // Details stay local to a cell and are stable on re-entry.
   ctx.save()
@@ -339,19 +363,28 @@ function paintBridge(ctx: Context, region: WorldRegion, x: number, y: number) {
   ctx.translate(-24,-24)
   const upper = barrier(vertical ? e : n), lower = barrier(vertical ? w : s)
   const top = upper ? 5 : 0, length = 48 - top - (lower ? 5 : 0)
-  ctx.fillStyle = '#1a172d66'
+  ctx.fillStyle = '#1a172d55'
+  ctx.fillRect(0,top-1,48,length+8)
+  ctx.fillStyle = '#1a172d8c'
   ctx.fillRect(0,top,48,length+4)
   ctx.fillStyle = sky ? '#88738e' : '#57342e'
   ctx.fillRect(0,top,48,length)
   for (let i = 0; i < 48; i+=8) {
-    ctx.fillStyle = (sky ? ['#dec5ac','#e5ceb9','#eedac0'] : ['#b77442','#ce8a52','#c88347'])[Math.floor(hash(x+i,y)*3)]
+    const planks = ctx.createLinearGradient(0,top,0,top+length)
+    planks.addColorStop(0, sky ? '#c8ac94' : '#9e5c3c')
+    planks.addColorStop(.23, sky ? '#efd6ad' : '#dca264')
+    planks.addColorStop(.69, (sky ? ['#dec5ac','#e5ceb9','#eedac0'] : ['#b77442','#ce8a52','#c88347'])[Math.floor(hash(x+i,y)*3)])
+    planks.addColorStop(1, sky ? '#a68b8e' : '#8a5033')
+    ctx.fillStyle = planks
     ctx.fillRect(i,top+1,7,length-3)
     ctx.fillStyle = '#fff1b28a'
     ctx.fillRect(i,top+1,1,length-4)
     ctx.fillRect(i,top+2,7,1)
     ctx.fillStyle = '#47274347'
-    ctx.fillRect(i+3,top+7+i%7,1,10)
-    ctx.fillRect(i+5,top+19+i%6,1,7)
+    if (!sky) {
+      ctx.fillRect(i+3,top+7+i%7,.65,10)
+      ctx.fillRect(i+5,top+19+i%6,.65,7)
+    }
     ctx.fillRect(i+3,top+4,2,2)
     ctx.fillRect(i+3,top+length-6,2,2)
   }
@@ -364,12 +397,22 @@ function paintBridge(ctx: Context, region: WorldRegion, x: number, y: number) {
     ctx.fillStyle = '#ffe6a6'
     ctx.fillRect(0,j-2,48,1)
     for (const i of [8,32]) {
-      ctx.fillStyle = '#462a32'
-      ctx.fillRect(i-4,j-4,8,9)
-      ctx.fillStyle = sky ? '#f5dfbb' : '#cc8c4f'
-      ctx.fillRect(i-3,j-3,6,5)
-      ctx.fillStyle = '#ffdf92'
-      ctx.fillRect(i-2,j-3,4,1)
+      ctx.fillStyle = '#50302b'
+      ctx.fillRect(i-3.4,j-3,6.8,6)
+      ctx.fillStyle = sky ? '#ffe0ac' : '#ca844c'
+      ctx.fillRect(i-2.6,j-3,4,5)
+      ctx.fillStyle = '#ffdc94'
+      ctx.fillRect(i-3.5,j,7,1)
+      ctx.beginPath()
+      ctx.ellipse(i,j-3,3.4,2.45,0,0,Math.PI*2)
+      ctx.strokeStyle = '#66382b'
+      ctx.lineWidth = .87
+      ctx.fill()
+      ctx.stroke()
+      ctx.fillStyle = sky ? '#dcaa5d' : '#b47140'
+      ctx.beginPath()
+      ctx.ellipse(i,j-3,1.9,1.18,0,0,Math.PI*2)
+      ctx.fill()
     }
   }
   if (region.order === 3) {
@@ -387,21 +430,108 @@ function shore(ctx: Context, region: WorldRegion, x: number, y: number) {
   const liquid = cell(region,x,y)
   const lava = liquid === '~' && region.order === 4
   const sky = liquid === '~' && !lava
+  const dock = dockAt(region)
+  const coast = region.order === 2
   ctx.save()
   ctx.translate((x+.5)*size,(y+.5)*size)
   for (const [dx,dy] of [[0,-1],[1,0],[0,1],[-1,0]]) {
     const next = cell(region,x+dx,y+dy)
-    if (!wet(next) && next !== ' ') {
-      const shade = ctx.createLinearGradient(0,-24,0,dy < 0 ? -12 : -18)
-      shade.addColorStop(0, lava ? '#ffed5c' : sky ? '#523c7199' : '#154063aa')
-      shade.addColorStop(1,'transparent')
-      ctx.fillStyle = shade
-      ctx.fillRect(-24,-24,48,13)
-      if (!sky) {
-        ctx.fillStyle = lava ? '#ffdb54' : '#c6fff7cc'
-        for (let i=-24;i<24;i+=3) {
-          const h = hash(x*48+i, y*7+dx+dy)
-          if (h > .18) ctx.fillRect(i,-23+Math.round(h),3,1)
+    const rim = liquid === 'w' && region.order >= 4 && (next === '~' || next === '=')
+    if (rim || (!wet(next) && next !== ' ')) {
+      if (rim) {
+        ctx.fillStyle = region.order === 4 ? '#57303c' : '#63557c'
+        ctx.fillRect(-24,-25,48,5)
+        ctx.fillStyle = region.order === 4 ? '#b57549' : '#e6c899'
+        ctx.fillRect(-24,-24,48,1.6)
+      }
+      if (lava || sky) {
+        const shade = ctx.createLinearGradient(0,-24,0,dy < 0 ? -12 : -18)
+        shade.addColorStop(0, lava ? '#ffed5c' : '#523c7199')
+        shade.addColorStop(1,'transparent')
+        ctx.fillStyle = shade
+        ctx.fillRect(-24,-24,48,13)
+      }
+      if (lava) {
+        ctx.fillStyle = '#ffdb54'
+        for (let i=-24;i<24;i+=3) if (hash(x*48+i,y*7+dx+dy) > .18) ctx.fillRect(i,-23,3,1)
+      } else if (!sky) {
+        const seed = x*73 + y*91 + dx*11 + dy*29
+        const pier = dock && dock.x === x+dx && dock.y === y+dy
+        // Köşeyi paylaşan iki kıyı, aynı yayın yarısını kendi yönünden çizer.
+        const turn = (side: number) => {
+          const sx = x - side * dy, sy = y + side * dx
+          const beside = cell(region, sx, sy)
+          if (rim || beside === '=') return 0
+          if (!wet(beside)) return 1
+          return beside === 'w' && cell(region,sx+dx,sy+dy) === 'w' ? -1 : 0
+        }
+        const left = turn(-1), right = turn(1)
+        const bank = (u: number) => {
+          const bend = u < 0 ? left : right
+          const radius = bend > 0 ? 20 : 14
+          const t = bend ? Math.max(0, 1 - (24 - Math.abs(u)) / radius) : 0
+          const arc = radius * .25 * t * t
+          const grain = Math.sin((u+24) * Math.PI/48) * (noise(u/8,seed) * 5 + noise(u/2.4,seed)*2)
+          return { x: u - Math.sign(u) * arc, y: -24 + bend * arc + ((rim ? 3.5 : .9) + grain) * (1 - t*t) }
+        }
+        const points = Array.from({ length: 49 }, (_, i) => bank(i - 24))
+        const bankColor = coast ? '#e8c885' : region.order === 1 ? '#76634b' : region.order === 4 ? '#884f42' : '#73647d'
+        const palette = palettes[region.id]
+        const land = coast ? palette.trail : next === 'R' || next === '#' ? palette.stone : palette.soil
+        ctx.beginPath()
+        const back = rim ? -22 : -27.5
+        ctx.moveTo(-11,back)
+        ctx.lineTo(left < 0 ? -17 : left ? -28 : -24, left < 0 ? -31 : back)
+        for (const p of points) ctx.lineTo(p.x,p.y)
+        ctx.lineTo(right < 0 ? 17 : right ? 28 : 24, right < 0 ? -31 : back)
+        ctx.lineTo(11,back)
+        // Yalnızca arazinin boş kalan köşelerini doldur. Kıyı bandı suyla aynı eğriyi izler.
+        if (!rim) ctx.globalCompositeOperation = 'destination-over'
+        ctx.fillStyle = rim ? bankColor : 'rgb(' + land.join(',') + ')'
+        ctx.fill()
+        ctx.globalCompositeOperation = 'source-over'
+        ctx.lineCap = 'round'
+        if (!rim) {
+          ctx.beginPath()
+          for (const p of points) ctx.lineTo(p.x, p.y - .86)
+          ctx.strokeStyle = bankColor
+          ctx.lineWidth = 3.1
+          ctx.stroke()
+        }
+        for (let i=-24;i<24;i+=2) {
+          const h = hash(seed, i + 92)
+          const start = points[i+24], end = points[i+26]
+          const v = start.y
+          ctx.strokeStyle = h > .26 ? '#e0fff8c4' : '#88fff776'
+          ctx.lineWidth = .5 + h * .8
+          ctx.beginPath()
+          ctx.moveTo(start.x,v+.65)
+          ctx.lineTo(end.x,end.y+.65)
+          ctx.stroke()
+          if (pier || h < .66 || Math.abs(i) > 19 || Math.abs(start.x - i) > 1) continue
+          const r = 1 + hash(seed, i) * 2.5
+          ctx.fillStyle = '#0e383c65'
+          ctx.beginPath()
+          ctx.ellipse(i+.7, v+.4, r+1,r*.74,0,0,Math.PI*2)
+          ctx.fill()
+          ctx.fillStyle = coast ? '#be9665' : '#66615c'
+          ctx.beginPath()
+          ctx.ellipse(i,v-.55,r,r*.73,.25,0,Math.PI*2)
+          ctx.fill()
+          ctx.fillStyle = coast ? '#ffe2a3' : '#c4b693'
+          ctx.beginPath()
+          ctx.ellipse(i-.33,v-1.4,r*.79,r*.4,-.13,0,Math.PI*2)
+          ctx.fill()
+          if (h > .93 && region.order < 3 && next !== '.') {
+            for (let j=-2;j<=2;j++) {
+              ctx.beginPath()
+              ctx.moveTo(i, v-1)
+              ctx.quadraticCurveTo(i+j*1.7,v-4,i+j*3,v-6-hash(i,j)*5)
+              ctx.lineTo(i+1.6,v-1)
+              ctx.fillStyle = j%2 ? '#839e40' : '#517835'
+              ctx.fill()
+            }
+          }
         }
       }
     }
@@ -416,50 +546,199 @@ let detailed: { region: WorldRegion; layer: HTMLCanvasElement } | undefined
 
 function createGround(region: WorldRegion, scale: number) {
   const layer = document.createElement('canvas')
-  layer.width = region.width * size * scale
+  layer.width = (region.width + 2) * size * scale
   layer.height = region.height * size * scale
+  layer.className = 'tile-ground'
   const ctx = layer.getContext('2d')!
   ctx.scale(scale,scale)
+  ctx.translate(size, 0)
   return ctx
+}
+
+// Kapı önü döşemesi patikaya doğru seyrekleşir. Kıyıda ve uçurumda taşlar karada kalır.
+function threshold(ctx: Context, region: WorldRegion, x: number, y: number, base: number, building: boolean, offset = 0) {
+  const dark = region.order === 3 || region.order === 4
+  const faces = dark ? ['#9b7462', '#b08c74', '#896a61', '#a98670']
+    : region.order >= 5 ? ['#d5c6b8', '#dbc8a5', '#e9dac2', '#b6abb0']
+    : ['#b89c7f', '#ceb699', '#cfb094', '#b79e88']
+  ctx.save()
+  ctx.beginPath()
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const code = cell(region, x+i, y+j)
+    if (!wet(code) && !'R#X'.includes(code)) ctx.rect(i*size, j*size, size, size)
+  }
+  ctx.clip()
+  ctx.translate(24 + offset, base)
+  const east = building && cell(region,x+1,y) === '.' && region.order !== 3
+  let index = 0
+  const rand = () => hash(91*x + index++, 127*y + region.order*39)
+  const radius = building ? 39 : 35
+  ctx.save()
+  ctx.scale(1, .46)
+  const soil = ctx.createRadialGradient(0, 0, 1, 0, 0, radius)
+  soil.addColorStop(0, '#664236b8')
+  soil.addColorStop(.57, '#8155335c')
+  soil.addColorStop(1, '#86523300')
+  ctx.fillStyle = soil
+  ctx.fillRect(-radius, -radius, 2*radius, 2*radius)
+  ctx.restore()
+  for (let row = -1; row <= 2; row++) {
+    const reach = east ? 36 : 24
+    for (let u = -29 - (row % 2) * 6; u < reach;) {
+      const width = 8 + rand()*8
+      const px = u
+      u += width + rand()*.8
+      const py = row * 5.8 + rand() * 1.2
+      const edge = Math.hypot((px + width/2) * (east && px > 0 ? .77 : 1), (py+2)*1.55)
+      if (edge > 18 + rand()*10) continue
+      const chip = 1.2 + rand() * 2.1
+      ctx.save()
+      ctx.translate(px, py)
+      ctx.rotate((rand()-.5) * (edge < 14 ? .07 : .25))
+      ctx.globalAlpha = Math.max(.13, .86 - Math.max(0, edge - 9) * .044)
+      ctx.beginPath()
+      ctx.moveTo(chip, 0)
+      ctx.lineTo(width - 1, rand()*.5)
+      ctx.lineTo(width, 2.6 + rand()*1.7)
+      ctx.lineTo(width - chip, 5.4)
+      ctx.lineTo(1 + rand(), 4 + rand()*1.5)
+      ctx.lineTo(0, 1 + rand()*2)
+      ctx.closePath()
+      ctx.lineJoin = 'round'
+      ctx.lineWidth = .85
+      ctx.strokeStyle = '#452e2b8a'
+      ctx.stroke()
+      ctx.clip()
+      ctx.fillStyle = faces[Math.floor(rand()*faces.length)]
+      ctx.fill()
+      ctx.fillStyle = '#fff4cf92'
+      ctx.fillRect(chip, 0, (width-chip-1)*.87, .95)
+      ctx.fillStyle = '#59403755'
+      ctx.fillRect(0, 4.3, width, 1.1)
+      for (let i=0; i<16; i++) {
+        ctx.fillStyle = i%2 ? '#fffad440' : '#40263235'
+        ctx.fillRect(width*rand(), rand()*5, .6 + rand() * 1.8, .7)
+      }
+      ctx.restore()
+    }
+  }
+  ctx.globalAlpha = 1
+  for (let i = 0; i < 38; i++) {
+    const px = (rand() - .5) * (building ? 112 : 77) - (building ? 20 : 0)
+    const py = rand()*11 - 5.5
+    if (Math.abs(px) < 15 || (east && px > 0)) continue
+    ctx.fillStyle = ['#38292289','#ded18b91','#4a6329ad','#5942348f'][i%4]
+    ctx.beginPath()
+    ctx.ellipse(px,py,rand()*2.5+.6,rand()*.7+.45,rand()-.5,0,Math.PI*2)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
+// Temas gölgeleri ve bitki dipleri tek seferde zemine işlenir, yürürken tekrar çizilmez.
+function groundContact(ctx: Context, region: WorldRegion, x: number, y: number) {
+  const code = cell(region, x, y)
+  const back = backPortalFor(region.id)
+  const gate = code === 'P' || (back?.x === x && back.y === y)
+  const tree = code === '#' || (region.order < 3 && code === 'R' && cell(region, x, y+1) === 'R')
+  const cottage = code === 'H' || code === 'M'
+  if (!tree && !cottage && !gate && !'!scg'.includes(code)) return
+  const shadow = (cx: number, cy: number, rx: number, ry: number, color: string) => {
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.scale(rx, ry)
+    const gradient = ctx.createRadialGradient(0,0,0,0,0,1)
+    gradient.addColorStop(0, color)
+    gradient.addColorStop(1, 'transparent')
+    ctx.fillStyle = gradient
+    ctx.fillRect(-1,-1,2,2)
+    ctx.restore()
+  }
+  ctx.save()
+  ctx.translate(x * size, y * size)
+  if (tree) {
+    const plant = treeAt(region, x, y)
+    const u = (plant.x - x) * size, v = (plant.y - y - plant.width * .055) * size
+    const r = plant.width * size
+    shadow(u + 9, v - 3, r * .63, r * .33, '#0c272976')
+    shadow(u, v, r * .34, r * .085, '#382321b5')
+    for (let i = 0; i < 17; i++) {
+      const a = hash(x + 8*i, y + 10) * Math.PI * 2
+      const d = 8 + hash(x + 7,y + 4*i) * 14
+      const px = u + d * Math.cos(a), py = v + d * Math.sin(a) * .41
+      ctx.fillStyle = ['#35682d9e','#96b642ab','#315632b0','#c5d864a6'][i % 4]
+      ctx.beginPath()
+      ctx.ellipse(px, py, 1.8, .68, a, 0, Math.PI*2)
+      ctx.fill()
+    }
+  } else if (cottage) {
+    const house = cottageAt(region, x, y, code === 'M')
+    const u = (house.x - x) * size, v = (house.y - y - .035 * house.size) * size
+    threshold(ctx, region, x, y, v, true)
+    const left = u + (house.walls[0] - .5) * house.size * size
+    const right = u + (house.walls[1] - .5) * house.size * size
+    shadow(right-1, v-33, 20, 48, '#25243985')
+    shadow(right+4, v-15, 16, 28, '#25243a6b')
+    shadow(u+7, v-9, 72, 25, '#24182ba1')
+    for (let cx = left; cx < right; cx += 12) shadow(cx, v-3, 18, 6, '#201528ba')
+    shadow(24, v, 20, 3.5, '#301c1fb3')
+  } else if (gate || code === 's') {
+    const v = gate ? 43 : 42
+    const offset = code === 'P' ? gateAt(region, x, y).offset * size : 0
+    threshold(ctx, region, x, y, v, false, offset)
+    ctx.translate(offset, 0)
+    shadow(30, v-4, gate ? 52 : 39, 14, '#281f35b8')
+    shadow(24, v, gate ? 41 : 31, 5, '#2f1d23db')
+  } else if (code === 'g') {
+    shadow(28, 31, 35, 25, '#112f2657')
+  } else if (code === '!') {
+    shadow(28, 39, 16, 6, '#392a22a3')
+  } else if (code === 'c') {
+    shadow(25, 29, 26, 9, '#361f5d63')
+  }
+  ctx.restore()
 }
 
 function finishGround(ctx: Context, region: WorldRegion) {
   region.tiles.forEach((row,y) => row.forEach((tile,x) => {
     if (tile === 'bridge') paintBridge(ctx, region,x,y)
     else if (wet(cell(region,x,y))) shore(ctx, region,x,y)
+    else groundContact(ctx, region, x, y)
   }))
+  // Kenarları henüz ekrana bağlanmamış katmanda hazırla. Oynanabilir alan değişmez.
+  const { width, height } = ctx.canvas
+  const margin = width / (region.width + 2)
+  ctx.setTransform(-1, 0, 0, 1, 0, 0)
+  ctx.drawImage(ctx.canvas, margin, 0, margin, height, -margin, 0, margin, height)
+  ctx.drawImage(ctx.canvas, width - margin * 2, 0, margin, height, -width, 0, margin, height)
+  ctx.resetTransform()
+}
+
+let preview: { region: WorldRegion; ctx: Context; index: number } | undefined
+
+export function prepareGround(region: WorldRegion, deadline = Infinity) {
+  if (cache.has(region)) return true
+  if (preview?.region !== region) preview = { region, ctx: createGround(region, 1), index: 0 }
+  const { ctx } = preview
+  while (preview.index < region.width * region.height) {
+    const i = preview.index++
+    paintTile(ctx, region, i % region.width, Math.floor(i / region.width), 1)
+    if (deadline !== Infinity && performance.now() >= deadline) return false
+  }
+  finishGround(ctx,region)
+  cache.set(region,ctx.canvas)
+  preview = undefined
+  return true
 }
 
 function landscape(region: WorldRegion) {
-  const cached = cache.get(region)
-  if (cached) return cached
-  const ctx = createGround(region,1)
-  region.tiles.forEach((row,y) => row.forEach((_,x) => paintTile(ctx, region,x,y,1)))
-  finishGround(ctx,region)
-  cache.set(region,ctx.canvas)
-  return ctx.canvas
+  prepareGround(region)
+  return cache.get(region)!
 }
 
-// Extend only the painted border. The playable grid and pointer coordinates stay local to the map.
-export function paintMargins(ctx: Context, layer: HTMLCanvasElement, margin = size) {
-  const { width, height } = layer
-  ctx.save()
-  ctx.scale(-1, 1)
-  ctx.drawImage(layer, 0, 0, margin, height, -margin, 0, margin, height)
-  ctx.drawImage(layer, width - margin, 0, margin, height, -width - 2 * margin, 0, margin, height)
-  ctx.restore()
-}
-
-function drawField(ctx: Context, region: WorldRegion) {
-  const canvas = ctx.canvas
-  const show = (layer: HTMLCanvasElement) => {
-    const margin = layer.width / region.width
-    canvas.width = layer.width + 2 * margin
-    canvas.height = layer.height
-    paintMargins(ctx,layer,margin)
-    ctx.drawImage(layer,margin,0)
-  }
-  show(detailed?.region === region ? detailed.layer : landscape(region))
+function drawField(host: HTMLDivElement, region: WorldRegion) {
+  let canvas = detailed?.region === region ? detailed.layer : landscape(region)
+  host.replaceChildren(canvas)
 
   // Keep the field playable while the higher resolution surface is painted in small batches.
   let frame = 0
@@ -483,11 +762,12 @@ function drawField(ctx: Context, region: WorldRegion) {
       }
       finishGround(surface,region)
       detailed = { region, layer: surface.canvas }
-      show(surface.canvas)
+      canvas = surface.canvas
+      host.replaceChildren(canvas)
     }
     frame = requestAnimationFrame(paint)
   })
-  observer.observe(canvas)
+  observer.observe(host)
   return () => {
     observer.disconnect()
     cancelAnimationFrame(frame)
@@ -495,15 +775,19 @@ function drawField(ctx: Context, region: WorldRegion) {
 }
 
 export const TileGround = memo(({ region, chart = false }: { region: WorldRegion; chart?: boolean }) => {
-  const ref = useRef<HTMLCanvasElement>(null)
+  const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    const ctx = ref.current!.getContext('2d')!
-    if (!chart) return drawField(ctx, region)
+    if (!chart) return drawField(ref.current!, region)
+    const canvas = document.createElement('canvas')
+    canvas.width = region.width * size
+    canvas.height = region.height * size
+    canvas.className = 'tile-ground'
+    const ctx = canvas.getContext('2d')!
     region.tiles.forEach((row,y) => row.forEach((tile,x) => {
       ctx.fillStyle = tile === 'water' || region.order < 4 ? '#319ec3' : region.order >= 5 ? '#8e95cb' : '#ed703f'
       ctx.fillRect(x*size,y*size,size,size)
     }))
-    ctx.drawImage(landscape(region),0,0)
+    ctx.drawImage(landscape(region), -size, 0)
     region.tiles.forEach((row,y) => row.forEach((tile,x) => {
       if (cell(region,x,y) !== '#' && tile !== 'grass') return
       ctx.fillStyle = tile === 'grass' ? '#4b9044' : '#285f3a'
@@ -515,8 +799,8 @@ export const TileGround = memo(({ region, chart = false }: { region: WorldRegion
       ctx.arc((x+.4)*size,(y+.4)*size,16,0,Math.PI*2)
       ctx.fill()
     }))
+    ref.current!.replaceChildren(canvas)
   },[region, chart])
-  return <canvas aria-hidden="true" className={chart ? 'tile-ground' : 'tile-ground field-surface'} ref={ref}
-    width={(region.width + (chart ? 0 : 2))*size} height={region.height*size} />
+  return <div aria-hidden="true" className={chart ? 'tile-ground' : 'field-surface'} ref={ref} />
 })
 

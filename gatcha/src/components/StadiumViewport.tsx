@@ -23,6 +23,7 @@ import { DragonPulse, type DragonPulseCast } from './DragonPulse'
 import { FocusBlast, type FocusBlastCast } from './FocusBlast'
 import { MoveEffect, type MoveCast } from './MoveEffect'
 import { BattlePresence } from './BattlePresence'
+import { silhouettes } from './vfx/faint'
 import { BattleResult, type ArenaResult } from './BattleResult'
 import type { BattleOutcomeReport } from '../utils/battleOutcome'
 import { Overheat, OVERHEAT_AFTERGLOW_MS, type OverheatCast } from './Overheat'
@@ -97,6 +98,7 @@ function placeShadow(event: React.SyntheticEvent<HTMLDivElement>) {
   const width = img.naturalWidth * ratio, height = img.naturalHeight * ratio
   ctx.drawImage(img, (64 - width) / 2, 64 - height, width, height)
   const pixels = ctx.getImageData(0, 0, 64, 64).data
+  silhouettes.set(img, pixels)
   for (let row = 63; row >= 0; row--) {
     for (let x = 0; x < 64; x++) {
       if (pixels[(row * 64 + x) * 4 + 3] > 80) {
@@ -149,6 +151,7 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
   isRpgBattle = false,
   comboPulse = false,
 }) => {
+  const cueFor = (uid: string) => floatingTexts.find(ft => ft.condition?.uid === uid)
   const [freeArenaStageIdx, setFreeArenaStageIdx] = useState(0)
   const playerArt = useRef<HTMLDivElement>(null)
   const foeArt = useRef<HTMLDivElement>(null)
@@ -188,7 +191,7 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
         <img className="battle-landscape night-landscape" src={nightScene} alt="" />
       </div>
       <div className="twilight-light" aria-hidden="true" />
-      <BattleWeather weather={weather} />
+      <BattleWeather weather={weather} biomeId={stage.id} night={tint.nightAmount} />
       {fieldType && (
         <div className="battle-field-surface" data-field-type={fieldType} data-field-turn={fieldTurn} aria-hidden="true" />
       )}
@@ -275,7 +278,7 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
       <div className="battle-position home-side absolute left-[9%] bottom-[12%] w-[32%] h-[58%] flex items-end justify-center z-20 pointer-events-none">
         <div ref={playerArt} className="battle-actor" onLoadCapture={placeShadow}>
           {!playerMon.fainted && <div className="contact-shadow" />}
-          <BattlePresence key={playerMon.uid} mon={playerMon} side="player" anim={playerAnim} aura={dragonDanceAura} enterDelay={enterDelay} />
+          <BattlePresence key={playerMon.uid} cue={cueFor(playerMon.uid)} mon={playerMon} side="player" anim={playerAnim} aura={dragonDanceAura} enterDelay={enterDelay} />
         </div>
       </div>
 
@@ -283,7 +286,7 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
         <div ref={foeArt} className="battle-actor" onLoadCapture={placeShadow}
           style={{ visibility: result && result !== 'defeat' ? 'hidden' : undefined }}>
           {!foeMon.fainted && <div className="contact-shadow" />}
-          <BattlePresence key={foeMon.uid} mon={foeMon} side="foe" wild={wildEncounter} anim={foeAnim} lingerUntil={lingerUntil} enterDelay={enterDelay} />
+          <BattlePresence key={foeMon.uid} cue={cueFor(foeMon.uid)} mon={foeMon} side="foe" wild={wildEncounter} anim={foeAnim} lingerUntil={lingerUntil} enterDelay={enterDelay} />
         </div>
       </div>
 
@@ -316,6 +319,7 @@ export const StadiumViewport: React.FC<StadiumViewportProps> = ({
       {!result && floatingTexts.map((ft) => (
         <div
           key={ft.id}
+          data-condition-result={ft.condition?.kind}
           className={`absolute z-40 pointer-events-none animate-float-damage flex flex-col items-center ${
             ft.side === 'foe' ? 'right-[14%] top-[24%]' : 'left-[16%] bottom-[44%]'
           }`}

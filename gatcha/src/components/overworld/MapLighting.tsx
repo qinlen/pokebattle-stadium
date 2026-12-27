@@ -1,17 +1,13 @@
-import { memo, useLayoutEffect, useRef } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
 import type { WorldRegion } from '../../types/rpg'
+import type { MapTint } from '../../utils/dayNight'
+import { backPortalFor } from '../../data/fieldExtras'
 import { tileCode } from '../../data/worldMaps'
+import { cottageAt, gateAt, gateLight } from './fieldScenery'
 
 const ice = '#62caff', violet = '#b066ff', amber = '#ffac50', fire = '#ff571b'
 
-// Lamp centers in each cell of the existing landmark atlas.
-const windows = [
-  [[.31,.65],[.66,.34],[.52,.72]], [[.38,.38],[.72,.34],[.9,.62]],
-  [[.33,.65],[.67,.34]], [[.35,.39],[.72,.32],[.9,.61]],
-  [[.84,.57]], [[.62,.57],[.88,.56]], [[.28,.68],[.6,.41]], [[.92,.61],[.64,.43]],
-]
-
-function renderLighting(layer: HTMLDivElement, region: WorldRegion) {
+function renderLighting(layer: HTMLDivElement, region: WorldRegion, unlocked: boolean) {
   const [color, shade, bloom] = Array.from(layer.querySelectorAll('canvas'), canvas => canvas.getContext('2d'))
   if (!color || !shade || !bloom) return
   const { width, height } = color.canvas
@@ -63,6 +59,8 @@ function renderLighting(layer: HTMLDivElement, region: WorldRegion) {
   }
   // Lava and rock are both solid walls in the collision grid.
   const caldera = region.id === 'crimson-caldera'
+  const back = backPortalFor(region.id)
+  if (back) illuminate((back.x + .5) * unit, (back.y + .34) * unit, unit * 1.4, unit * 1.35, '#33ded6', .94)
   region.tiles.forEach((row, y) => row.forEach((tile, x) => {
     const px = (x + .5) * unit, py = (y + .5) * unit
     if (caldera && (tileCode(region, x, y) === '~' || tile === 'bridge')) {
@@ -74,36 +72,41 @@ function renderLighting(layer: HTMLDivElement, region: WorldRegion) {
     } else if (tile === 'bridge' && region.order >= 5) {
       illuminate(px, py, unit * 1.2, unit, amber, .56)
     } else if (tile === 'heal' || tile === 'shop') {
-      const cell = (region.order === 1 ? 0 : region.order === 2 ? 2 : region.order <= 4 ? 4 : 6) + Number(tile === 'shop')
-      const cx = (x - .02) * unit, base = (y + .61) * unit
-      const span = 2.34 * unit
-      const door = cx + .4 * unit
+      const house = cottageAt(region, x, y, tile === 'shop')
+      const cx = house.x * unit, base = house.y * unit
+      const span = house.size * unit
+      const door = px
       pool(color, door, base - unit * .12, 1.72 * unit, 1.06 * unit, '#ffffff', .71)
       pool(shade, door, base - unit * .12, 1.66 * unit, unit, '#ffbe7d', .9)
       pool(bloom, door, base - unit * .12, 1.65 * unit, unit * .75, '#ffaa47', .45)
-      for (const [u, v] of windows[cell]) {
+      for (const [u, v] of house.lights) {
         const px = cx + (u - .5) * span, py = base + (v - 1) * span
         illuminate(px, py, unit * .86, unit * .86, amber)
         pool(bloom, px, py, unit * .36, unit * .38, '#ff9b28', .86)
         pool(bloom, px, py, unit * .1, unit * .15, '#fff8ad', .93)
       }
     } else if (tile === 'portal' || tile === 'shrine') {
-      illuminate(px, py, 1.56 * unit, 1.43 * unit, tile === 'portal' ? violet : amber)
+      const gate = tile === 'portal'
+      const offset = gate ? gateAt(region, x, y).offset : 0
+      illuminate(px + offset*unit, py - (gate ? .28 : .2) * unit, 1.58 * unit, 1.43 * unit,
+        gate && unlocked ? gateLight[region.order - 1] : amber, gate && !unlocked ? .47 : 1)
     }
   }))
 }
 
-export const MapLighting = memo(function MapLighting({ region }: { region: WorldRegion }) {
+export const MapLighting = memo(function MapLighting({ region, tint, unlocked }: { region: WorldRegion; tint?: MapTint; unlocked: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (ref.current) renderLighting(ref.current, region)
-  }, [region])
-  const habitat = region.tiles.flatMap((row, y) =>
-    row.flatMap((tile, x) => tile === 'grass' || tile === 'crystal' || tile === 'ground' ? [{ x, y }] : []))
+    if (ref.current) renderLighting(ref.current, region, unlocked)
+  }, [region, unlocked])
+  const habitat = useMemo(() => region.tiles.flatMap((row, y) =>
+    row.flatMap((tile, x) => tile === 'grass' || tile === 'crystal' || tile === 'ground' ? [{ x, y }] : [])), [region])
   const lightW = (region.width + 2) * 32
   const lightH = region.height * 32
   return (
-    <div className="map-lighting" aria-hidden="true" ref={ref}>
+    <div className="map-lighting" aria-hidden="true" ref={ref} style={{
+      '--night': tint?.nightAmount ?? 0, '--twilight': tint?.twilight ?? 0, '--map-tint': tint?.color ?? '#fff',
+    } as CSSProperties}>
       <canvas width={lightW} height={lightH} className="moon-color" />
       <canvas width={lightW} height={lightH} className="moon-shade" />
       <canvas width={lightW} height={lightH} className="moon-bloom" />
@@ -124,5 +127,5 @@ export const MapLighting = memo(function MapLighting({ region }: { region: World
       )}
     </div>
   )
-})
+}, (a, b) => a.region === b.region && a.unlocked === b.unlocked && a.tint?.nightAmount === b.tint?.nightAmount && a.tint?.color === b.tint?.color)
 

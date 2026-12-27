@@ -2,7 +2,8 @@ import { switchPreview } from '../utils/battleEngine'
 import { getTypeEffectiveness } from '../data/typeChart'
 import React from 'react'
 import { Users } from 'lucide-react'
-import { statNames, statusNames } from '../utils/moveRules'
+import { StatusBadge } from './StatusBadge'
+import { statNames } from '../utils/moveRules'
 import { PokemonInstance, PokemonType, StageKey, ThemeMode } from '../types/battle'
 import { PokemonSprite } from './PokemonSprite'
 import { ItemBadgeIcon } from './TypeIcons'
@@ -150,9 +151,7 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
                       </span>
                     ) : null}
                     {!mon.fainted && mon.status !== 'none' && (
-                      <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-extrabold">
-                        {statusNames[mon.status]}
-                      </span>
+                      <StatusBadge kind={mon.status} />
                     )}
                     </div>
                   </div>

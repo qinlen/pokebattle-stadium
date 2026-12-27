@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { WORLD_REGIONS } from '../../data/worldMaps'
 import { footprints, marginApproach, movementCell, slide, steeringPath, tileAt } from './fieldMotion'
-import { terrainCode, treeAt } from './fieldScenery'
+import { dockAt, terrainCode, treeAt } from './fieldScenery'
 import { routeTo } from './interactions'
 
 describe('Serbest harita hareketi', () => {
@@ -81,6 +81,19 @@ describe('Serbest harita hareketi', () => {
     expect(slide(meadow, { x: 4, y: 8 }, down).hit).toEqual({ x: 4, y: 9 })
     expect(slide(meadow, { x: 2, y: 8 }, down).hit).toEqual({ x: 2, y: 9 })
     expect(slide(meadow, { x: 2, y: 8 }, down, new Set(['2,9'])).point.y).toBe(9)
+  })
+
+  it.each(WORLD_REGIONS)('$name iskelesinde yalnızca tahtalar suya doğru geçiş verir', region => {
+    const dock = dockAt(region)!
+    const { x, y, side, landing, reach, halfWidth } = dock
+    expect(region.tiles[y][x + side]).toBe('water')
+    expect(slide(region, dock, { x: 2 * side, y: 0 }).point.x).toBeCloseTo(x + reach * side)
+    expect(slide(region, landing, { x: 0, y: -1 }).point.y).toBeCloseTo(y - halfWidth)
+    expect(slide(region, landing, { x: 0, y: 1 }).point.y).toBeCloseTo(y + halfWidth)
+    const alongBank = { x, y: y + .28 }
+    expect(slide(region, alongBank, { x: 2 * side, y: 0 }).point.x).toBeCloseTo(x + .32 * side)
+    expect(movementCell(region, landing, { x, y })).toEqual({ x, y })
+    expect(slide(region, landing, { x: x - landing.x, y: 0 }).point).toEqual({ x, y })
   })
 
   it.each(WORLD_REGIONS)('$name lav, magma ve gökyüzü boşluğu karelerini tamamen kapatır', region => {

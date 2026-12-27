@@ -1,0 +1,23 @@
+.status-badge {
+  display: inline-flex; align-items: center; flex: none; gap: 3px;
+  min-height: 20px; padding: 1px 6px 1px 3px; border-radius: 6px;
+  background: linear-gradient(180deg, #fff2, transparent), var(--ail-bg);
+  border: 1px solid var(--ail-edge); color: var(--ail-ink);
+  font-size: 11px; font-weight: 850; line-height: 1; white-space: nowrap;
+  box-shadow: inset 0 1px #fff2, 0 1px 3px #03071838;
+}
+.status-badge i {
+  width: 16px; height: 16px; display: block;
+  background: url('../assets/battle-conditions.webp') var(--ail-frame) center / 600% 100% no-repeat;
+}
+.status-badge[data-ailment=PSN]  { --ail-frame: 0%;   --ail-ink: #fbeaff; --ail-bg: #572073; --ail-edge: #e59bff; }
+.status-badge[data-ailment=BRN]  { --ail-frame: 20%;  --ail-ink: #fff2c6; --ail-bg: #78231d; --ail-edge: #ffab68; }
+.status-badge[data-ailment=PAR]  { --ail-frame: 40%;  --ail-ink: #fff9bf; --ail-bg: #624102; --ail-edge: #ffdd5a; }
+.status-badge[data-ailment=SLP]  { --ail-frame: 60%;  --ail-ink: #f1efff; --ail-bg: #363478; --ail-edge: #b8b2ff; }
+.status-badge[data-ailment=FRZ]  { --ail-frame: 80%;  --ail-ink: #eaffff; --ail-bg: #084966; --ail-edge: #72e9ff; }
+.status-badge[data-ailment=seed] { --ail-frame: 100%; --ail-ink: #efffd5; --ail-bg: #255529; --ail-edge: #a6ee70; }
+button.status-badge:hover, button.status-badge:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+@media (max-width: 760px), (max-height: 570px) {
+  .status-badge { min-height: 18px; gap: 2px; padding: 1px 4px 1px 2px; font-size: 10px; }
+  .status-badge i { width: 14px; height: 14px; }
+}

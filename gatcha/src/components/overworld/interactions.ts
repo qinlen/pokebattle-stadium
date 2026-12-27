@@ -1,4 +1,5 @@
 import { localClues, type StoryLog } from '../../data/fieldStories'
+import type { FieldItems } from '../../utils/fieldDrops'
 import { lootForRegion, type FieldLoot } from '../../data/fieldLoot'
 import { backPortalFor, berriesForRegion, fishingSpotFor, type BerryBush, type FishingSpot } from '../../data/fieldExtras'
 import { FIELD_NOTES } from '../../data/fieldNotes'
@@ -33,8 +34,7 @@ export type Interaction = GridPoint & { name: string; action: string } & (
 export function mapInteractions(
   region: WorldRegion,
   log: StoryLog = {},
-  collectedLoot: ReadonlySet<string> | string[] = [],
-  harvestedBerries: ReadonlySet<string> | string[] = [],
+  items: FieldItems | ReadonlySet<string> | string[] = [],
 ): Interaction[] {
   const targets: Interaction[] = region.npcs.map(npc => ({
     x: npc.x, y: npc.y, kind: 'npc', name: npc.name, action: 'Konuş', npc,
@@ -42,7 +42,8 @@ export function mapInteractions(
   for (const clue of localClues(region, log)) {
     targets.push({ x: clue.x, y: clue.y, npc: clue.npc, kind: 'clue', name: clue.name, action: 'İncele' })
   }
-  for (const loot of lootForRegion(region.id, collectedLoot)) {
+  const active = 'bushes' in items ? items : { loot: lootForRegion(region.id, items), bushes: berriesForRegion(region.id) }
+  for (const loot of active.loot) {
     targets.push({ x: loot.x, y: loot.y, kind: 'loot', name: loot.label, action: 'Al', loot })
   }
   const back = backPortalFor(region.id)
@@ -57,7 +58,7 @@ export function mapInteractions(
   if (fish) {
     targets.push({ x: fish.x, y: fish.y, kind: 'fishing', name: fish.label, action: 'Olta at', spot: fish })
   }
-  for (const berry of berriesForRegion(region.id, harvestedBerries)) {
+  for (const berry of active.bushes) {
     targets.push({ x: berry.x, y: berry.y, kind: 'berry', name: berry.name, action: 'Topla', berry })
   }
   const note = FIELD_NOTES[region.id]

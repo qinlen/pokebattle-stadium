@@ -5,28 +5,32 @@ import { PartnerIcon } from './PartnerSite'
 import type { PartnerMission } from '../../data/partnerRoutes'
 import type { localClues } from '../../data/fieldStories'
 import type { FieldLoot } from '../../data/fieldLoot'
-import type { BackPortal, BerryBush, FishingSpot } from '../../data/fieldExtras'
+import { fishingSpotFor, type BackPortal, type BerryBush, type FishingSpot } from '../../data/fieldExtras'
 import { ItemIcon } from '../ItemIcon'
-import { HeartPulse, Lock, ShoppingBag, PawPrint, Search } from 'lucide-react'
-import fieldInteractionsSheet from '../../assets/maps/field-interactions.webp'
+import { HeartPulse, ShoppingBag, PawPrint, Search } from 'lucide-react'
+import { MapGate } from './MapGate'
 import { PokemonInstance } from '../../types/battle'
 import { MapNpc, MapTileType, WorldRegion } from '../../types/rpg'
-import { tileCode } from '../../data/worldMaps'
+import { tileCode, WORLD_REGIONS } from '../../data/worldMaps'
 import { FIELD_NOTES } from '../../data/fieldNotes'
 import { ambientSpeciesFor } from '../../data/encounters'
 import { PokemonSprite } from '../PokemonSprite'
 import { Companion, gaitOf } from './Companion'
 import { MapAmbience } from './MapAmbience'
+import { prepareLightning } from '../vfx/lightning'
 import type { EncounterPeriod, MapTint } from '../../utils/dayNight'
 import type { TrailRoute } from '../../utils/trail'
 import { stepAllowed, MARK_STEP_PERCENT, markClosing, markRemainingMs, MARK_LABEL, type WorldMark } from '../../utils/worldMarks'
 import { MapLighting } from './MapLighting'
 import { TileGround } from './TileGround'
-import { cottageAt } from './fieldScenery'
-import { MapWater } from './MapWater'
+import { cottageAt, dockAt, gateAt, gateLight } from './fieldScenery'
+import { useI18n } from '../../i18n'
+import { MapWater, warmLandscape } from './MapWater'
+import { MapPier } from './MapPier'
 import {
-  DustPuff,
   GrassField,
+  Lodge,
+  Sanctuary,
   Scenery,
   TerrainProps,
   TrainerHero,
@@ -35,7 +39,14 @@ import {
 import { GridPoint } from './pathfinding'
 import type { FacingDir, MapStride } from './useOverworldMovement'
 
+const findSprites: Record<string, number> = {
+  oran: 0, sitrus: 1, lum: 2, ember: 3, astral: 4, golden: 5,
+  potion: 6, superPotion: 7, hyperPotion: 8, revive: 9, gold: 10, skillShard: 11,
+  evoCrystal: 12, greatball: 13, ultraball: 14, masterball: 15,
+}
+
 interface MapStageProps {
+  covered: boolean
   region: WorldRegion
   period: EncounterPeriod
   playerPos: GridPoint
@@ -113,21 +124,21 @@ const DEBUG_TILE_SHORT: Record<MapTileType, string> = {
   portal: 'P',
 }
 
-const Landscape = React.memo(({ region, unlocked, player, entrance }: { region: WorldRegion; unlocked: boolean; player: React.RefObject<GridPoint>; entrance?: MapTileType }) => {
-  const prop = (x: number, y: number, size: number, sprite: number, className = '', badge?: React.ReactNode, hit?: string) => (
+const Landscape = React.memo(({ region, unlocked, motion, entrance }: { region: WorldRegion; unlocked: boolean; motion: React.RefObject<MapStride>; entrance?: MapTileType }) => {
+  const prop = (x: number, y: number, size: number, art: React.ReactNode, className = '', badge?: React.ReactNode, hit?: string) => (
     <div
       data-hit-point={hit}
       className={`map-prop ${className}`}
-      style={{ zIndex: 29 + Math.ceil(y - 1) * 2, left: `${100 * (x - size / 2) / region.width}%`, top: `${100 * (y - size) / region.height}%`, width: `${100 * size / region.width}%` }}
+      style={{ zIndex: (hit ? 30 : 29) + Math.ceil(y - 1) * 2, left: `${100 * (x - size / 2) / region.width}%`, top: `${100 * (y - size) / region.height}%`, width: `${100 * size / region.width}%` }}
     >
-      <Scenery sprite={sprite} />
+      {art}
       {badge && <span className="map-badge">{badge}</span>}
     </div>
   )
 
   return (
     <div className="pointer-events-none absolute inset-0 select-none" data-biome={region.id}>
-      <MapWater region={region} player={player} />
+      <MapWater region={region} motion={motion} />
       <TileGround region={region} />
       {region.tiles.map((row, y) => row.map((tile, x) => {
         const hash = hashTile(x, y, region.order)
@@ -135,19 +146,26 @@ const Landscape = React.memo(({ region, unlocked, player, entrance }: { region: 
         if (tile === 'heal' || tile === 'shop') {
           const shop = tile === 'shop'
           const cottage = cottageAt(region, x, y, shop)
-          detail = prop(cottage.x, cottage.y, cottage.size, cottage.sprite, (shop ? 'map-shop' : 'map-heal') + (entrance === tile ? ' approaching' : ''),
+          detail = prop(cottage.x, cottage.y, cottage.size, <Lodge house={cottage} />, (shop ? 'map-shop' : 'map-heal') + (entrance === tile ? ' approaching' : ''),
             shop ? <ShoppingBag /> : <HeartPulse />, `${x},${y}`)
-        } else if (tile === 'portal') {
-          detail = prop(x + 0.6, y + 1, 1.48, 12, unlocked ? 'map-gate open' : 'map-gate', !unlocked && <Lock />, `${x},${y}`)
+        } else if (tile === 'stairs') {
+          detail = <span className="trail-stairs" style={{ left: `${100 * x / region.width}%`, top: `${100 * y / region.height}%` }} />
+        } else if (tile === 'portal' && motion !== inactive) {
+          const gate = gateAt(region, x, y)
+          detail = prop(x + .5 + gate.offset, y + .99, gate.size, <MapGate region={region} open={unlocked} />,
+            unlocked ? 'map-gate open' : 'map-gate', !unlocked && <i className="gate-seal" />, `${x},${y}`)
         } else if (tile === 'shrine') {
-          detail = prop(x + 0.52, y + 0.95, 1.34, 13, 'map-shrine', <ItemIcon item="evoCrystal" />, `${x},${y}`)
+          detail = prop(x + .5, y + .95, 1.44, <Sanctuary order={region.order} shrine />, 'map-shrine', <ItemIcon item="evoCrystal" />, `${x},${y}`)
         } else if (tile === 'crystal') {
+          const dropX = x + (hash % 2 ? .25 : .75) + (hash % 9 - 4) * .021
+          const dropY = y + .41 + (hash % 23) * .019
+          const size = .4 + (hash % 15) * .021
           detail = (
             <>
-              {prop(x + (hash % 2 ? .24 : .76), y + .64, .65, 14, 'map-crystals')}
+              {prop(dropX, dropY, size, <Scenery sprite={14} />, `map-crystals ore-${hash % 3}`)}
               <span className="map-glint ore animate-twinkle" style={{
-                left: `${100 * (x + 0.25 + (hash % 50) / 100) / region.width}%`,
-                top: `${100 * (y + 0.5) / region.height}%`,
+                left: `${100 * (dropX - size * .1) / region.width}%`,
+                top: `${100 * (dropY - size * .6) / region.height}%`,
                 animationDelay: `-${(hash % 40) * 0.14}s`,
               }} />
             </>
@@ -161,18 +179,40 @@ const Landscape = React.memo(({ region, unlocked, player, entrance }: { region: 
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const follow = (pos: number, count: number, unit: 'cqw' | 'cqh') =>
-  `clamp(min(0px, 100${unit} - 100%), 50${unit} - ${((pos + 0.5) / count) * 100}%, 0px)`
+  `clamp(min(0px, 100${unit} - 100%${unit === 'cqw' ? ' - var(--tile) * .95' : ''}), 50${unit} - ${((pos + 0.5) / count) * 100}%, 0px)`
+
+const camera = (region: WorldRegion, { x, y }: GridPoint) =>
+  `translate3d(${follow(x, region.width, 'cqw')}, ${follow(y, region.height, 'cqh')}, 0)`
+
+const inactive: React.RefObject<MapStride> = { current: null }
+
+function useVisibleTiles(region: WorldRegion, playerPos: GridPoint, overview: boolean) {
+  // Görüş en fazla 12 × 9 karo. İki karoluk aralıklarla kenarın ötesini de hazırla.
+  const cameraX = Math.max(6, Math.min(region.width - 5, 2 * Math.round((playerPos.x + .5) / 2)))
+  const cameraY = Math.max(4.5, Math.min(region.height - 4.5, 2 * Math.round((playerPos.y + .5) / 2)))
+  return useMemo(() => (p: GridPoint) => overview ||
+    (Math.abs(p.x - cameraX) < 9.35 && p.y > cameraY - 6.25 && p.y < cameraY + 8.5),
+  [cameraX, cameraY, overview])
+}
 
 function footY(region: WorldRegion, { x, y }: GridPoint) {
   const tx = Math.round(x), ty = Math.round(y)
   const tile = region.tiles[ty]?.[tx]
-  const offset = tile === 'shop' || tile === 'heal' ? .23 : tile === 'portal' || tile === 'shrine' ? .29 : 0
+  const offset = tile === 'portal' || tile === 'shrine' ? .23 : 0
   return y - .18 + offset * Math.max(0, 1 - 2 * Math.hypot(x - tx, y - ty))
 }
 
 const translate = (x: number, y: number) => `translate3d(${x * 100}%, ${y * 100}%, 0)`
 
+function centerWave(wave: HTMLElement, target: HTMLElement) {
+  const rect = target.getBoundingClientRect()
+  const viewport = wave.parentElement!.getBoundingClientRect()
+  wave.style.left = rect.left + rect.width * .5 - viewport.left + 'px'
+  wave.style.top = rect.top + rect.height * .48 - viewport.top + 'px'
+}
+
 export const MapStage: React.FC<MapStageProps> = ({
+  covered,
   region,
   period,
   playerPos,
@@ -206,25 +246,54 @@ export const MapStage: React.FC<MapStageProps> = ({
   now = Date.now(),
   children,
 }) => {
+  const { t, lang } = useI18n()
+  const gather = lang === 'en' ? 'Harvest' : 'Topla'
+  const collect = lang === 'en' ? 'Collect' : 'Al'
   const stageRef = useRef<HTMLDivElement>(null)
+  const waveRef = useRef<HTMLSpanElement>(null)
+  const waveAnimation = useRef<Animation | null>(null)
   const heroRef = useRef<HTMLDivElement>(null)
   const partnerRef = useRef<HTMLDivElement>(null)
   const trailCursor = useRef(-.85)
-  const footCycle = useRef({ at: 0, phase: 0 })
+  const footCycle = useRef({ at: 0, phase: 0, id: 0 })
   const [reduced, setReduced] = useState(() => prefersReducedMotion())
   useEffect(() => watchReducedMotion(setReduced), [])
-  const dustRef = useRef<HTMLDivElement>(null)
+  const printsRef = useRef<HTMLDivElement>(null)
   const tracks = useRef<(GridPoint & { at: number })[]>([])
   const [hoverTile, setHoverTile] = useState<GridPoint | null>(null)
-  const stepCountRef = useRef(0)
-  const [prints, setPrints] = useState<(GridPoint & { id: number; angle: number })[]>([])
   const [regionBanner, setRegionBanner] = useState<string | null>(null)
   const [regionFlash, setRegionFlash] = useState(false)
   const [debugGrid, setDebugGrid] = useState(false)
+  const visible = useVisibleTiles(region, playerPos, overview)
 
   const prevPosRef = useRef<GridPoint>(playerPos)
-  const prevRegionIdRef = useRef<string>(region.id)
   const bannerRegion = useRef(region.id)
+  const gatePos = useMemo(() => {
+    const y = region.tiles.findIndex(row => row.includes('portal'))
+    if (y >= 0) return { x: region.tiles[y].indexOf('portal'), y }
+  }, [region])
+  const nearGate = (point?: GridPoint) => !!point && Math.hypot(point.x - playerPos.x, point.y - playerPos.y) < 9
+  const [prepared, setPrepared] = useState(region.order === 1 ? 0 : -1)
+  const firstGate = region.order === 1 && gate.unlocked && prepared >= 0
+  const approaching = gate.unlocked && (firstGate || nearGate(gatePos)) ? WORLD_REGIONS[region.order]
+    : nearGate(backPortal) ? WORLD_REGIONS[region.order - 2] : undefined
+  const buffer = prepared > 0 && firstGate && !overview ? approaching : undefined
+  const pier = buffer && fishingSpotFor(buffer.id)
+  const spawnVisible = useVisibleTiles(buffer ?? region, (buffer ?? region).spawn, false)
+  useEffect(() => {
+    if (!approaching) return
+    if (approaching.biomeWeather === 'rain' && !prefersReducedMotion()) prepareLightning()
+    let frame = 0
+    const stop = warmLandscape(approaching, () => {
+      if (!firstGate) return
+      const prepare = (phase: number) => {
+        React.startTransition(() => setPrepared(phase))
+        if (phase < 3) frame = requestAnimationFrame(() => prepare(phase + 1))
+      }
+      frame = requestAnimationFrame(() => prepare(1))
+    })
+    return () => { stop(); cancelAnimationFrame(frame) }
+  }, [approaching, firstGate])
 
   const isDebugEnabled = useMemo(() => {
     if (!import.meta.env.DEV || typeof window === 'undefined') return false
@@ -250,9 +319,9 @@ export const MapStage: React.FC<MapStageProps> = ({
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) entry.target.toggleAttribute('data-offscreen', !entry.isIntersecting)
     }, { root: stage.parentElement, rootMargin: '120px' })
-    stage.querySelectorAll('.terrain-props > [data-prop], .map-blades').forEach(node => observer.observe(node))
+    stage.parentElement!.querySelectorAll('.terrain-props > div, .map-blades, .lodge-flue').forEach(node => observer.observe(node))
     return () => observer.disconnect()
-  }, [region, overview])
+  }, [region, visible, buffer, prepared])
 
   useLayoutEffect(() => {
     if (!contact || prefersReducedMotion()) return
@@ -269,39 +338,30 @@ export const MapStage: React.FC<MapStageProps> = ({
     ], { duration: 420, easing: 'ease-out' })
   }, [contact])
 
-  // Tile changes still drive the existing terrain sounds and effects.
   useLayoutEffect(() => {
-    if (prevRegionIdRef.current !== region.id) {
-      prevRegionIdRef.current = region.id
-      prevPosRef.current = playerPos
-      setPrints([])
-      return
-    }
-    const prev = prevPosRef.current
-    if (prev.x !== playerPos.x || prev.y !== playerPos.y) {
-      const tile = region.tiles[playerPos.y]?.[playerPos.x]
-      if (isMoving && tile) {
-        soundEngine.playFootstep(tile, stepMs)
-        if (tile === 'path' || (region.id === 'azure-coast' && tile === 'ground')) {
-          const angle = Math.atan2(playerPos.x - prev.x, prev.y - playerPos.y) * 180 / Math.PI
-          const mark = { ...stride.current.position, angle, id: stepCountRef.current }
-          setPrints(old => [...old.slice(-5), mark])
-        }
-      }
-      stepCountRef.current += 1
-      prevPosRef.current = playerPos
-    }
-  }, [playerPos, region, stepMs, isMoving, stride])
+    prevPosRef.current = playerPos
+  }, [playerPos])
 
-  // Region transition flash + sliding title card (skip initial mount)
+  // Varış ışığı yeni haritadaki oyuncunun ayaklarından açılır.
   useEffect(() => {
     if (bannerRegion.current === region.id) return
     bannerRegion.current = region.id
-    setRegionFlash(true)
+    setPrepared(-1)
+    const wave = waveRef.current, hero = heroRef.current
+    let placement: ResizeObserver | undefined
+    if (wave && hero && waveAnimation.current?.playState === 'running') {
+      placement = new ResizeObserver(() => {
+        placement?.disconnect()
+        centerWave(wave, hero)
+      })
+      placement.observe(hero)
+    }
+    setRegionFlash(!prefersReducedMotion())
     setRegionBanner(region.name)
-    const flashTimer = window.setTimeout(() => setRegionFlash(false), 320)
+    const flashTimer = window.setTimeout(() => setRegionFlash(false), 680)
     const bannerTimer = window.setTimeout(() => setRegionBanner(null), 1600)
     return () => {
+      placement?.disconnect()
       window.clearTimeout(flashTimer)
       window.clearTimeout(bannerTimer)
     }
@@ -311,12 +371,13 @@ export const MapStage: React.FC<MapStageProps> = ({
   // Encounter tiles for ambient decorative wild Pokémon
   const encounterTiles = useMemo<GridPoint[]>(() => {
     const list: GridPoint[] = []
+    const dock = dockAt(region)
     const npcKeys = new Set(region.npcs.map((n) => `${n.x},${n.y}`))
     region.tiles.forEach((row, y) => {
       row.forEach((tile, x) => {
         if (
           (tile === 'grass' || tile === 'crystal' || (tile === 'water' && region.id === 'azure-coast')) &&
-          !npcKeys.has(`${x},${y}`)
+          !npcKeys.has(`${x},${y}`) && !(dock && dock.x + dock.side === x && dock.y === y)
         ) {
           list.push({ x, y })
         }
@@ -442,7 +503,7 @@ export const MapStage: React.FC<MapStageProps> = ({
     // Sprite margins must not intercept adjacent paths. Roofs and badges still select their owner.
     if (hit?.dataset.hitPoint) {
       const code = tileCode(region, tx, ty)
-      if (code === 'h' || code === 'm' || hit.dataset.mapNpc || target.closest('.map-badge')) {
+      if (code === 'h' || code === 'm' || hit.dataset.mapNpc || hit.matches('.map-gate,.map-shrine') || target.closest('.map-badge')) {
         const [x, y] = hit.dataset.hitPoint.split(',').map(Number)
         return { x, y }
       }
@@ -492,8 +553,8 @@ export const MapStage: React.FC<MapStageProps> = ({
     if (hoverIce) return 'Buz köprüsü'
     if (hoverBack) return `← ${hoverBack.targetRegionName} · Dön`
     if (hoverFish) return `${hoverFish.label} · Olta at`
-    if (hoverBerry) return `${hoverBerry.name} · Topla`
-    if (hoverLoot) return `${hoverLoot.label} · Al`
+    if (hoverBerry) return `${hoverBerry.name} · ${gather}`
+    if (hoverLoot) return `${hoverLoot.label} · ${collect}`
     if (hoverNpc) return `${hoverNpc.name} · ${hoverNpc.title}`
     if (hoverTileType === 'heal') return 'Kamp Şifası'
     if (hoverTileType === 'shop') return 'PokéMart Mağazası'
@@ -502,11 +563,10 @@ export const MapStage: React.FC<MapStageProps> = ({
       return gate.goal
     }
     return null
-  }, [gate.goal, hoverBack, hoverBerry, hoverFish, hoverLoot, hoverNpc, hoverTile, hoverTileType, note, hoverIce])
+  }, [gate.goal, gather, collect, hoverBack, hoverBerry, hoverFish, hoverLoot, hoverNpc, hoverTile, hoverTileType, note, hoverIce])
 
   const playerTile = region.tiles[playerPos.y]?.[playerPos.x]
-  const entrance = [playerTile, region.tiles[playerPos.y-1]?.[playerPos.x], region.tiles[playerPos.y]?.[playerPos.x+1],
-    region.tiles[playerPos.y+1]?.[playerPos.x], region.tiles[playerPos.y]?.[playerPos.x-1]].find(tile => tile === 'heal' || tile === 'shop')
+  const entrance = playerTile === 'heal' || playerTile === 'shop' ? playerTile : undefined
 
   const getNpcFacing = (npc: MapNpc): FacingDir => {
     const dist = Math.abs(npc.x - playerPos.x) + Math.abs(npc.y - playerPos.y)
@@ -546,41 +606,107 @@ export const MapStage: React.FC<MapStageProps> = ({
     const figure = hero.querySelector<HTMLElement>('.map-figure')!
     const partner = partnerRef.current
     const motion = stride.current
+    const dock = dockAt(region)
+    const warp = stage.querySelector<HTMLElement>('.map-gate')
+    const offset = gatePos ? gateAt(region, gatePos.x, gatePos.y).offset : 0
+    const back = stage.querySelector<HTMLElement>('.field-back-portal')
+    if (reduced) waveAnimation.current?.cancel()
+    const energize = (el: HTMLElement | null, point: GridPoint | undefined, actor: GridPoint) => {
+      if (!el || !point) return 0
+      const distance = Math.hypot(point.x - actor.x, point.y - actor.y)
+      const near = distance < 1.68
+      if (el.hasAttribute('data-near') !== near) el.toggleAttribute('data-near', near)
+      if (!near || reduced || !motion.moving || (el === warp && !gate.unlocked)) {
+        if (el.style.getPropertyValue('--pull')) el.style.removeProperty('--pull')
+        return 0
+      }
+      const power = Math.min(1, Math.max(0, (1.08 - distance) / .6))
+      // Dalga dünya katmanının dışında kalır ve bölge değişirken de ilerler.
+      const wave = waveRef.current
+      if (Math.max(Math.abs(point.x - actor.x), Math.abs(point.y - actor.y)) < .66 &&
+          wave && waveAnimation.current?.playState !== 'running' &&
+          distance < Math.hypot(point.x - previous.x, point.y - previous.y)) {
+        centerWave(wave, el)
+        wave.style.color = el === warp ? gateLight[region.order - 1] : '#4bfcd1'
+        waveAnimation.current = wave.animate([
+          { transform: 'scale(.08,.65)', opacity: 0 },
+          { transform: 'scale(.31,.91)', opacity: .88, offset: .19 },
+          { transform: 'scale(1,.64)', opacity: .46, offset: .55 },
+          { transform: 'scale(1.63,.39)', opacity: 0 },
+        ], { duration: 540, easing: 'ease-out' })
+      }
+      const value = power.toFixed(2)
+      if (el.style.getPropertyValue('--pull') !== value) el.style.setProperty('--pull', value)
+      return power
+    }
     const gait = leadMon && gaitOf(leadMon)
     let settling = 0
     let last = performance.now()
     let previous = motion.position
+    let lastFrame = -1
     const draw = () => {
       const { position, travelled } = motion
       const { x, y } = position
-      hero.style.transform = translate(x, footY(region, position))
+      const entry = energize(warp, gatePos, position)
+      const pull = Math.max(entry, energize(back, backPortal, position))
+      if (pull) hero.style.setProperty('--pull', pull.toFixed(2))
+      else if (hero.style.getPropertyValue('--pull')) hero.style.removeProperty('--pull')
+      hero.style.transform = translate(x + offset * entry, footY(region, position))
       hero.style.zIndex = String(31 + Math.floor(y + .5) * 2)
-      if (dustRef.current) dustRef.current.style.transform = hero.style.transform
-      if (motion.pin) {
-        motion.pin.style.left = `${100 * (x + .5) / region.width}%`
-        motion.pin.style.top = `${100 * (y + .5) / region.height}%`
-      }
+      if (motion.pin) motion.pin.style.transform = translate(x, y)
       if (!overview) {
-        stage.style.transform = `translate3d(${follow(x, region.width, 'cqw')}, ${follow(y, region.height, 'cqh')}, 0)`
+        stage.style.transform = camera(region, position)
+        if (motion.moving) motion.updateAtmosphere?.()
       }
       const now = performance.now()
       const dt = Math.min(.06, (now - last) / 1000)
       last = now
       const active = motion.moving && !reduced
       const cycle = footCycle.current
-      const terrain = region.tiles[Math.round(y)]?.[Math.round(x)]
-      const strideLength = isRunning ? 2.35 : terrain === 'grass' ? 1.55 : terrain === 'bridge' ? 1.7 : 1.9
-      if (travelled < cycle.at) cycle.phase = 0
-      else cycle.phase = (cycle.phase + (travelled - cycle.at) / strideLength) % 1
-      cycle.at = travelled
-      const frame = active ? 1 + Math.floor(cycle.phase * 24) : 0
-      figure.style.backgroundPositionX = `${frame * 100 / 24}%`
+      const onDock = dock && Math.abs(y - dock.y) < .28 && (x - dock.x) * dock.side >= -.05 && (x - dock.x) * dock.side <= dock.reach + .01
+      const terrain = onDock ? 'bridge' : region.tiles[Math.round(y)]?.[Math.round(x)]
+      const strideLength = isRunning ? 2.35 : terrain === 'grass' ? 1.55 : terrain === 'stairs' ? 1.4 : terrain === 'bridge' ? 1.7 : 1.9
       const lateral = x - previous.x
       const vertical = y - previous.y
+      const distance = Math.hypot(lateral, vertical)
       previous = position
-      if (!active || lateral || vertical) {
-        const lean = active ? lateral / Math.max(.001, Math.hypot(lateral, vertical)) * (isRunning ? 7 : 3) : 0
+      const next = travelled < cycle.at ? 0 : cycle.phase + (travelled - cycle.at) / strideLength
+      // Foot plants in the 24-frame atlas occur just after full extension, half a cycle apart.
+      const contact = motion.moving && Math.floor(next * 2 + .25) > Math.floor(cycle.phase * 2 + .25)
+      cycle.at = travelled
+      cycle.phase = next % 1
+      const frame = active ? 1 + Math.floor(cycle.phase * 24) : 0
+      if (frame !== lastFrame) {
+        figure.style.backgroundPositionX = `${frame * 100 / 24}%`
+        lastFrame = frame
+      }
+      if (!active || distance) {
+        const dx = distance ? lateral / distance : 0
+        const dy = distance ? vertical / distance : 0
+        const lean = active ? dx * (isRunning ? 5 : 2) : 0
         hero.style.setProperty('--lean', lean + 'deg')
+        if (contact && terrain) {
+          soundEngine.playFootstep(terrain)
+          if (!reduced && printsRef.current) {
+            const side = cycle.phase < .5 ? 1 : -1
+            const step = { x: x + .5 + dy * side * .062, y: y + .63 - dx * side * .062, dx, dy, running: isRunning }
+            motion.footfall = step
+            const print = terrain === 'path' || (region.id === 'azure-coast' && terrain === 'ground')
+            const dust = isRunning && (terrain === 'path' || terrain === 'ground')
+            if (print || dust) {
+              const slot = printsRef.current.children[cycle.id++ % 8] as HTMLElement
+              slot.style.left = 100 * step.x / region.width + '%'
+              slot.style.top = 100 * step.y / region.height + '%'
+              slot.style.rotate = Math.atan2(dx, -dy) + 'rad'
+              const mark = slot.firstElementChild!
+              if (print) mark.animate([{ opacity: .48 }, { opacity: 0 }], { duration: 1450, easing: 'ease-out' })
+              if (dust) slot.lastElementChild!.animate([
+                { opacity: .65, transform: 'scale(.45)' },
+                { opacity: 0, transform: 'translateY(118%) scale(1.8)' },
+              ], { duration: 315, easing: 'ease-out' })
+            }
+          }
+        }
       }
       const history = tracks.current
       if (!motion.partner || !history.length) {
@@ -595,9 +721,10 @@ export const MapStage: React.FC<MapStageProps> = ({
       trailCursor.current = behind
       while (history.length > 2 && history[1].at <= behind) history.shift()
       const [a, b] = history
-      const t = (behind - a.at) / (b.at - a.at)
+      const t = Math.max(0, Math.min(1, (behind - a.at) / (b.at - a.at)))
       const followPoint = { x: mix(a.x, b.x, t), y: mix(a.y, b.y, t) }
       motion.partner = followPoint
+      motion.updateCanopy?.()
       if (partner) {
         partner.style.transform = translate(followPoint.x, footY(region, followPoint))
         partner.style.zIndex = String(30 + Math.round(followPoint.y) * 2)
@@ -605,7 +732,8 @@ export const MapStage: React.FC<MapStageProps> = ({
         const dx = walking ? b.x - a.x : x - followPoint.x
         const dy = walking ? b.y - a.y : y - followPoint.y
         const back = dy < -Math.abs(dx) * .85
-        partner.dataset.view = back ? 'back' : 'front'
+        const view = back ? 'back' : 'front'
+        if (partner.dataset.view !== view) partner.dataset.view = view
         if (Math.abs(dx) > .001) partner.style.setProperty('--face', (dx > 0) !== back ? '-1' : '1')
         const phase = behind * Math.PI * (gait === 'bound' ? 1.6 : 2.3)
         const beat = walking && !reduced ? Math.sin(phase) : 0
@@ -623,11 +751,11 @@ export const MapStage: React.FC<MapStageProps> = ({
     motion.draw = draw
     draw()
     return () => { motion.draw = undefined; cancelAnimationFrame(settling) }
-  }, [stride, region, overview, leadMon, isMoving, isRunning, reduced])
+  }, [stride, region, overview, leadMon, isMoving, isRunning, reduced, gatePos, gate.unlocked, backPortal])
 
   const world = (
     <div
-      key={`${region.id}-${overview}`}
+      key={region.id}
       ref={stageRef}
       onPointerMove={handlePointerMove}
       onPointerLeave={() => setHoverTile(null)}
@@ -640,42 +768,34 @@ export const MapStage: React.FC<MapStageProps> = ({
           '--rows': region.height,
         } as React.CSSProperties
       }
-      className="map-world"
+      className="map-field map-world"
     >
-      <Landscape entrance={entrance} player={prevPosRef} region={region} unlocked={gate.unlocked} />
-      {prints.map(p => <span aria-hidden="true" key={p.id} className="field-print"
-        style={{ left: 100 * (p.x + (p.id % 2 ? .57 : .43)) / region.width + '%',
-          top: 100 * (p.y + .62) / region.height + '%', rotate: p.angle + 'deg' }} />)}
-      <TerrainProps region={region} player={playerPos} />
+      <Landscape key="ground" entrance={entrance} motion={stride} region={region} unlocked={gate.unlocked} />
+      <div ref={printsRef} className="footprints" aria-hidden="true">
+        {Array.from({ length: 8 }, (_, i) => <span key={i}><i className="field-print" /><i className="map-dust" /></span>)}
+      </div>
+      <TerrainProps key="canopy" region={region} player={playerPos} motion={stride} follower={!!leadMon} visible={visible} />
       <GrassField
+        key="grass"
         region={region}
+        visible={visible}
         player={playerPos}
         follower={!!leadMon}
         moving={isMoving}
         motion={stride}
-        stepMs={stepMs}
+        reduced={reduced}
         running={isRunning}
       />
 
-      <MapLighting region={region} />
+      <MapLighting key="light" region={region} tint={tint} unlocked={gate.unlocked} />
       {waypoint && <span className="quest-waypoint" aria-hidden="true" style={{
         left: (waypoint.x + .5) * 100 / region.width + '%',
         top: (waypoint.y + .65) * 100 / region.height + '%',
       }} />}
-      {note && <button type="button" className="field-sign" title="Yol tabelası" aria-label="Yol tabelasına git ve oku"
+      {note && <button type="button" className="field-sign" title={t('map.sign')} aria-label={t('map.readSign')}
         onClick={() => onWalkTo(note.x, note.y)}
         style={{ left: `${100 * note.x / region.width}%`, top: `${100 * note.y / region.height}%` }}>
-        <svg viewBox="0 0 64 64" aria-hidden="true">
-          <ellipse cx="30" cy="57" rx="21" ry="5" fill="#20190c" opacity=".36" />
-          <g stroke="#492b1a" strokeWidth="2" strokeLinejoin="round">
-            <path d="M26 7h9v49l-9 1Z" fill="#8e5429" />
-            <path d="M5 12 49 9 60 21 50 33 6 36 8 25Z" fill="#955025" />
-            <path d="M5 9 49 6 60 18 50 30 6 33 8 22Z" fill="#c58a48" />
-            <path d="m8 11 40-3 9 10M11 27l10-1" fill="none" stroke="#ffdb89" />
-            <path d="m20 19 17-1-1-6 12 7-11 9v-5l-17 1Z" fill="#fff3ba" stroke="#80511f" />
-          </g>
-          <circle cx="13" cy="17" r="2" fill="#4e392a" />
-        </svg>
+        <span aria-hidden="true" />
       </button>}
 
       {/* z-20: Hover Highlight & Path Preview */}
@@ -780,15 +900,8 @@ export const MapStage: React.FC<MapStageProps> = ({
         ref={heroRef}
         className="pointer-events-none absolute left-0 top-0 w-[calc(100%/var(--cols))] h-[calc(100%/var(--rows))]"
       >
+        {regionFlash && <span className="warp-arrival" aria-hidden="true" />}
         <TrainerHero facing={facing} walking={isMoving} running={isRunning} />
-      </div>
-
-      {/* Dust follows the runner. Grass stays rooted in world space. */}
-      <div
-        ref={dustRef}
-        className="pointer-events-none absolute left-0 top-0 w-[calc(100%/var(--cols))] h-[calc(100%/var(--rows))] z-[80] flex items-end justify-center"
-      >
-        {isRunning && isMoving && (playerTile === 'ground' || playerTile === 'path') && <DustPuff key={`dust-${playerPos.x}-${playerPos.y}`} />}
       </div>
 
       {/* z-84: Buz geçişi · z-85: av izi · z-86: dünya izleri */}
@@ -844,77 +957,36 @@ export const MapStage: React.FC<MapStageProps> = ({
           style={{
             left: `${(100 * (backPortal.x + 0.5)) / region.width}%`,
             top: `${(100 * (backPortal.y + 0.72)) / region.height}%`,
-            zIndex: 29 + backPortal.y * 2,
+            zIndex: 30 + backPortal.y * 2,
           }}
           onClick={() => onWalkTo(backPortal.x, backPortal.y)}
         >
-          <span
-            aria-hidden="true"
-            className="interaction-sprite"
-            style={{ backgroundImage: `url(${fieldInteractionsSheet})`, backgroundPosition: '100% 0%' }}
-          />
+          <MapGate region={region} open returning />
         </button>
       )}
-      {fishingSpot && (
-        <button
-          type="button"
-          className="field-fishing"
-          data-fishing={fishingSpot.id}
-          title={`${fishingSpot.label} · Balık tut`}
-          aria-label={`${fishingSpot.label} · Olta at`}
+      {fishingSpot && <MapPier key="pier" region={region} spot={fishingSpot} walk={onWalkTo} />}
+      {[...berryBushes, ...lootItems].map(drop => {
+        const berry = 'berryId' in drop
+        const item = berry ? drop.berryId : drop.item
+        const label = berry ? drop.name + ' · ' + gather : drop.label + ' · ' + collect
+        const cell = findSprites[item]
+        return <button key={drop.id} type="button" className={berry ? 'field-berry' : 'field-loot'}
+          data-offscreen={visible(drop) ? undefined : true}
+          data-berry={berry ? drop.id : undefined} data-loot={berry ? undefined : drop.id} data-find={item}
+          title={label} aria-label={label}
           style={{
-            left: `${(100 * (fishingSpot.x + 0.5)) / region.width}%`,
-            top: `${(100 * (fishingSpot.y + 0.72)) / region.height}%`,
-            zIndex: 29 + fishingSpot.y * 2,
+            left: `${100 * (drop.x + .5) / region.width}%`, top: `${100 * (drop.y + .71) / region.height}%`,
+            zIndex: 29 + drop.y * 2,
           }}
-          onClick={() => onWalkTo(fishingSpot.x, fishingSpot.y)}
-        >
-          <span
-            aria-hidden="true"
-            className="interaction-sprite"
-            style={{ backgroundImage: `url(${fieldInteractionsSheet})`, backgroundPosition: '0% 0%' }}
-          />
+          onClick={event => { event.stopPropagation(); onWalkTo(drop.x, drop.y) }}>
+          {berry && <span className="map-scenery map-plant" aria-hidden="true"
+            style={{ backgroundPosition: `${[50, 0, 25, 75, 100, 50][cell]}% 66.6667%` }} />}
+          <span aria-hidden="true" className="field-find" style={{
+            backgroundPosition: `${cell % 4 * 100 / 3}% ${Math.floor(cell / 4) * 100 / 3}%`,
+            animationDelay: `${-.23 * (drop.x + drop.y)}s`,
+          }} />
         </button>
-      )}
-      {berryBushes.map(berry => (
-        <button
-          type="button"
-          key={berry.id}
-          className="field-berry"
-          data-berry={berry.id}
-          title={`${berry.name} · Topla`}
-          aria-label={`${berry.name} · Topla`}
-          style={{
-            left: `${(100 * (berry.x + 0.5)) / region.width}%`,
-            top: `${(100 * (berry.y + 0.68)) / region.height}%`,
-            zIndex: 29 + berry.y * 2,
-          }}
-          onClick={() => onWalkTo(berry.x, berry.y)}
-        >
-          <span
-            aria-hidden="true"
-            className="interaction-sprite"
-            style={{ backgroundImage: `url(${fieldInteractionsSheet})`, backgroundPosition: '50% 0%' }}
-          />
-        </button>
-      ))}
-      {lootItems.map(loot => (
-        <button
-          type="button"
-          key={loot.id}
-          className="field-loot"
-          data-loot={loot.id}
-          title={`${loot.label} · Al`}
-          aria-label={`${loot.label} · Al`}
-          style={{
-            left: `${(100 * (loot.x + 0.5)) / region.width}%`,
-            top: `${(100 * (loot.y + 0.6)) / region.height}%`,
-          }}
-          onClick={() => onWalkTo(loot.x, loot.y)}
-        >
-          <ItemIcon item={loot.ballVisual} />
-        </button>
-      ))}
+      })}
       {clues.map(clue => (
         <button type="button" key={clue.npc.id} className="field-clue" data-clue={clue.npc.id}
           title={clue.name} aria-label={clue.name + ' · İncele'}
@@ -948,11 +1020,6 @@ export const MapStage: React.FC<MapStageProps> = ({
           })}
         </div>
       )}
-
-      {/* z-90: Biome Ambience */}
-      <div className="map-ambience pointer-events-none absolute inset-0 z-[90]">
-        <MapAmbience biomeId={region.id} weather={region.biomeWeather} />
-      </div>
 
       {/* z-110: Debug Grid Overlay (?mapdebug=1 + G) */}
       {isDebugEnabled && debugGrid && (
@@ -994,24 +1061,30 @@ export const MapStage: React.FC<MapStageProps> = ({
       data-ice-tiles={iceTiles ? [...iceTiles].join(' ') : ''}
       data-event-steps={eventSteps ?? 0}
       data-wild-memory={memoryCount ?? 0}
-      style={{
-        '--night': tint?.nightAmount ?? 0,
-        '--twilight': tint?.twilight ?? 0,
-        '--map-tint': tint?.color ?? '#ffffff',
-      } as React.CSSProperties}
     >
       {world}
+      {/* İlk açık kapının varış katmanlarını ayrı karelerde kur. React geçişte aynı düğümleri kullanır. */}
+      {buffer && (
+        <div key={buffer.id} className="map-field map-buffer" aria-hidden="true" style={{
+          '--cols': buffer.width, '--rows': buffer.height, '--step-ms': `${stepMs}ms`, transform: camera(buffer, buffer.spawn),
+        } as React.CSSProperties}>
+          <Landscape key="ground" region={buffer} motion={inactive} unlocked={false} />
+          {prepared >= 2 && <TerrainProps key="canopy" region={buffer} player={buffer.spawn} motion={inactive} follower={false} visible={spawnVisible} />}
+          {prepared >= 3 && <GrassField key="grass" region={buffer} player={buffer.spawn} motion={inactive} follower={false}
+            moving={false} running={false} reduced={reduced} visible={spawnVisible} />}
+          {prepared >= 2 && <MapLighting key="light" region={buffer} tint={tint} unlocked={false} />}
+          {pier && <MapPier key="pier" region={buffer} spot={pier} />}
+        </div>
+      )}
+      <MapAmbience covered={covered} stride={stride} overview={overview} region={region} night={tint?.nightAmount ?? 0} />
+      <span ref={waveRef} aria-hidden="true" className="warp-wave" />
       <span
         className="map-tint-layer"
         aria-hidden="true"
         data-map-tint={tint?.color ?? '#ffffff'}
         data-map-tint-opacity={tint?.opacity ?? 0}
-        style={{ opacity: (tint?.opacity ?? 0) * (tint?.twilight ?? 0) }}
+        style={{ backgroundColor: tint?.color, opacity: (tint?.opacity ?? 0) * (tint?.twilight ?? 0) }}
       />
-      {/* z-95: Region Transition Flash & Title Card */}
-      {regionFlash && (
-        <div className="pointer-events-none absolute inset-0 z-[95] bg-white/75 transition-opacity duration-300" />
-      )}
       {regionBanner && (
         <div className="region-arrival pointer-events-none absolute inset-x-0 top-[16%] z-[96] flex justify-center">
           <div className="px-6 py-2.5 rounded-2xl bg-slate-950/75 backdrop-blur-md border border-white/30 text-white font-display font-bold text-lg tracking-wide shadow-2xl animate-region-title-in">

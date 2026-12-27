@@ -45,12 +45,37 @@
   pointer-events: none;
   z-index: 1;
 }
-.battle-layout .player-art { width: calc(min(49cqh, 39cqw, 266px) * var(--species-scale, 1)); }
-.battle-layout .foe-art { width: calc(min(43cqh, 35cqw, 232px) * var(--species-scale, 1)); }
+.battle-layout .player-art { width: max(min(56px, 41cqh), calc(min(49cqh, 39cqw, 266px) * var(--species-scale, 1))); }
+.battle-layout .foe-art { width: max(min(51px, 36cqh), calc(min(43cqh, 35cqw, 232px) * var(--species-scale, 1))); }
+.battle-layout .battle-actor { flex-shrink: 0; }
+.battle-layout .presence-layer { width: min(154%, 360px); height: min(154%, 360px); }
+.battle-layout .presence-layer[data-transferring] { width: 352px; height: 352px; }
+.battle-layout .presence-layer[data-status-phase]:not([data-transferring]) { top: calc(55% - var(--foot, 0%)); }
+.battle-hud .health-panel { align-self: start; }
+.battle-hud .health-details > strong { white-space: nowrap; }
+.battle-hud .health-details .shield-count { white-space: nowrap; flex: none; }
+.battle-stage [data-condition-result] > span:last-child:not(:first-child) {
+  background: #0a1126db; padding: 1px 7px; border-radius: 6px; font-size: 11px;
+}
+.battle-stage [data-condition-result=PSN] > span:first-child { color: #fff0ff; background: #692986; border-color: #da93ff; }
+.battle-stage [data-condition-result=BRN] > span:first-child { color: #fff6e1; background: #892914; border-color: #ffac52; }
+.battle-stage [data-condition-result=seed] > span:first-child { color: #efffd4; background: #245526; border-color: #beee66; }
+.battle-stage [data-condition-result=SLP] > span:first-child { color: #f1efff; background: #46398a; border-color: #abaaff; }
+.battle-stage [data-condition-result=FRZ] > span:first-child { color: #edffff; background: #065476; border-color: #7cecff; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-status=PAR]:has(.presence-layer[data-status-phase=onset]) [data-mon-scale] {
+    animation: shock-twitch 240ms ease-out;
+  }
+  @keyframes shock-twitch {
+    18%, 52% { translate: -2px 1px; }
+    35%, 69% { translate: 2px -1px; }
+  }
+}
 .battle-layout [data-battle-side] img[data-sprite-state] { image-rendering: pixelated; }
 .battle-layout .stage-info { inset-inline: var(--inset); top: 8px; }
 .battle-layout .stage-info > * { border-radius: 99px; padding: 5px 9px; font-size: 11px; }
-.battle-layout .stage-info .daylight-remaining { display: none; }
+.battle-layout .stage-info .daylight-remaining,
+.battle-field:has(.stance-slot [data-active=true]) .stage-info .stage-field-chip { display: none; }
 .battle-layout .stage-hazards { pointer-events: none; }
 .battle-layout .battle-hud {
   display: grid;
@@ -390,6 +415,7 @@
   .battle-layout .battle-hud .stance-slot button { padding: 3px 7px; font-size: 11px; min-height: 30px; }
   .battle-layout .battle-hud .stance-slot [data-active=true] > span:first-child { display: none; }
   .battle-hud .health-details { font-size: 10px; gap: 3px; }
+  .battle-hud .health-details .shield-count svg { display: block; width: 11px; height: 11px; flex: none; }
   .battle-hud .shield-count { gap: 2px; }
   .battle-hud .shield-count > span { display: none; }
   .battle-layout .skill-orb kbd { display: none; }
@@ -438,6 +464,14 @@
   .battle-layout .battle-hud .stance-slot button { min-height: 26px; }
   .battle-layout .battle-ticker { height: 32px; }
   .battle-layout .move-cards { gap: 4px; }
+  .battle-layout .move-action .skill-title .move-name { font-size: 12px; }
+  .battle-layout .move-action .skill-spec { column-gap: 4px; }
+  .battle-layout .move-card .skill-spec .move-cat-chip { padding-inline: 2px; }
+  .battle-layout .move-card .skill-spec .move-cat-chip svg { display: none; }
+  .battle-layout .move-card .skill-spec .skill-accuracy { font-size: 9px; }
+  .battle-layout .move-card .move-action .skill-title { padding-right: 20px; }
+  .battle-layout .move-card .move-action .skill-orb { width: 22px; }
+  .battle-layout .move-card .inspect-move { width: 26px; height: 26px; }
   .battle-layout .move-head .mechanic-hint { font-size: 10.5px; }
   .battle-layout .move-dock > button { height: 34px; }
   .battle-layout .move-card .move-action { gap: 1px 4px; padding: 3px 6px; }

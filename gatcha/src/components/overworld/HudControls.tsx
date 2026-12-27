@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Footprints, Hand, MessageCircle } from 'lucide-react'
+import { useI18n } from '../../i18n'
 import type { GridPoint } from './pathfinding'
 import { DELTA, type FacingDir, type Interaction } from './interactions'
 
@@ -23,11 +24,11 @@ export function InteractHint({ target, onInteract }: { target: Interaction; onIn
 }
 
 const arrows = { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight }
-const labels = { up: 'Yukarı', down: 'Aşağı', left: 'Sola', right: 'Sağa' }
 
 export const HudControls: React.FC<HudControlsProps> = ({
   playerPos, target, runToggle, onToggleRun, onSteer, onInteract,
 }) => {
+  const { t } = useI18n()
   const [stick, setStick] = useState<GridPoint | null>(null)
   const pointer = useRef<number | null>(null)
 
@@ -84,7 +85,7 @@ export const HudControls: React.FC<HudControlsProps> = ({
 
         {(Object.keys(arrows) as FacingDir[]).map(dir => {
           const Arrow = arrows[dir]
-          return <button type="button" key={dir} aria-label={labels[dir]} data-dir={dir}
+          return <button type="button" key={dir} aria-label={t(`map.dir.${dir}` as const)} data-dir={dir}
             onClick={e => {
               if (e.detail === 0) { onSteer(DELTA[dir]); onSteer(null) }
             }}>
@@ -100,7 +101,7 @@ export const HudControls: React.FC<HudControlsProps> = ({
         <button
           type="button"
           disabled={!target}
-          title={target ? `${target.name} · ${target.action}` : 'Etkileşim için yaklaş'}
+          title={target ? `${target.name} · ${target.action}` : t('map.closer')}
           onClick={onInteract}
           className="hud-interact w-11 h-11 rounded-full backdrop-blur-md border flex items-center justify-center shadow-lg bg-teal-800/95 border-white/60 text-white disabled:bg-slate-950/35 disabled:text-white/50"
         >
@@ -109,7 +110,7 @@ export const HudControls: React.FC<HudControlsProps> = ({
 
         <button
           type="button"
-          aria-pressed={runToggle} title={runToggle ? 'Koşmayı kapat' : 'Koşmayı aç'}
+          aria-pressed={runToggle} title={t(runToggle ? 'map.stopRun' : 'map.startRun')}
           onClick={(e) => {
             e.stopPropagation()
             onToggleRun()

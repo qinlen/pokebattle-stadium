@@ -11,8 +11,9 @@ import { claimPlayerGift, fetchActiveAnnouncements, fetchPlayerGifts, type GameA
 const AdminPanel = lazyWithRetry(() => import('./components/admin/AdminPanel').then(m => ({ default: m.AdminPanel })))
 const SeasonSummary = lazyWithRetry(() => import('./components/SeasonSummary').then(m => ({ default: m.SeasonSummary })))
 import { buildSeasonReport, type SeasonReport } from './utils/seasonReport'
-import { restoreCollectedLoot, type FieldLoot } from './data/fieldLoot'
-import type { BerryBush, FishingSpot } from './data/fieldExtras'
+import { restoreCollectedLoot } from './data/fieldLoot'
+import { fieldItems, refreshDrops, restoreFieldDrops, takeDrop } from './utils/fieldDrops'
+import type { FishingSpot } from './data/fieldExtras'
 import {
   applyFishingChainIvs,
   fishingTierForChain,
@@ -187,7 +188,7 @@ import {
   wildGold,
   winStreakBonus,
 } from './utils/progression'
-import { moveUnavailable, changeStages, rankedMove, STAGE_LIMIT, statusNames } from './utils/moveRules'
+import { moveUnavailable, changeStages, rankedMove, STAGE_LIMIT } from './utils/moveRules'
 import {
   DEFAULT_PLAYER_TEAM,
   ITEMS,
@@ -234,6 +235,8 @@ import type { AudioBus, AudioVolumes } from './utils/soundEngine'
 import { CAPTURE_MS, captureDuration, makeVfxEvent, type VfxEvent, type VfxKind, type VfxSide } from './types/vfx'
 import { prefetchSprite } from './utils/spriteLoader'
 import { setVfxQuality, getVfxQuality, type VfxQuality } from './utils/vfxQuality'
+import { Moment } from './components/vfx/Moment'
+import { paintFlee } from './components/vfx/flee'
 import { EXPLORED_STORAGE_KEY, explorationProgress, loadExploration, saveExploration, type ExplorationMap } from './utils/exploration'
 import { missionOf, recordPartner, restorePartner, siteAccess, siteSolved } from './utils/partner'
 import { accept, advance, claim, decline, emptyJournal, finish, offerFor, questById, quests, questStatus, reward, spendCharge, trackable, victory, walk,
@@ -338,6 +341,7 @@ const SCREEN_FX_MS = 320
 type AppScreen = 'title' | 'starter' | 'map' | 'rpg-battle' | 'free-arena'
 type SaveUpdate = Pick<PersistedRpg, 'journal' | 'inventory'> | Required<Pick<PersistedRpg, 'gacha' | 'party' | 'pcBox' | 'pokedex'>>
   | Required<Pick<PersistedRpg, 'traces' | 'trail'>>
+  | Required<Pick<PersistedRpg, 'fieldDrops' | 'party' | 'inventory' | 'berries' | 'collectedLoot'>>
   | (Required<Pick<PersistedRpg, 'traces' | 'inventory'>> & { pcBox?: PokemonInstance[] })
 
 // Serbest arena kapatıldı: savaşlar yalnız macera haritasından başlar.
@@ -430,7 +434,7 @@ function AppInner({
   const qaActive = qa.has('qa')
   const qaNumber = useCallback((key: string) => (qaActive ? Number(qa.get(key) ?? 0) : 0), [qa, qaActive])
   const [saveBlocked, setSaveBlocked] = useState(blocked)
-  const [saveError, setSaveError] = useState(false)
+  const [saveError, setSaveError] = useState<boolean | 'fieldChanged'>(false)
   const [snapshots, setSnapshots] = useState<SaveSnapshot[]>(() => loadSnapshots())
   const [explored, setExplored] = useState<ExplorationMap | null>(() => saved ? saved.exploration ?? loadExploration() : {})
   const exploration = useRef(explored)
@@ -669,6 +673,10 @@ function AppInner({
   const [watchOpen, setWatchOpen] = useState(false)
   const [defeatedNpcIds, setDefeatedNpcIds] = useState<string[]>(saved?.defeatedNpcIds || [])
   const [collectedLoot, setCollectedLoot] = useState<string[]>(() => restoreCollectedLoot(saved?.collectedLoot))
+  const [fieldDrops, setFieldDrops] = useState(() => restoreFieldDrops(saved?.fieldDrops))
+  const savedFieldRevision = useRef(fieldDrops.revision)
+  const fieldTick = useRef<(() => void) | undefined>(undefined)
+  const lastGather = useRef<typeof fieldDrops | null>(null)
   const [berries, setBerries] = useState<BerryPouch>(() => restoreBerryPouch(saved?.berries))
   const [campBuff, setCampBuff] = useState<ActiveCampBuff | null>(() => restoreCampBuff(saved?.campBuff))
   const battleMealRef = useRef<CampBuffId | null>(null)
@@ -717,9 +725,10 @@ function AppInner({
     return () => window.clearTimeout(timer)
   }, [mapBanner, screen])
   useEffect(() => { if (mapBanner) announce(mapBanner) }, [mapBanner])
+  const saveWarning = saveError === 'fieldChanged' ? t('error.fieldChanged') : t('error.saveFailed')
   useEffect(() => {
-    if (saveError) announce('Oyun kaydedilemedi. Son ilerlemen kaybolabilir.')
-  }, [saveError])
+    if (saveError) announce(saveWarning)
+  }, [saveError, saveWarning])
   const [rpgEncounter, setRpgEncounter] = useState<RpgEncounterContext | null>(null)
   const [shrineArrival, setShrineArrival] = useState<PokemonInstance | null>(null)
   const finishArrival = useCallback(() => setShrineArrival(null), [])
@@ -771,6 +780,9 @@ function AppInner({
     }
     return region
   }, [currentRegionId, badges])
+
+  const pickups = useMemo(() => fieldItems(fieldDrops, currentRegion.id, language === 'en'), [fieldDrops, currentRegion.id, language])
+  const pickupTiles = useMemo(() => [...pickups.bushes, ...pickups.loot], [pickups])
 
   const journeyDone = useMemo(() => journeyComplete(journal, badges), [journal, badges])
   const ending = useMemo(() => endingOpen ? endingSummary({
@@ -864,6 +876,7 @@ function AppInner({
       badges,
       defeatedNpcIds,
       collectedLoot,
+      fieldDrops,
       inventory,
       pokedex: pokedexDiscovery,
       trail,
@@ -902,9 +915,13 @@ function AppInner({
       try {
         const previous = localStorage.getItem(SAVE_KEY)
         const daily = update && 'gacha' in update ? update.gacha : null
-        // Eski sekme, diğer sekmenin aldığı günlük ödülü otomatik kayıtla silmesin.
+        // Eski sekme, diğer sekmenin günlük ödülünü veya toplama zamanını geri alamaz.
         const disk = previous ? JSON.parse(previous) as PersistedRpg : null
         const diskClaim = disk?.gacha?.lastDailyDate
+        if ((disk?.fieldDrops?.revision ?? 0) > savedFieldRevision.current) {
+          setSaveError('fieldChanged')
+          return false
+        }
         if ((disk?.saveId && disk.saveId !== saveId) ||
           (diskClaim && Date.parse(diskClaim) > Date.parse(gacha.lastDailyDate ?? '1970-01-01'))) {
           setSaveError(true)
@@ -913,6 +930,7 @@ function AppInner({
         const map = explored
         const fullPayload: PersistedRpg = { ...payload, ...update, exploration: map ?? undefined, playtimeMs: playtimeMs.current, cycleMs: readCycleMs() }
         localStorage.setItem(SAVE_KEY, JSON.stringify(fullPayload))
+        savedFieldRevision.current = fullPayload.fieldDrops?.revision ?? 0
         lastSavedPayloadRef.current = fullPayload
         if (cloudUser) setCloudTick((t) => t + 1)
         if (previous) setSnapshots(pushSnapshot(previous))
@@ -959,6 +977,7 @@ function AppInner({
     currentRegionId,
     defeatedNpcIds,
     collectedLoot,
+    fieldDrops,
     berries,
     campBuff,
     fishingBestChain,
@@ -1000,11 +1019,30 @@ function AppInner({
     watch,
   ])
 
+  useEffect(() => {
+    if (screen !== 'map' || saveBlocked) return
+    const tick = () => {
+      const now = Date.now()
+      const avoid: GridPoint[] = activeMarks(worldMarks, now, currentRegion.id)
+      for (const path of [trail, naturalEvent?.route]) {
+        if (path?.regionId === currentRegion.id && path.expiresAt > now) avoid.push(...path.steps)
+      }
+      const next = refreshDrops(fieldDrops, currentRegion, playtimeMs.current, playerPos, collectedLoot, avoid)
+      if (next !== fieldDrops) setFieldDrops(next)
+    }
+    tick()
+    fieldTick.current = tick
+    return () => { fieldTick.current = undefined }
+  }, [screen, saveBlocked, currentRegion, playerPos, fieldDrops, collectedLoot, worldMarks, trail, naturalEvent])
+
   // Oynanan süre yalnız görünür sekmede birikir; kayda yazılır ve F5 sonrası korunur.
   useEffect(() => {
     if (!playing) return
     const timer = window.setInterval(() => {
-      if (!document.hidden) playtimeMs.current += 1000
+      if (!document.hidden) {
+        playtimeMs.current += 1000
+        fieldTick.current?.()
+      }
     }, 1000)
     return () => window.clearInterval(timer)
   }, [playing])
@@ -1101,6 +1139,7 @@ function AppInner({
   }, [themeMode])
   const themeSwitchTimer = useRef(0)
   const [screenFx, setScreenFx] = useState<{ kind: 'to-battle' | 'to-map'; key: number; blockInput: boolean } | null>(null)
+  const [fleeFx, setFleeFx] = useState(false)
   const [opponent, setOpponent] = useState<OpponentPreset>(OPPONENT_PRESETS[0])
   const [playerTemplates, setPlayerTemplates] = useState<PokemonTemplate[]>(DEFAULT_PLAYER_TEAM)
 
@@ -1598,6 +1637,8 @@ function AppInner({
     setWatchOpen(false)
     setDefeatedNpcIds([])
     setCollectedLoot([])
+    savedFieldRevision.current = 0
+    setFieldDrops(restoreFieldDrops())
     setBerries({ ...EMPTY_BERRY_POUCH })
     setCampBuff(null)
     battleMealRef.current = null
@@ -2082,20 +2123,43 @@ function AppInner({
     )
   }, [campBuff, currentRegion, fishingChain, qa, qaActive, rpgParty, startRpgEncounter, tower.shinyCharm])
 
-  const handleHarvestBerry = useCallback((berry: BerryBush) => {
-    setRpgParty(party => party.map(mon =>
-      mon.fainted || mon.currentHp <= 0
-        ? mon
-        : { ...mon, currentHp: Math.min(mon.maxHp, mon.currentHp + Math.max(1, Math.ceil(mon.maxHp * berry.healRatio))) },
-    ))
-    setInventory(inv => ({ ...inv, [berry.item]: inv[berry.item] + 1 }))
-    setBerries(pouch => addBerry(pouch, berry.berryId, 1))
-    const pct = Math.round(berry.healRatio * 100)
-    const bDef = berryDefById(berry.berryId)
-    const message = `${berry.name} toplandı · Takım +%${pct} HP · +1 ${berry.itemLabel} · +1 ${bDef.name}`
+  const handleGather = (id: string, x: number, y: number) => {
+    if (screen !== 'map' || encounterLocked.current || lastGather.current === fieldDrops) return
+    const drop = pickupTiles.find(d => d.id === id && d.x === x && d.y === y)
+    if (!drop) return
+    const next = takeDrop(fieldDrops, drop, playtimeMs.current)
+    if (!next) return
+
+    const berry = 'berryId' in drop ? drop : null
+    const amount = 'amount' in drop ? drop.amount : 1
+    const stock = { ...inventory, [drop.item]: inventory[drop.item] + amount }
+    const history = berry || collectedLoot.includes(id) ? collectedLoot : [...collectedLoot, id]
+    const pouch = berry ? addBerry(berries, berry.berryId, 1) : berries
+    const party = berry ? rpgParty.map(mon =>
+      mon.fainted || mon.currentHp <= 0 || mon.currentHp >= mon.maxHp ? mon
+        : { ...mon, currentHp: Math.min(mon.maxHp, mon.currentHp + Math.max(1, Math.ceil(mon.maxHp * berry.healRatio))) }
+    ) : rpgParty
+
+    // Commit the timer with its reward, before accepting another tap or leaving the map.
+    if (!qaActive && !flushSave.current?.({ fieldDrops: next, party, inventory: stock, berries: pouch, collectedLoot: history })) return
+    lastGather.current = fieldDrops
+    setFieldDrops(next)
+    setCollectedLoot(history)
+    setInventory(stock)
+    setBerries(pouch)
+    setRpgParty(party)
+    soundEngine.playCatch()
+    let message: string
+    if ('berryId' in drop) {
+      const name = language === 'en' ? drop.name : berryDefById(drop.berryId).name
+      const healed = party.reduce((sum, mon, i) => sum + mon.currentHp - rpgParty[i].currentHp, 0)
+      message = `+1 ${name} · +1 ${drop.itemLabel}` + (healed ? ` · ${language === 'en' ? 'Team' : 'Takım'} +${healed} HP` : '')
+    } else {
+      message = '+' + drop.label
+      telemetry.track({ type: 'minigame_event', regionId: currentRegion.id, payload: { kind: 'field_loot', lootId: id, item: drop.item, qty: amount } })
+    }
     setMapBanner(message)
-    announce(message)
-  }, [])
+  }
 
   const completedQuestsCount = useMemo(
     () => Object.values(journal.entries).filter(e => e.finished).length,
@@ -2441,7 +2505,7 @@ function AppInner({
     if (!target) return 'Bölgedeki hedefler değişti. Yeniden seç.'
     const trace = { gift: gift && { speciesId: gift.speciesId, stat: gift.stat, ivPercent: gift.ivPercent }, supported, chance: target.chance }
     const site = missionOf(journal, currentRegion.id)
-    const avoid: GridPoint[] = [...mapInteractions(currentRegion, stories), ...activeMarks(worldMarks, now, currentRegion.id)]
+    const avoid: GridPoint[] = [...mapInteractions(currentRegion, stories, pickups), ...activeMarks(worldMarks, now, currentRegion.id)]
     if (site && journal.entries[site.id]) avoid.push(site)
     const route = planTrail(currentRegion, playerPos, { sourceId: 'trace', speciesId, period, now, length: 4, avoid })
     if (!route) return 'Burada yol yok. Açık bir alana yürüyüp tekrar dene.'
@@ -2832,7 +2896,7 @@ function AppInner({
         const time = gameTimeAt(readCycleMs())
         const profile = eventProfile(currentRegion.id)
         const candidate = !following && eventSteps.current + 1 >= EVENT_STEP_THRESHOLD
-          ? planTrail(currentRegion, { x: nx, y: ny }, { now, period: time.period }) : null
+          ? planTrail(currentRegion, { x: nx, y: ny }, { now, period: time.period, avoid: pickupTiles }) : null
         const { check, steps } = advanceEvent({
           region: currentRegion, period: time.period, steps: eventSteps.current, now,
           remainingPeriodMs: time.remainingSeconds * 1000, lastClosedAt: lastEventClosedAt.current,
@@ -2884,7 +2948,7 @@ function AppInner({
         }
         if (!following && !local && Math.random() < 0.12) {
           const period = gameTimeAt(readCycleMs()).period
-          const planned = planTrail(currentRegion, { x: nx, y: ny }, { now, period })
+          const planned = planTrail(currentRegion, { x: nx, y: ny }, { now, period, avoid: pickupTiles })
           if (planned) {
             const teamLevel = Math.max(1, ...rpgParty.filter(m => !m.fainted).map(m => m.level))
             const wildShinyMult = (campBuff ? (recipeById(campBuff.recipeId)?.shinyMultiplier ?? 1) : 1) * (tower.shinyCharm ? 2 : 1)
@@ -2909,6 +2973,7 @@ function AppInner({
       setEventSteps,
       handleHealParty,
       playerPos,
+      pickupTiles,
       triggerWildEncounter,
       trail,
       readCycleMs,
@@ -4003,7 +4068,7 @@ function AppInner({
       fTeam = fTeam.map((m, i) => i === fIdx ? fMon : m)
       setPlayerTeam(pTeam)
       setFoeTeam(fTeam)
-      spawnFloatingText(side, `-${loss} HP`, 'damage', 'Leech Seed')
+      spawnFloatingText(side, `-${loss} HP`, 'damage', 'Leech Seed', { uid: target.uid, kind: 'seed' })
       if (gain) spawnFloatingText(side === 'player' ? 'foe' : 'player', `+${gain} HP`, 'heal')
       appendLog({ turn: currentTurn, side: side === 'player' ? 'you' : 'foe', kind: 'status',
         outcome: drained.fainted ? 'faint' : undefined,
@@ -4075,13 +4140,12 @@ function AppInner({
           pMon = updated
           pTeam = pTeam.map((m, i) => (i === pIdx ? pMon : m))
           setPlayerTeam(pTeam)
-          spawnFloatingText('player', `-${chip} HP`, 'damage', statusNames[target.status])
         } else {
           fMon = updated
           fTeam = fTeam.map((m, i) => (i === fIdx ? fMon : m))
           setFoeTeam(fTeam)
-          spawnFloatingText('foe', `-${chip} HP`, 'damage', statusNames[target.status])
         }
+        if (chip > 0) spawnFloatingText(side, `-${chip} HP`, 'damage', t(`condition.${target.status}`), { uid: target.uid, kind: target.status })
         appendLog({
           turn: currentTurn,
           side: side === 'player' ? 'you' : 'foe',
@@ -4698,6 +4762,7 @@ function AppInner({
       consumeBattleMeal()
       setWinStreak(0)
       leaveWild(foeActive)
+      setFleeFx(true)
       telemetry.finishBattle({ outcome: 'flee', turns: turn, goldEarned: 0, enemySpeciesId: foeActive?.speciesId ?? null })
       setRpgParty(playerTeam.map(m => persistentForm(m, rpgParty)))
       const isOutbreakFlee = opponent.id.startsWith('outbreak-') && !outbreakResolvedRef.current
@@ -4759,6 +4824,8 @@ function AppInner({
     setWatchOpen(false)
     setDefeatedNpcIds([])
     setCollectedLoot([])
+    savedFieldRevision.current = 0
+    setFieldDrops(restoreFieldDrops())
     setBerries({ ...EMPTY_BERRY_POUCH })
     setCampBuff(null)
     battleMealRef.current = null
@@ -5107,7 +5174,7 @@ function AppInner({
         <div role="alert" className="fixed bottom-1 left-1/2 z-[200] flex w-max max-w-[95vw] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-lg bg-red-950 px-3 py-2 text-center text-xs font-bold text-white shadow-lg">
           <span>
             {saveBlocked ? t('error.saveBlocked')
-              : saveError ? t('error.saveFailed')
+              : saveError ? saveWarning
               : t('error.explorationFailed')}
           </span>
           {(saveError || saveBlocked) && (
@@ -5146,6 +5213,7 @@ function AppInner({
       {endingOpen && ending && <Suspense fallback={null}><EndingCeremony summary={ending} onClose={() => setEndingOpen(false)} /></Suspense>}
       {watchOpen && <Suspense fallback={null}><WatchModal watch={watch} onStart={startWatchBattle} onClose={() => setWatchOpen(false)} /></Suspense>}
       {/* 0. EKRAN GEÇİŞİ (320 ms iris/zoom) */}
+      {fleeFx && <Moment name="flee" duration={960} paint={paintFlee} onFinish={setFleeFx} />}
       {screenFx && (
         <div
           key={screenFx.key}
@@ -5237,19 +5305,12 @@ function AppInner({
             pcBox,
             badges,
             defeatedNpcIds,
-            collectedLoot,
-            onCollectLoot: (loot: FieldLoot) => {
-              setCollectedLoot(ids => ids.includes(loot.id) ? ids : [...ids, loot.id])
-              setInventory(inv => ({ ...inv, [loot.item]: inv[loot.item] + loot.amount }))
-              setMapBanner(`Ganimet bulundu · +${loot.label}`)
-              announce(`Ganimet bulundu: ${loot.label}`)
-              telemetry.track({ type: 'minigame_event', regionId: currentRegion.id, payload: { kind: 'field_loot', lootId: loot.id, item: loot.item, qty: loot.amount } })
-            },
+            fieldItems: pickups,
+            onGather: handleGather,
             onFishEncounter: handleFishEncounter,
             onFishChainBroken: () => setFishingChain(0),
             fishingChain,
             fishingBestChain,
-            onHarvestBerry: handleHarvestBerry,
             berries,
             campBuff,
             onCookCampRecipe: handleCookCampRecipe,

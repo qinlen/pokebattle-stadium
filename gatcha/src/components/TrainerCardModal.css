@@ -14,8 +14,12 @@
   --tcard-kicker: #b45309;
   --tcard-surface: rgba(255, 255, 255, 0.74);
   --tcard-border: rgba(180, 145, 92, 0.36);
-  width: min(640px, 100%);
-  max-height: 92vh;
+  width: min(680px, 100%);
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  max-height: min(94dvh, calc(100dvh - 24px));
+  overscroll-behavior: contain;
   overflow-y: auto;
   border-radius: 24px;
   padding: 18px 20px;
@@ -73,12 +77,51 @@
 }
 
 .tcard-head {
+  position: relative;
+  isolation: isolate;
+  color: #fff;
+  margin: -18px -20px 0;
+  padding: 20px;
+  min-height: 126px;
+  align-items: center;
+  background: #092e49;
+  border-bottom: 2px solid var(--tcard-accent);
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
   gap: 10px;
 }
-
+.tcard-landscape, .tcard-head::before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 72% 26%;
+  z-index: -2;
+  pointer-events: none;
+}
+.tcard-head::before {
+  content: "";
+  z-index: -1;
+  background: linear-gradient(95deg,#031931f5 2%,#05213cc7 38%,#082a4319 72%,#00132544),
+              linear-gradient(0deg,#0316248a,transparent 50%);
+}
+.tcard-head .tcard-kicker { color: #ffe7ab; text-transform: uppercase; letter-spacing: .13em; }
+.tcard-head .tcard-title-badge { color: #d9f3ff; opacity: 1; }
+.tcard-head .tcard-head-actions { align-self: flex-start; }
+.tcard-head :is(.tcard-close,.tcard-edit-btn,.tcard-name-form button) {
+  background: #061e39d9;
+  border-color: #e6f4ff80;
+  color: #fff;
+  flex-shrink: 0;
+}
+.tcard-head .tcard-close { width: 35px; height: 35px; }
+.tcard-head .tcard-export { color: #342210; background: linear-gradient(#fff0bb,#ffc557); border: 1px solid #fff1b8; }
+.tcard-head .tcard-avatar-btn { box-shadow: 0 0 0 3px #042035,0 0 0 5px #ffe79a99,0 6px 18px #001530b8; }
+.tcard-head .trainer-avatar { width: 78px; height: 78px; }
+.tcard-head .tcard-name-row { min-width: 0; }
+.tcard-head h2 { overflow-wrap: anywhere; text-shadow: 0 2px 3px #071825; }
+.tcard-head .tcard-name-form input { min-width: 0; width: 100%; max-width: 230px; }
 .tcard-id {
   display: flex;
   align-items: center;
@@ -132,7 +175,7 @@
 
 .tcard-head h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: clamp(20px, 4.5vw, 27px);
   font-weight: 900;
   line-height: 1.15;
 }
@@ -274,7 +317,9 @@
   font-size: 11.5px;
   font-weight: 800;
   cursor: pointer;
-  white-space: nowrap;
+  min-height: 40px;
+  line-height: 1.2;
+  min-width: 0;
 }
 
 .tcard-tabs button[aria-selected="true"] {
@@ -283,6 +328,7 @@
   border-color: var(--tcard-accent);
 }
 
+.tcard-tab-body[hidden] { display: none; }
 .tcard-tab-body {
   display: grid;
   gap: 12px;
@@ -364,7 +410,7 @@
 }
 
 .tcard-badge-slot.is-locked {
-  opacity: 0.45;
+  opacity: .7;
   cursor: default;
 }
 
@@ -608,7 +654,51 @@
   color: #ef4444;
 }
 
+.tcard-badge-slot.is-earned {
+  background: radial-gradient(ellipse at 50% 22%,color-mix(in srgb,var(--tcard-accent) 28%,var(--tcard-surface)),var(--tcard-surface) 75%);
+  overflow: hidden;
+}
+.tcard-badge-slot.is-earned::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(108deg,transparent 28%,#fffc 49%,transparent 66%);
+  transform: translateX(-125%);
+}
+.tcard-party-strip:has(.tcard-mon-chip:only-child) { grid-template-columns: 1fr; }
+.tcard-mon-chip:only-child {
+  display: flex; gap: 10px; padding: 4px 12px;
+}
+.tcard-mon-chip:only-child small { margin-left: auto; }
+.tcard-tab-body, .tcard-section, .tcard-ghost-box { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.tcard-ghost-row input { min-width: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .tcard-avatar-btn { transition: transform .18s ease; }
+  .tcard-avatar-btn:enabled:is(:hover,:focus-visible) { transform: translateY(-2px) rotate(-4deg); }
+  .tcard-badge-slot.is-earned:is(:hover,:focus-visible)::after,
+  .tcard-badge-slot.is-sparkling::after { animation: badgeGlint .62s ease-out; }
+  @keyframes badgeGlint { to { transform: translateX(125%); } }
+}
 @media (max-width: 560px) {
+  .tcard-backdrop { padding: 9px; grid-template-columns: minmax(0,1fr); }
+  .tcard-shell { padding: 10px; gap: 9px; border-radius: 18px; }
+  .tcard-head { margin: -10px -10px 0; min-height: 110px; padding: 14px; gap: 4px; }
+  .tcard-head .trainer-avatar { width: 58px; height: 58px; }
+  .tcard-head .tcard-kicker { font-size: 9px; }
+  .tcard-head-actions { gap: 5px; }
+  .tcard-head .tcard-head-actions { display: flex; flex-direction: column-reverse; align-items: flex-end; }
+  .tcard-head .tcard-export { width: 35px; height: 33px; padding: 0; font-size: 0; gap: 0; justify-content: center; }
+  .tcard-head .tcard-export svg { width: 16px; height: 16px; }
+  .tcard-head .tcard-id:has(.tcard-name-form) .tcard-avatar-btn { display: none; }
+  .tcard-id-meta, .tcard-name-form { grid-template-columns: minmax(0,1fr); min-width: 0; }
+  .tcard-tab-body { gap: 10px; }
+  .tcard-tabs { gap: 4px; }
+  .tcard-section-head { flex-wrap: wrap; }
+  .tcard-xp-row, .tcard-metrics span { font-size: 10.5px; }
+  .tcard-metrics div { padding: 7px; }
+  .tcard-ghost-row { flex-wrap: wrap; }
+  .tcard-ghost-row input { flex-basis: 100%; }
   .tcard-metrics-4,
   .tcard-perks-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

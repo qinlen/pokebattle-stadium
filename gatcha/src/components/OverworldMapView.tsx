@@ -9,6 +9,7 @@ import { lazyWithRetry } from '../utils/lazyWithRetry'
 import {
   ArrowLeftCircle, ArrowLeftRight, Monitor, Award, Heart, ShoppingBag, DoorOpen, Star,
   Cherry,
+  Clock3,
   Flame,
   BookMarked,
   CircleCheck,
@@ -65,8 +66,8 @@ import { questDestination, questTracker } from '../utils/questTracker'
 import type { Journal, JournalCommand, ShrineResult } from '../utils/adventure'
 import { FieldPanel, type FieldDetail } from './overworld/FieldPanel'
 import { localClues, stories as fieldStories, type StoryLog, type StoryStage } from '../data/fieldStories'
-import { lootForRegion, type FieldLoot } from '../data/fieldLoot'
-import { backPortalFor, berriesForRegion, fishingSpotFor, type BerryBush, type FishingSpot } from '../data/fieldExtras'
+import type { FieldItems } from '../utils/fieldDrops'
+import { backPortalFor, fishingSpotFor, type FishingSpot } from '../data/fieldExtras'
 const FishingModal = lazyWithRetry(() => import('./FishingModal').then(m => ({ default: m.FishingModal })))
 import type { ReelGrade } from '../utils/fishingChain'
 import { recipeById, type ActiveCampBuff, type BerryPouch, type CampBuffId } from '../utils/campCooking'
@@ -133,13 +134,12 @@ interface OverworldMapViewProps {
   pcBox: PokemonInstance[]
   badges: string[]
   defeatedNpcIds: string[]
-  collectedLoot?: string[]
-  onCollectLoot?: (loot: FieldLoot) => void
+  fieldItems: FieldItems
+  onGather: (id: string, x: number, y: number) => void
   onFishEncounter?: (spot: FishingSpot, grade?: ReelGrade, nextChain?: number) => void
   onFishChainBroken?: () => void
   fishingChain?: number
   fishingBestChain?: number
-  onHarvestBerry?: (berry: BerryBush) => void
   berries?: BerryPouch
   campBuff?: ActiveCampBuff | null
   onCookCampRecipe?: (recipeId: CampBuffId) => boolean
@@ -510,13 +510,12 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   pcBox,
   badges,
   defeatedNpcIds,
-  collectedLoot = [],
-  onCollectLoot,
+  fieldItems,
+  onGather,
   onFishEncounter,
   onFishChainBroken,
   fishingChain = 0,
   fishingBestChain = 0,
-  onHarvestBerry,
   berries,
   campBuff,
   onCookCampRecipe,
@@ -603,7 +602,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   const [partyDrawerOpen, setPartyDrawerOpen] = useState(false)
   const [trainersDrawerOpen, setTrainersDrawerOpen] = useState(false)
 
-  const { lang, t } = useI18n()
+  const { lang, t, formatNumber } = useI18n()
   const [regionMenu, setRegionMenu] = useState(false)
   const [outbreakNow, setOutbreakNow] = useState(() => Date.now())
   useEffect(() => {
@@ -616,10 +615,6 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   const [overview, setOverview] = useState(false)
   const [showControls, setShowControls] = useState(() => window.matchMedia('(any-pointer: coarse)').matches)
   const [conversation, setConversation] = useState<{ npc: MapNpc; visit: number; defeated: boolean } | null>(null)
-  const [harvestedBerries, setHarvestedBerries] = useState<string[]>([])
-  useEffect(() => {
-    setHarvestedBerries([])
-  }, [region.id])
   const visits = useRef(new Map<string, number>())
   const [journalOpen, setJournalOpen] = useState<boolean | string>(false)
   const [partnerOpen, setPartnerOpen] = useState(false)
@@ -629,7 +624,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   const partnerPoint = useMemo(() => site && ({
     kind: 'partner' as const, name: site.title, x: site.x, y: site.y, action: siteOpen ? 'Kestirme' : 'İncele',
   }), [site, siteOpen])
-  const tracker = useMemo(() => questTracker(journal, region.id), [journal, region.id])
+  const tracker = useMemo(() => questTracker(journal, region.id, lang === 'en'), [journal, region.id, lang])
   const { ready: deliveries, rewards } = tracker
   const [showMini, setShowMini] = useState(() => {
     const auto = !matchMedia('(max-width: 700px), (max-height: 500px)').matches
@@ -646,10 +641,15 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
   const [destination, setDestination] = useState<GridPoint | null>(null)
   const [detail, setDetail] = useState<FieldDetail | null>(null)
   const [fishingSpotOpen, setFishingSpotOpen] = useState<FishingSpot | null>(null)
-  const targets = useMemo(
-    () => mapInteractions(region, stories, collectedLoot, harvestedBerries),
-    [region, stories, collectedLoot, harvestedBerries],
-  )
+  const targets = useMemo(() => {
+    const points = mapInteractions(region, stories, fieldItems)
+    if (partnerPoint) points.push(partnerPoint)
+    if (lang === 'en') for (const point of points) {
+      if (point.kind === 'berry') point.action = 'Harvest'
+      if (point.kind === 'loot') point.action = 'Collect'
+    }
+    return points
+  }, [region, stories, fieldItems, partnerPoint, lang])
   const portal = targets.find(point => point.kind === 'portal')
   const objective = tracker.target ?? tracker.preview
   const waypoint = useMemo(() => objective && questDestination(objective, region, playerPos, targets),
@@ -730,16 +730,12 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
     playerPos,
     region,
     iceTiles,
-    stories,
-    collectedLoot,
-    harvestedBerries,
-    partnerPoint,
+    targets,
     locked: movementLocked,
     onMoveStep,
     onInteract: target => {
-      if (target.kind === 'loot') {
-        soundEngine.playCatch()
-        onCollectLoot?.(target.loot)
+      if (target.kind === 'loot' || target.kind === 'berry') {
+        onGather(target.kind === 'loot' ? target.loot.id : target.berry.id, target.x, target.y)
         return
       }
       if (target.kind === 'backPortal') {
@@ -750,12 +746,6 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
       if (target.kind === 'fishing') {
         soundEngine.playClick()
         setFishingSpotOpen(target.spot)
-        return
-      }
-      if (target.kind === 'berry') {
-        setHarvestedBerries(list => list.includes(target.berry.id) ? list : [...list, target.berry.id])
-        soundEngine.playCatch()
-        onHarvestBerry?.(target.berry)
         return
       }
       if (target.kind === 'partner') setPartnerOpen(true)
@@ -824,20 +814,20 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
     n.teamSpec.every(m => m.level <= Math.max(...ready.map(p => p.level))) &&
     trainerRewards(n, false).rewardGold >= price - inventory.gold)
   const reportTo = region.npcs.find(n => stories[n.id] === 'found')
-  const [goal, target] = !ready.length ? ['Kalp işaretinde iyileş', '.map-heal']
+  const [goal, target] = !ready.length ? [t('map.healHere'), '.map-heal']
     : trail && trail.stepIndex < trail.steps.length && trail.expiresAt > now
-    ? [`${trail.trace ? 'Numaraları izle' : 'Sarı izi izle'} · ${trail.stepIndex + 1}/${trail.steps.length} · ${Math.ceil((trail.expiresAt - now) / 1000)} sn`, '[data-trail-state="next"]']
-    : eventInfo ? [`${eventInfo.seconds} sn · ${eventInfo.text}`, '[data-event-phase]']
-    : party.some(mon => mon.currentHp <= mon.maxHp / 2) ? ['Kalp işaretinde iyileş', '.map-heal']
-    : !ballCount && inventory.gold >= price ? ['PokéMart’tan top al', 'shop']
-    : reachable ? [`${reachable.name} · +${trainerRewards(reachable, false).rewardGold} altın`, `[data-map-npc="${reachable.id}"]`]
-    : !ballCount ? [`Top için ${price - inventory.gold} altın eksik · Vahşi yen`, '.wild-search']
-    : reportTo ? [reportTo.name + ' · Bulduğunu anlat', 'report']
-    : clues.length ? [clues[0].name + ' · İpucuna git', 'clue']
-    : wildProgress === 'start' ? ['Çimlere yürü veya Ara’ya dokun', '.wild-search']
-    : wildProgress === 'seen' ? ['İlk vahşini yakala · Çantadan top at', '.wild-search']
-    : trainer ? [`${trainer.name} ile savaş`, `[data-map-npc="${trainer.id}"]`]
-    : boss && !badges.includes(region.badgeId) ? [`Rozet için ${boss.name} ile savaş`, `[data-map-npc="${boss.id}"]`]
+    ? [`${t(trail.trace ? 'map.followNumbers' : 'map.followTrail')} · ${trail.stepIndex + 1}/${trail.steps.length} · ${Math.ceil((trail.expiresAt - now) / 1000)} ${lang === 'en' ? 's' : 'sn'}`, '[data-trail-state="next"]']
+    : eventInfo ? [`${eventInfo.seconds} ${lang === 'en' ? 's' : 'sn'} · ${eventInfo.text}`, '[data-event-phase]']
+    : party.some(mon => mon.currentHp <= mon.maxHp / 2) ? [t('map.healHere'), '.map-heal']
+    : !ballCount && inventory.gold >= price ? [t('map.getBalls'), 'shop']
+    : reachable ? [`${reachable.name} · +${trainerRewards(reachable, false).rewardGold} G`, `[data-map-npc="${reachable.id}"]`]
+    : !ballCount ? [t('map.needGold', { price: price - inventory.gold }), '.wild-search']
+    : reportTo ? [reportTo.name + ' · ' + t('map.reportFind'), 'report']
+    : clues.length ? [clues[0].name + ' · ' + t('map.findClue'), 'clue']
+    : wildProgress === 'start' ? [t('map.walkSearch'), '.wild-search']
+    : wildProgress === 'seen' ? [t('map.catchFirst'), '.wild-search']
+    : trainer ? [t('map.fightTrainer', { name: trainer.name }), `[data-map-npc="${trainer.id}"]`]
+    : boss && !badges.includes(region.badgeId) ? [t('map.earnBadge', { name: boss.name }), `[data-map-npc="${boss.id}"]`]
     : [gate.goal, '.map-gate']
   const highlight = () => {
     if (target === 'report' && reportTo) return travel(reportTo)
@@ -898,8 +888,8 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
             type="button"
             onClick={onOpenAvatarPicker}
             disabled={!onOpenAvatarPicker}
-            aria-label="Avatar seç"
-            title="Avatar seç"
+            aria-label={t('map.pickAvatar')}
+            title={t('map.pickAvatar')}
             data-avatar-trigger="map"
             className="rounded-full transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-line)] disabled:cursor-default disabled:hover:scale-100"
           >
@@ -914,7 +904,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                   data-hud-trainer-level={trainerLevel}
                   onClick={onOpenTrainerCard}
                   disabled={!onOpenTrainerCard}
-                  title="Eğitmen Kartını aç"
+                  title={t('map.openTrainerCard')}
                   className="shrink-0 rounded-full bg-amber-400/90 px-1.5 py-0.5 text-[10px] font-black leading-none text-slate-950 hover:brightness-110 disabled:cursor-default"
                 >
                   Lv.{trainerLevel}
@@ -922,7 +912,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
               )}
             </div>
             <span className="inline-flex items-center gap-1 text-amber-300 text-xs font-extrabold">
-              <ItemIcon item="gold" /> {inventory.gold} G
+              <ItemIcon item="gold" /> {formatNumber(inventory.gold)} G
             </span>
             {onOpenTitleScreen && (
               <button
@@ -958,7 +948,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
             </button>
             {regionMenu && (
               <>
-                <button className="fixed inset-0 z-30 cursor-default" aria-label="Bölgeleri kapat" onClick={() => setRegionMenu(false)} />
+                <button className="fixed inset-0 z-30 cursor-default" aria-label={t('map.closeRegions')} onClick={() => setRegionMenu(false)} />
                 <div className="region-menu game-panel battle-scroll">
                   <div className="px-3 py-2 text-xs font-bold text-[var(--muted)]">{t('map.regionsTitle', { count: badges.length, total: WORLD_REGIONS.length })}</div>
                   {WORLD_REGIONS.map((reg, idx) => {
@@ -1006,18 +996,18 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
         <DaylightClock light={daylight} />
         <QuestTracker journal={journal} player={playerPos} tracker={tracker} destination={waypoint}
           onJournal={onJournal} onOpen={id => setJournalOpen(id ?? true)} onGo={travel} />
-        <nav className="game-nav" aria-label="Macera">
-          <button data-label="Günlük" className="journal-open" title="Macera günlüğü [J]" aria-label="Macera günlüğü"
-              aria-description={deliveries + ' teslim, ' + rewards + ' bekleyen ödül'} onClick={() => setJournalOpen(true)}>
+        <nav className="game-nav" aria-label={lang === 'en' ? 'Adventure' : 'Macera'}>
+          <button data-label="Günlük" className="journal-open" title={t('map.journal') + ' [J]'} aria-label={lang === 'en' ? 'Adventure journal' : 'Macera günlüğü'}
+              aria-description={lang === 'en' ? `${deliveries} ready, ${rewards} unclaimed` : `${deliveries} teslim, ${rewards} bekleyen ödül`} onClick={() => setJournalOpen(true)}>
               <JournalIcon size={18} data-pending={!!(deliveries || rewards)}/><span>{t('map.journal')}</span>
             </button>
-          <button data-label="Pokédex" aria-label="Pokédex" onClick={onOpenPokedex} title={`Pokédex [P] · ${caughtCount} yakalandı · ${seenCount} görüldü`}>
+          <button data-label="Pokédex" aria-label="Pokédex" onClick={onOpenPokedex} title={lang === 'en' ? `Pokédex [P] · ${caughtCount} caught · ${seenCount} seen` : `Pokédex [P] · ${caughtCount} yakalandı · ${seenCount} görüldü`}>
             <BookOpen /><span>{t('map.pokedex')}</span><b>{caughtCount} / {seenCount}</b>
           </button>
-          <button data-label="Çanta" aria-label="Çanta" onClick={() => onOpenBag('bag')} title={`Çanta [B] · ${ballCount} Top`}>
+          <button data-label="Çanta" aria-label={t('map.bag')} onClick={() => onOpenBag('bag')} title={`${t('map.bag')} [B] · ${ballCount} ${lang === 'en' ? 'Balls' : 'Top'}`}>
             <ItemIcon item="bag" /><span>{t('map.bag')}</span><b>{ballCount}</b>
           </button>
-          <button data-label="Menü" aria-label="Menü" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+          <button data-label="Menü" aria-label={t('map.menu')} aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
             <Menu /><span>{t('map.menu')}</span>
           </button>
         </nav>
@@ -1092,6 +1082,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
 
       <main className="world-main" data-overview={overview} data-covered={movementLocked}>
           <MapStage
+            covered={movementLocked}
             gate={gate}
             waypoint={waypoint}
             region={region}
@@ -1116,10 +1107,10 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
             now={now}
             onWalkTo={overview ? (x, y, aim) => { setOverview(false); walkTo(x, y, aim) } : walkTo}
             clues={clues}
-            lootItems={lootForRegion(region.id, collectedLoot)}
+            lootItems={fieldItems.loot}
             backPortal={backPortalFor(region.id)}
             fishingSpot={fishingSpotFor(region.id)}
-            berryBushes={berriesForRegion(region.id, harvestedBerries)}
+            berryBushes={fieldItems.bushes}
             partnerSite={site}
             siteOpen={siteOpen}
             onReadMark={mark => {
@@ -1161,12 +1152,21 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
             )}
           </MapStage>
 
+          {badges.length === 0 && tips && !movementLocked && !overview && (
+            <FirstStepsGuide
+              wildCaught={wildProgress === 'caught'}
+              talkedOrHealed={Object.keys(stories).length > 0 || Object.keys(journal.entries).length > 0}
+              defeatedTrainer={defeatedNpcIds.length >= 1}
+              onDismiss={onToggleTips}
+            />
+          )}
+
           {!overview && (
-            <aside className="field-chart" data-folded={!showMini} aria-label="Mini harita">
+            <aside className="field-chart" data-folded={!showMini} aria-label={t('map.mini')}>
               <button type="button" aria-expanded={showMini} onClick={toggleMini}
-                title={showMini ? 'Mini haritayı daralt' : 'Mini haritayı aç'}
-                aria-label={showMini ? 'Mini haritayı daralt' : 'Mini haritayı aç'}>
-                <MapIcon size={16} />{showMini && <><span>%{exploredPercent}</span><ChevronDown size={14} /></>}
+                title={t(showMini ? 'map.foldMini' : 'map.showMini')}
+                aria-label={t(showMini ? 'map.foldMini' : 'map.showMini')}>
+                <MapIcon size={16} />{showMini && <><span>{lang === 'en' ? `${exploredPercent}%` : `%${exploredPercent}`}</span><ChevronDown size={14} /></>}
               </button>
               {showMini && <div className="route-map" style={{ '--cols': region.width, '--rows': region.height } as React.CSSProperties}>
               <TileGround region={region} chart />
@@ -1183,19 +1183,21 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                   data-pin={point.kind}
                   data-gate-neighbor={point.kind === 'npc' && portal && Math.abs(point.x - portal.x) <= 1 && Math.abs(point.y - portal.y) <= 1
                     ? (point.y === portal.y ? 'side' : 'below') : undefined}
-                  title={point.name + ' · Yanına git'} aria-label={point.name + ' · Yanına git'}
+                  title={point.name + ' · ' + point.action} aria-label={point.name + ' · ' + point.action}
                   disabled={movementLocked} onClick={() => travel(point)}><Icon size={14} /></button>
               })}
               {waypoint && !targets.some(t => t.x === waypoint.x && t.y === waypoint.y) &&
-                <button type="button" data-waypoint aria-label={waypoint.name + ' · Hedefe git'} title={waypoint.name}
+                <button type="button" data-waypoint aria-label={waypoint.name + ' · ' + t('map.goObjective')} title={waypoint.name}
                   style={pinPosition(waypoint)} disabled={movementLocked} onClick={() => travel(waypoint)}><Star /></button>}
               {pathPreview.map(pt => <i key={pt.x + '-' + pt.y} style={pinPosition(pt)} />)}
-              <b ref={pin => { stride.current.pin = pin }} style={pinPosition(stride.current.position)} title="Buradasın" />
+              <b ref={pin => { stride.current.pin = pin }}
+                style={{ transform: `translate3d(${stride.current.position.x * 100}%, ${stride.current.position.y * 100}%, 0)` }}
+                title={lang === 'en' ? 'You are here' : 'Buradasın'} />
               </div>}
             </aside>
           )}
-          <div className="field-status" role="status">
-            {mapBanner && <span className="field-toast" key={mapBanner}><MoveText text={mapBanner} /></span>}
+          <div className="field-status">
+            {mapBanner && <span className="field-toast" role="status" key={mapBanner}><MoveText text={mapBanner} /></span>}
             <div className="field-chips">
               {campBuff && (() => {
                 const meal = recipeById(campBuff.recipeId)
@@ -1232,7 +1234,12 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                   : `Kota: ${rem}/${OUTBREAK_MAX_ENCOUNTERS}. Yenmek veya yakalamak zinciri büyütür (×6 Shiny ve daha yüksek Alfa şansına kadar). Kaçmak 1 hak eksiltir ve zinciri sıfırlar. Yeni sürüye kalan süre: ${outbreakCountdown}.`
                 return (
                   <button type="button" className="field-repair" onClick={onHuntOutbreak} data-outbreak-banner title={title}>
-                    🔥 {lang === 'en' ? 'Outbreak' : 'Sürü'}: {outbreak.speciesName} · {rem}/{OUTBREAK_MAX_ENCOUNTERS} (×{bonus.shinyMultiplier} Shiny{chain > 0 ? ` · ${lang === 'en' ? 'Chain' : 'Zincir'} ×${chain}` : ''}) · ⏱ {outbreakCountdown}
+                    <Flame size={15} aria-hidden="true" />
+                    <span className="outbreak-name"><span>{lang === 'en' ? 'Outbreak' : 'Sürü'} · </span>{outbreak.speciesName}</span>
+                    <b>{rem}/{OUTBREAK_MAX_ENCOUNTERS}</b>
+                    <span className="outbreak-shiny">×{bonus.shinyMultiplier} Shiny</span>
+                    {chain > 0 && <span>{lang === 'en' ? 'Chain' : 'Zincir'} ×{chain}</span>}
+                    <time><Clock3 size={12} />{outbreakCountdown}</time>
                   </button>
                 )
               })()}
@@ -1260,7 +1267,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
 
       <footer className="field-dock">
         <button type="button" className="field-tool" onClick={() => setPartyDrawerOpen(true)}
-          title="Takımı yönet [T]" aria-label="Takımı yönet">
+          title={t('map.teamManage') + ' [T]'} aria-label={t('map.teamManage')}>
           <Users size={18} /><span>{t('map.team')}</span>
         </button>
         <div className="field-party" aria-label="Takım durumu">
@@ -1280,10 +1287,10 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
           ) : null
         })()}
         <div className="field-tools">
-          <button type="button" className="field-tool" title="Bölge bilgileri" aria-label="Bölge bilgileri" onClick={() => setTrainersDrawerOpen(true)}>
+          <button type="button" className="field-tool" title={t('map.regionInfo')} aria-label={t('map.regionInfo')} onClick={() => setTrainersDrawerOpen(true)}>
             <Compass size={18} /><span>{t('map.regionBtn')}</span>
           </button>
-            <button className="map-tool" aria-pressed={overview} onClick={() => setOverview(!overview)} aria-label={overview ? 'Oyuncuyu takip et' : 'Tüm haritayı göster'} title={overview ? 'Oyuncuyu takip et [M]' : 'Tüm haritayı göster [M]'}>
+            <button className="map-tool" aria-pressed={overview} onClick={() => setOverview(!overview)} aria-label={t(overview ? 'map.follow' : 'map.overview')} title={t(overview ? 'map.follow' : 'map.overview') + ' [M]'}>
               {overview ? <LocateFixed size={19} /> : <MapIcon size={19} />}
             </button>
             <button className="wild-search disabled:opacity-50" title={t('map.searchWild')} disabled={movementLocked} onClick={onTriggerSearchWild} aria-label={t('map.searchWild')}>
@@ -1403,14 +1410,6 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
         onMovePcToParty={onMovePcToParty} onMovePartyToPc={onMovePartyToPc}
         onReleasePokemon={onReleasePokemon} />}
 
-      {badges.length === 0 && tips && !movementLocked && (
-        <FirstStepsGuide
-          wildCaught={wildProgress === 'caught'}
-          talkedOrHealed={Object.keys(stories).length > 0 || Object.keys(journal.entries).length > 0}
-          defeatedTrainer={defeatedNpcIds.length >= 1}
-          onDismiss={onToggleTips}
-        />
-      )}
     </div>
   )
 }
