@@ -24,6 +24,7 @@ import type { SaveSnapshot } from '../utils/saveHistory'
 import type { SummonPull, SummonResult } from '../utils/gachaPool'
 import type { DailySummonStatus } from '../hooks/useDailySummon'
 import type { GachaState } from '../utils/gacha'
+import type { GachaHistoryEntry } from '../utils/gachaHistory'
 import type { previewMoveOutcome } from '../utils/battleEngine'
 import type { TraceHuntProps } from './TraceHunt'
 import type { ShopKey } from '../data/shop'
@@ -60,7 +61,6 @@ export interface GlobalModalsProps {
   pokedexDiscovery: Record<string, PokedexDiscoveryStatus>
   research?: ResearchRecord
   badges: string[]
-  onTravelRegion: (regionId: string) => void
   avatarSpeciesId: string
   isRpgBattle: boolean
   rpgEncounter: RpgEncounterContext | null
@@ -82,6 +82,7 @@ export interface GlobalModalsProps {
   summonOpen: boolean
   dailySummon: DailySummonStatus
   gacha: GachaState
+  gachaHistory?: GachaHistoryEntry[]
   gachaResult: SummonResult | null
   poolSize: number
   trainerLevel?: number
@@ -233,6 +234,9 @@ export const GlobalModals: React.FC<GlobalModalsProps> = (p) => {
           summonShards={p.inventory.summonShard}
           summonOrbs={p.inventory.summonOrb}
           gacha={p.gacha}
+          gachaHistory={p.gachaHistory}
+          cloudSignedIn={Boolean(p.accountEmail)}
+          activeSlot={p.activeSlot ?? 1}
           poolSize={p.poolSize}
           lastResult={p.gachaResult}
           party={p.rpgParty}
@@ -271,7 +275,6 @@ export const GlobalModals: React.FC<GlobalModalsProps> = (p) => {
           isRpgMode={p.screen === 'map' || p.screen === 'rpg-battle'}
           arenaEnabled={p.arenaEnabled}
           badges={p.badges}
-          onTravelRegion={(regionId) => { p.onClosePokedex(); p.onTravelRegion(regionId) }}
           onClose={p.onClosePokedex}
           onApplyTeams={p.onApplyTeams}
         />

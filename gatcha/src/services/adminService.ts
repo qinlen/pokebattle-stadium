@@ -1,4 +1,5 @@
 import type { InventoryState } from '../types/rpg'
+import type { AnnouncementCategory, AnnouncementSeverity } from './liveOps'
 import { isCloudConfigured, supabase } from './supabaseClient'
 
 export interface AdminAccessResult {
@@ -32,6 +33,7 @@ export interface AdminOverviewData {
     totalProfiles: number
     totalSlots: number
     flaggedSlots: number
+    livePlayers15m?: number
     dau: number
     wau: number
     mau: number
@@ -42,10 +44,16 @@ export interface AdminOverviewData {
     battlesTotal: number
     catchesTotal: number
     gachaPulls: number
+    totalGachaLogs?: number
+    gachaLegendaryTotal?: number
+    gachaShinyTotal?: number
     questsCompleted: number
+    totalEventsAllTime?: number
+    totalRegionTravels?: number
     errors24h: number
     anticheat24h: number
     activeAnnouncements: number
+    scheduledAnnouncements?: number
   }
   daily: AdminDailyRow[]
   funnel: {
@@ -61,11 +69,13 @@ export interface AdminOverviewData {
     devices: Record<string, number>
     languages: Record<string, number>
     themes: Record<string, number>
+    versions?: Record<string, number>
   }
   storage: {
     rawEvents: number
     sessions: number
     economyLedger: number
+    gachaLogs?: number
     dbSizeMb: number
   }
 }
@@ -82,11 +92,19 @@ export interface AdminPlayerSummary {
   max_trainer_level: number
   max_badges: number
   total_playtime_ms: number
+  total_gold?: number
+  caught_count?: number
+  last_region?: string | null
   is_flagged: boolean
   trainer_names: string[]
   last_save_at: string | null
   session_count: number
   last_seen_at: string | null
+  app_version?: string | null
+  device_type?: string | null
+  event_count?: number
+  gacha_pull_count?: number
+  gacha_shiny_count?: number
   anticheat_count: number
   is_admin: boolean
 }
@@ -112,8 +130,46 @@ export interface AdminPlayerDetailSlot {
   questsCompleted: number
   defeatedTrainers: number
   pcCount: number
+  masteryCount?: number
+  claimedMilestonesCount?: number
   party: Array<{ speciesId: string; name: string; level: number; shiny: boolean; moves: string[] }>
   topPc: Array<{ speciesId: string; name: string; level: number; shiny: boolean }>
+}
+
+export interface AdminPlayerSession {
+  session_id: string
+  slot: number | null
+  app_version: string
+  device_type: string
+  language: string
+  theme: string
+  started_at: string
+  last_seen_at: string
+  duration_sec: number
+  screen_secs: Record<string, number>
+}
+
+export interface AdminGachaLogEntry {
+  id: number
+  created_at: string
+  user_id?: string
+  username?: string
+  email?: string
+  slot: number
+  pull_seq: number
+  banner: 'daily' | 'gold' | 'crystal' | 'orb'
+  payment: 'gold' | 'crystal' | 'orb'
+  is_daily: boolean
+  batch_size: number
+  species_id: string
+  rarity: string
+  shiny: boolean
+  guaranteed: boolean
+  pity_before: number
+  pity_after: number
+  pinned_type: string | null
+  ivs: Record<string, number>
+  iv_percent: number
 }
 
 export interface AdminPlayerDetail {
@@ -129,12 +185,82 @@ export interface AdminPlayerDetail {
     theme: string
     sessions_count: number
     total_session_sec: number
+    total_events?: number
+    total_gacha_pulls?: number
   }
   slots: AdminPlayerDetailSlot[]
-  events: Array<{ id: number; created_at: string; slot: number | null; event_type: string; region_id: string | null; species_id: string | null; payload: Record<string, unknown> }>
-  ledger: Array<{ id: number; created_at: string; slot: number; action: string; delta_gold: number; payload: Record<string, unknown> }>
+  sessions?: AdminPlayerSession[]
+  events: Array<{
+    id: number
+    created_at: string
+    slot: number | null
+    session_id?: string
+    event_type: string
+    region_id: string | null
+    species_id: string | null
+    payload: Record<string, unknown>
+  }>
+  ledger: Array<{
+    id: number
+    created_at: string
+    slot: number
+    action: string
+    delta_gold: number
+    payload: Record<string, unknown>
+  }>
+  gachaSummary?: {
+    totalPulls: number
+    legendaryCount: number
+    epicCount: number
+    rareCount: number
+    shinyCount: number
+    guaranteedCount: number
+    dailyCount: number
+    goldCount: number
+    crystalCount: number
+    orbCount: number
+    avgIvPct: number
+  }
+  gachaLogs?: AdminGachaLogEntry[]
   anticheat: Array<{ id: number; created_at: string; slot: number; severity: string; code: string; details: Record<string, unknown> }>
   gifts: Array<{ id: string; slot: number | null; title: string; message: string; rewards: Record<string, number>; created_at: string; claimed_at: string | null; claimed_slot: number | null }>
+}
+
+export interface AdminUserLogEntry {
+  id: number
+  created_at: string
+  user_id: string | null
+  guest_id: string | null
+  is_guest: boolean
+  username: string
+  email: string | null
+  slot: number | null
+  session_id: string
+  event_type: string
+  region_id: string | null
+  species_id: string | null
+  payload: Record<string, unknown>
+}
+
+export interface AdminUserLogsData {
+  total: number
+  typeCounts: Record<string, number>
+  logs: AdminUserLogEntry[]
+}
+
+export interface AdminGachaLogsData {
+  total: number
+  summary: {
+    totalPulls: number
+    legendaryCount: number
+    epicCount: number
+    rareCount: number
+    shinyCount: number
+    guaranteedCount: number
+    avgIvPct: number
+    byBanner: Record<'daily' | 'gold' | 'crystal' | 'orb', number>
+  }
+  logs: AdminGachaLogEntry[]
 }
 
 export interface AdminPokemonSkillsData {
@@ -244,9 +370,12 @@ export interface AdminEconomyGachaData {
     orbPulls: number
     tenPullPacks: number
     goldSpent: number
+    avgIvPct?: number
+    shinyPulls?: number
   }
   rarityDist: Record<string, { count: number; shiny: number }>
   pinnedDist: Array<{ pinned_type: string; cnt: number }>
+  topPulled?: Array<{ species_id: string; rarity: string; cnt: number; shiny_cnt: number }>
   shopLedger: Array<{ action: string; item_key: string; tx_count: number; qty_total: number; net_gold: number }>
   wealth: {
     avgGold: number
@@ -270,11 +399,31 @@ export interface AdminQuestsWorldData {
   }
 }
 
+export interface AdminAnnouncementRow {
+  id: string
+  title_tr: string
+  body_tr: string
+  title_en: string
+  body_en: string
+  severity: AnnouncementSeverity
+  category?: AnnouncementCategory
+  is_active: boolean
+  is_pinned?: boolean
+  show_countdown?: boolean
+  preview_before_start?: boolean
+  show_on_title?: boolean
+  show_in_game?: boolean
+  starts_at: string
+  ends_at: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface AdminSecurityHealthData {
   anticheat: Array<{ id: number; user_id: string; username: string; slot: number; severity: string; code: string; details: Record<string, unknown>; created_at: string }>
   errors: Array<{ id: number; created_at: string; user_id: string | null; guest_id: string | null; is_guest: boolean; slot: number | null; payload: Record<string, unknown> }>
   audit: Array<{ id: number; actor_user_id: string | null; actor_email: string | null; action: string; allowed: boolean; target_user_id: string | null; details: Record<string, unknown>; created_at: string }>
-  announcements: Array<{ id: string; title_tr: string; body_tr: string; title_en: string; body_en: string; severity: 'info' | 'event' | 'warning' | 'maintenance'; is_active: boolean; starts_at: string; ends_at: string | null; created_at: string; updated_at: string }>
+  announcements: AdminAnnouncementRow[]
   gifts: Array<{ id: string; user_id: string; username: string; slot: number | null; title: string; message: string; rewards: Record<string, number>; created_at: string; claimed_at: string | null; claimed_slot: number | null }>
 }
 
@@ -317,6 +466,46 @@ export const fetchAdminPlayers = (search = '', filter = 'all', limit = 50, offse
 
 export const fetchAdminPlayerDetail = (userId: string) =>
   callAdminRpc<AdminPlayerDetail>('rpc_admin_player_detail', { p_user_id: userId })
+
+export const fetchAdminUserLogs = (opts: {
+  userId?: string | null
+  eventType?: string
+  search?: string
+  slot?: number | null
+  days?: number
+  limit?: number
+  offset?: number
+} = {}) =>
+  callAdminRpc<AdminUserLogsData>('rpc_admin_user_logs', {
+    p_user_id: opts.userId ?? null,
+    p_event_type: opts.eventType ?? '',
+    p_search: opts.search ?? '',
+    p_slot: opts.slot ?? null,
+    p_days: opts.days ?? 30,
+    p_limit: opts.limit ?? 80,
+    p_offset: opts.offset ?? 0,
+  })
+
+export const fetchAdminGachaLogs = (opts: {
+  userId?: string | null
+  banner?: string
+  rarity?: string
+  shinyOnly?: boolean
+  search?: string
+  days?: number
+  limit?: number
+  offset?: number
+} = {}) =>
+  callAdminRpc<AdminGachaLogsData>('rpc_admin_gacha_logs', {
+    p_user_id: opts.userId ?? null,
+    p_banner: opts.banner ?? 'all',
+    p_rarity: opts.rarity ?? 'all',
+    p_shiny_only: Boolean(opts.shinyOnly),
+    p_search: opts.search ?? '',
+    p_days: opts.days ?? 30,
+    p_limit: opts.limit ?? 80,
+    p_offset: opts.offset ?? 0,
+  })
 
 export const fetchAdminPokemonAndSkills = (speciesFilter = '') =>
   callAdminRpc<AdminPokemonSkillsData>('rpc_admin_pokemon_and_skills', { p_species_filter: speciesFilter })
@@ -362,8 +551,15 @@ export const adminUpsertAnnouncement = (params: {
   bodyTr: string
   titleEn?: string
   bodyEn?: string
-  severity: 'info' | 'event' | 'warning' | 'maintenance'
+  severity: AnnouncementSeverity
+  category?: AnnouncementCategory
   isActive: boolean
+  isPinned?: boolean
+  showCountdown?: boolean
+  previewBeforeStart?: boolean
+  showOnTitle?: boolean
+  showInGame?: boolean
+  startsAt?: string | null
   endsAt?: string | null
 }) =>
   callAdminRpc<{ ok: boolean; id?: string; error?: string }>('rpc_admin_upsert_announcement', {
@@ -374,7 +570,14 @@ export const adminUpsertAnnouncement = (params: {
     p_body_en: params.bodyEn ?? '',
     p_severity: params.severity,
     p_is_active: params.isActive,
+    p_starts_at: params.startsAt ?? null,
     p_ends_at: params.endsAt ?? null,
+    p_category: params.category ?? 'general',
+    p_is_pinned: params.isPinned ?? false,
+    p_show_countdown: params.showCountdown ?? true,
+    p_preview_before_start: params.previewBeforeStart ?? false,
+    p_show_on_title: params.showOnTitle ?? true,
+    p_show_in_game: params.showInGame ?? true,
   })
 
 export const adminDeleteAnnouncement = (id: string) =>

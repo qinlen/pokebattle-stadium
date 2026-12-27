@@ -4,7 +4,7 @@ import { Altar } from './AdventureArt'
 import { ItemIcon } from './ItemIcon'
 import React, { useState } from 'react'
 import type { DailySummonStatus } from '../hooks/useDailySummon'
-import { Check, Clock3, Combine, Sparkles, X } from 'lucide-react'
+import { Check, Clock3, Combine, History, Sparkles, X } from 'lucide-react'
 import { typeNames } from '../data/typeChart'
 import type { PokemonInstance, PokemonType } from '../types/battle'
 import {
@@ -23,6 +23,9 @@ import { speciesTier, type SummonPull, type SummonResult } from '../utils/gachaP
 import { SUMMON_SHARDS_PER_ORB, canCraftSummonOrb, maxCraftableOrbs } from '../utils/summonShards'
 import { SummonReveal, SummonSummary } from './SummonReveal'
 import { SummonOdds } from './SummonOdds'
+import { SummonHistoryModal } from './SummonHistoryModal'
+import type { GachaHistoryEntry } from '../utils/gachaHistory'
+import type { SaveSlotNumber } from '../services/cloudSave'
 import { IndividualOdds } from './RarityBadge'
 import { IndividualSummary } from './IndividualSummary'
 import { SummonFocus } from './SummonFocus'
@@ -37,6 +40,9 @@ interface SummonModalProps {
   summonShards?: number
   summonOrbs?: number
   gacha: GachaState
+  gachaHistory?: GachaHistoryEntry[]
+  cloudSignedIn?: boolean
+  activeSlot?: SaveSlotNumber
   poolSize: number
   lastResult: SummonResult | null
   party: PokemonInstance[]
@@ -56,6 +62,9 @@ export const SummonModal: React.FC<SummonModalProps> = ({
   summonShards = 0,
   summonOrbs = 0,
   gacha,
+  gachaHistory = [],
+  cloudSignedIn = false,
+  activeSlot = 1,
   poolSize,
   lastResult,
   party,
@@ -74,6 +83,7 @@ export const SummonModal: React.FC<SummonModalProps> = ({
   const [index, setIndex] = useState(-1)
   const [showResult, setShowResult] = useState(false)
   const [showOdds, setShowOdds] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [claimError, setClaimError] = useState(false)
   const pulling = React.useRef(false)
   const content = React.useRef<HTMLDivElement>(null)
@@ -137,6 +147,20 @@ export const SummonModal: React.FC<SummonModalProps> = ({
           <span title={t('summon.walletShard')} data-wallet-shard={summonShards}><ItemIcon item="summonShard" />{summonShards}<span className="sr-only"> {t('summon.unitShard')}</span></span>
           <span title={t('summon.walletOrb')} data-wallet-orb={summonOrbs}><ItemIcon item="summonOrb" />{summonOrbs}<span className="sr-only"> {t('summon.unitOrb')}</span></span>
         </div>
+        <button
+          type="button"
+          data-summon-history-btn
+          className="summon-history-btn"
+          disabled={pending}
+          onClick={() => setHistoryOpen(true)}
+          title={t('summon.historyTitle')}
+        >
+          <History size={15} aria-hidden="true" />
+          <span>{t('summon.historyBtn')}</span>
+          {(gacha.pulls > 0 || gachaHistory.length > 0) && (
+            <b>{Math.max(gacha.pulls, gachaHistory.length)}</b>
+          )}
+        </button>
         <button data-back type="button" aria-label={t('common.close')} className="summon-close" disabled={pending} onClick={onClose}><X size={18}/></button>
       </header>
       {batch && current && <SummonReveal key={index} source={revealSource} variant={banner === 'daily' ? 'emerald' : orb ? 'orb' : undefined} mon={current.mon} trial={batch.trial} position={index + 1}
@@ -288,5 +312,13 @@ export const SummonModal: React.FC<SummonModalProps> = ({
         <SummonOdds gacha={gacha} payment={payment} />
       </div>
     </div>
+    <SummonHistoryModal
+      open={historyOpen}
+      gacha={gacha}
+      localHistory={gachaHistory}
+      cloudSignedIn={cloudSignedIn}
+      activeSlot={activeSlot}
+      onClose={() => setHistoryOpen(false)}
+    />
   </div>
 }

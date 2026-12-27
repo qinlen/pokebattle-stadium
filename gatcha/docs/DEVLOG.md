@@ -1472,3 +1472,69 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 
 - **Neydi → Ne oldu** — [Canlı oyunun](https://qinlen.github.io/) v0.57 sürümünden v0.63’e geçişi için açılış ekranı ve otomatik güncelleme bildirimi aynı sürüm numarasına alındı. Üretim paketi `v0.63-d6a6e406`.
 - Harita doğrulaması artık hem depo kökünden hem oyun klasöründen çalışıyor. Altı harita, 856 test, TypeScript, ESLint ve üretim derlemesi geçti.
+
+
+---
+
+## v0.64 — Giriş Menüsü Rework, Genshin Tarzı Çağrı Geçmişi, Yalnız Warp Geçişi & Admin Paneli v2 (27.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* Giriş ekranı yalnızca sade hesap girişi ve maskot vitrini sunuyordu; canlı duyuru paneli veya sürüm bazlı güncelleme arşivi yoktu. Çağırma sunağında geçmiş çekilişlerin listelendiği bir geçmiş tablosu bulunmuyor, sunucuda gacha çekilişleri ayrı bir tabloda saklanmıyordu. Oyuncular haritadaki bölge açılır menüsünden ve Pokédex yaşam alanı sekmesinden doğrudan diğer bölgelere ışınlanabiliyordu. Admin Panelinde yalnızca sınırlı telemetri ve basit süresiz duyuru ekleme vardı; kullanıcı aksiyon logları, tüm gacha kayıtları ve zamanlı/süreli duyuru yönetimi yoktu.
+  - *Ne oldu:*
+    - **Supabase Veritabanı & RPC v2 (`0007_admin_v2_gacha_logs_announcements.sql`, canlı proje `pnviwvtxjaywboyfodxl`):**
+      - `public.gacha_pull_logs` tablosu (sıkı RLS: yalnızca kendi kayıtlarını okuma, bileşik indeksler) oluşturuldu ve mevcut `economy_ledger` kayıtlarından **142 geçmiş çekiliş** (9 Efsanevi, 1 Shiny, 4 banner) kayıpsız aktarıldı.
+      - `rpc_gacha_pull` her gerçek çekilişi `gacha_pull_logs` tablosuna kaydedip `pull_logs` döndürecek şekilde güncellendi; oyuncu geçmişi için `SECURITY INVOKER` `rpc_get_gacha_history` eklendi.
+      - `public.game_announcements` tablosuna kategori (`general/event/update/maintenance/reward`), sabitleme (`is_pinned`), canlı geri sayım (`show_countdown`), başlamadan önce "yaklaşan" önizleme (`preview_before_start`), giriş ekranı / oyun içi görünürlük (`show_on_title`, `show_in_game`), zamanlı başlangıç (`starts_at`) ve otomatik bitiş (`ends_at`) eklendi; `rpc_admin_upsert_announcement` güncellendi.
+      - `rpc_ingest_telemetry` izin listesi 11 yeni kullanıcı aksiyon loguyla genişletildi (`auth_event`, `region_travel`, `heal_camp`, `team_action`, `tower_event`, `watch_event`, `outbreak_event`, `secret_shrine_claimed`, `orb_craft`, `gift_claimed`, `settings_changed`).
+      - Yeni `rpc_admin_user_logs` ve `rpc_admin_gacha_logs` ile zenginleştirilmiş `rpc_admin_overview`, `rpc_admin_players`, `rpc_admin_player_detail`, `rpc_admin_economy_gacha` ve `rpc_admin_security_health` canlıya alındı (tüm admin ve ekonomi RPC'lerinde `anon` erişimi kapalı).
+    - **Genshin Tarzı Çağrı Geçmişi (`SummonHistoryModal.tsx`, `SummonHistoryModal.css`, `gachaHistory.ts`):**
+      - Çağırma Sunağı üst çubuğuna **Geçmiş** düğmesi eklendi; tek tıkla açılan modal tüm gerçek çağrıları **en yeniden eskiye** doğru sıralar.
+      - 5 özet kartı, banner sekmeleri (`Tümü / Günlük / Altın / Kristal / Özel Küre`), nadirlik ve Shiny filtreleri, tıklayınca açılan 6-IV + Kader İpliği detayı ve 10'arlı sayfalama eklendi.
+      - Masaüstünde sabit kolonlu tablo (`table-layout: fixed`), mobilde (`≤ 680px`) uyarlanabilir kart görünümü ile `360px`–`1366px` arası **0 px yatay taşma ve 0 kırpılmış hücre** sağlandı.
+    - **Yalnız Warp Geçişi (`OverworldMapView.tsx`, `PokedexModal.tsx`, `App.tsx`):**
+      - Harita üstündeki bölge açılır menüsü salt-okunur durum listesine çevrildi (rozetler, aktif Sürü Akını ve Gezgin Efsanevi bilgisi korunur; `"Bölgeler arası geçiş yalnız haritadaki Warp geçitlerinden yapılır."` uyarısı eklendi).
+      - Pokédex yaşam alanındaki doğrudan bölgeye ışınlanma düğmesi kaldırılarak `"Açık · Warp ile git"` göstergesine çevrildi; `travelToRegion` yalnızca harita `portal` / `back_portal` geçitlerinden geçişe izin verir.
+    - **Giriş Menüsü Rework, Canlı Duyuru Paneli & Sürüm Arşivi (`TitleScreen.tsx`, `TitleScreen.css`, `LiveOpsBar.tsx`, `src/data/changelog.ts`):**
+      - İki sütunlu akıcı Pokémon RPG başlangıç ekranı (Pastel & Cyber temalar, etkileşimli başlangıç maskotları, şifre göster/gizle, 3 bulut slotu).
+      - **Duyurular Paneli:** Zamanlı (`"X saat kaldı"` + ilerleme çubuğu) ve ileri tarihli yaklaşan (`"X saat sonra başlıyor"`) duyuruları kategori ve sabit rozetiyle canlı geri sayımla gösterir; açık modal varken oyun içi duyuru bandı modal başlığını kapatmaz.
+      - **Güncellemeler & Sürüm Arşivi:** İlk açılışta **yalnızca son 5 güncelleme (`v0.64`–`v0.60`)** görünür; **Sürüm seç** açılır listesi ve **Tüm Sürümler (65)** arşiv modalı ile `v0.1`'den `v0.64`'e kadar tüm geçmiş sürümlere anında erişilebilir.
+    - **Gelişmiş Admin Paneli v2 (`AdminPanel.tsx`, `AdminLogsTab.tsx`, `AdminGachaLogsTab.tsx`, `AdminAnnouncementStudio.tsx`):**
+      - **Kullanıcı Logları** ve **Gacha Logları** sekmeleri (arama, olay/banner/nadirlik/Shiny filtreleri, satır içi JSON detayı, sayfalama, CSV/JSON dışa aktarma) eklendi.
+      - **Oyuncu Röntgeni** 5 alt sekmeye bölündü: *Slotlar & Takım*, *Oturumlar*, *Tüm Logları*, *Gacha Geçmişi*, *Hediye & Defter & AC*.
+      - **Zamanlı & Süreli Duyuru Stüdyosu:** Hemen yayınla / zamanlı başlangıç, hazır süre şablonları (`Süresiz`, `1s`, `6s`, `24s`, `3g`, `7g`, `Özel Tarih`), düzenleme, duraklatma/aktifleştirme ve **Canlı Oyuncu Önizleme** kartı eklendi.
+- **Önemli notlar:**
+  - Kayıt uyumluluğu korundu (`SAVE_SCHEMA_VERSION = 3`, opsiyonel `gachaHistory` alanı geriye dönük tam uyumlu).
+  - TR/EN çeviri eşliği (`tr.ts` & `en.ts`) ve `APP_VERSION = 'v0.64'` güncellendi.
+  - Doğrulama:
+    - `npm run check` (`tsc --noEmit`, `eslint .` 0 hata / 0 uyarı, tüm Vitest testleri — yeni `gachaHistory.test.ts`, `liveOps.test.ts`, `changelog.test.ts` dahil) ve `npm run build` geçti.
+    - Supabase canlı `get_advisors` (`security` & `performance`) temiz; 142 geçmiş gacha kaydı doğrulandı.
+    - Playwright (`scripts/v064-full-verify.mjs`, `v053-admin-telemetry-check.mjs`, `release-auth-check.mjs`): tümü **`ok: true`**, `consoleErrors: []`, `pageErrors: []`, `0 px` taşma (`1366×840`, `1024×768`, `390×844`, `360×740`), çağrı geçmişi tablosunda `0` kırpılmış hücre.
+- **Görseller:**
+
+![Yenilenen Giriş Ekranı & Canlı Duyuru Paneli — Pastel (v0.64)](devlog-assets/v0.64/title-rework-pastel.png)
+
+![Yenilenen Giriş Ekranı & Canlı Duyuru Paneli — Cyber (v0.64)](devlog-assets/v0.64/title-rework-cyber.png)
+
+![Giriş Ekranı · İlk 5 Güncelleme & Sürüm Seçici — Cyber (v0.64)](devlog-assets/v0.64/title-updates-five-cyber.png)
+
+![Giriş Ekranı · Tüm Sürümler Arşivi (v0.1–v0.64) (v0.64)](devlog-assets/v0.64/title-changelog-archive-cyber.png)
+
+![Yenilenen Giriş Ekranı — Mobil 390×844 (v0.64)](devlog-assets/v0.64/title-rework-mobile.png)
+
+![Genshin Tarzı Çağrı Geçmişi · Masaüstü (v0.64)](devlog-assets/v0.64/summon-history-desktop-pastel.png)
+
+![Genshin Tarzı Çağrı Geçmişi · Mobil 390×844 (v0.64)](devlog-assets/v0.64/summon-history-mobile.png)
+
+![Harita Bölge Menüsü · Yalnız Warp Geçişi (v0.64)](devlog-assets/v0.64/map-warp-only-region-menu.png)
+
+![Admin Paneli v2 · Genel Bakış — Cyber (v0.64)](devlog-assets/v0.64/admin-overview-v2-cyber.png)
+
+![Admin Paneli v2 · Oyuncu Röntgeni Gacha Geçmişi (v0.64)](devlog-assets/v0.64/admin-player-xray-gacha-cyber.png)
+
+![Admin Paneli v2 · Tüm Kullanıcı Logları & JSON Detay (v0.64)](devlog-assets/v0.64/admin-user-logs-cyber.png)
+
+![Admin Paneli v2 · Tüm Gacha Logları (v0.64)](devlog-assets/v0.64/admin-gacha-logs-cyber.png)
+
+![Admin Paneli v2 · Zamanlı & Süreli Duyuru Stüdyosu — Pastel (v0.64)](devlog-assets/v0.64/admin-announcement-studio-pastel.png)
+
+![Admin Paneli v2 · Mobil 390×844 (v0.64)](devlog-assets/v0.64/admin-v2-mobile.png)

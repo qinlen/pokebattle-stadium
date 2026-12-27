@@ -3,13 +3,16 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  Clock,
   Coins,
   Compass,
   Download,
+  FileText,
   Flag,
   Gift,
   Lock,
-  Megaphone,
   Moon,
   RefreshCw,
   Search,
@@ -25,36 +28,53 @@ import {
 import type { ThemeMode } from '../../types/battle'
 import type { InventoryState } from '../../types/rpg'
 import {
-  adminDeleteAnnouncement,
   adminPurgeOldTelemetry,
   adminSendGift,
   adminSetSlotFlag,
-  adminUpsertAnnouncement,
   checkAdminAccess,
   downloadExportFile,
   fetchAdminBattlesDropsBalls,
   fetchAdminEconomyGacha,
+  fetchAdminGachaLogs,
   fetchAdminOverview,
   fetchAdminPlayerDetail,
   fetchAdminPlayers,
   fetchAdminPokemonAndSkills,
   fetchAdminQuestsWorld,
   fetchAdminSecurityHealth,
+  fetchAdminUserLogs,
   rowsToCsv,
   type AdminAccessResult,
   type AdminBattlesDropsData,
   type AdminEconomyGachaData,
+  type AdminGachaLogsData,
   type AdminOverviewData,
   type AdminPlayerDetail,
   type AdminPlayerSummary,
   type AdminPokemonSkillsData,
   type AdminQuestsWorldData,
   type AdminSecurityHealthData,
+  type AdminUserLogsData,
 } from '../../services/adminService'
 import { PokemonSprite } from '../PokemonSprite'
+import { AdminLogsTab, EVENT_TYPE_LABELS } from './AdminLogsTab'
+import { AdminGachaLogsTab } from './AdminGachaLogsTab'
+import { AdminAnnouncementStudio } from './AdminAnnouncementStudio'
 import './AdminPanel.css'
 
-type AdminTab = 'overview' | 'players' | 'pokemon' | 'skills' | 'battles' | 'economy' | 'quests' | 'liveops'
+type AdminTab =
+  | 'overview'
+  | 'players'
+  | 'logs'
+  | 'gacha'
+  | 'pokemon'
+  | 'skills'
+  | 'battles'
+  | 'economy'
+  | 'quests'
+  | 'liveops'
+
+type PlayerDetailSubTab = 'slots' | 'sessions' | 'logs' | 'gacha' | 'moderation'
 
 export interface AdminPanelProps {
   themeMode: ThemeMode
@@ -87,13 +107,17 @@ function pct(part: number, total: number): string {
 const TAB_ITEMS: Array<{ id: AdminTab; label: string; icon: typeof Activity }> = [
   { id: 'overview', label: 'Genel Bakış', icon: Activity },
   { id: 'players', label: 'Oyuncular', icon: Users },
+  { id: 'logs', label: 'Kullanıcı Logları', icon: FileText },
+  { id: 'gacha', label: 'Gacha Logları', icon: Sparkles },
   { id: 'pokemon', label: 'Pokémon', icon: Sparkles },
   { id: 'skills', label: 'Skiller', icon: Zap },
   { id: 'battles', label: 'Savaş & Top & Drop', icon: Swords },
-  { id: 'economy', label: 'Gacha & Ekonomi', icon: Coins },
+  { id: 'economy', label: 'Ekonomi', icon: Coins },
   { id: 'quests', label: 'Görev & Dünya', icon: Compass },
   { id: 'liveops', label: 'Güvenlik & Duyuru', icon: Shield },
 ]
+
+const PAGE_SIZE = 50
 
 export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onExit }: AdminPanelProps) {
   const [access, setAccess] = useState<AdminAccessResult | null>(null)
@@ -115,7 +139,25 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
   const [playerSearch, setPlayerSearch] = useState('')
   const [playerFilter, setPlayerFilter] = useState<'all' | 'active7d' | 'flagged' | 'nosave'>('all')
   const [selectedPlayer, setSelectedPlayer] = useState<AdminPlayerDetail | null>(null)
+  const [playerSubTab, setPlayerSubTab] = useState<PlayerDetailSubTab>('slots')
+  const [playerLogFilter, setPlayerLogFilter] = useState('')
+  const [expandedPlayerEventId, setExpandedPlayerEventId] = useState<number | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
+
+  // User Logs Tab state
+  const [userLogsData, setUserLogsData] = useState<AdminUserLogsData | null>(null)
+  const [logsSearch, setLogsSearch] = useState('')
+  const [logsEventType, setLogsEventType] = useState('')
+  const [logsSlot, setLogsSlot] = useState('all')
+  const [logsPage, setLogsPage] = useState(0)
+
+  // Gacha Logs Tab state
+  const [gachaLogsData, setGachaLogsData] = useState<AdminGachaLogsData | null>(null)
+  const [gachaBanner, setGachaBanner] = useState('all')
+  const [gachaRarity, setGachaRarity] = useState('all')
+  const [gachaShinyOnly, setGachaShinyOnly] = useState(false)
+  const [gachaSearch, setGachaSearch] = useState('')
+  const [gachaPage, setGachaPage] = useState(0)
 
   const [pokeSkills, setPokeSkills] = useState<AdminPokemonSkillsData | null>(null)
   const [speciesFilter, setSpeciesFilter] = useState('')
@@ -135,14 +177,6 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
   const [giftShard, setGiftShard] = useState(0)
   const [giftCandyM, setGiftCandyM] = useState(0)
 
-  // Announcement composer state
-  const [annTitleTr, setAnnTitleTr] = useState('')
-  const [annBodyTr, setAnnBodyTr] = useState('')
-  const [annTitleEn, setAnnTitleEn] = useState('')
-  const [annBodyEn, setAnnBodyEn] = useState('')
-  const [annSev, setAnnSev] = useState<'info' | 'event' | 'warning' | 'maintenance'>('event')
-  const [annBusy, setAnnBusy] = useState(false)
-
   const showToast = useCallback((msg: string) => {
     setToast(msg)
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3800)
@@ -153,7 +187,6 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
     const res = await checkAdminAccess()
     setAccess(res)
     setChecking(false)
-    // Stealth exit: authenticated non-admin users are bounced out immediately with zero data loaded
     if (userEmail && !res.isAdmin) {
       onExit()
     }
@@ -174,6 +207,25 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
         const res = await fetchAdminPlayers(playerSearch, playerFilter, 50, 0)
         setPlayers(res.players)
         setPlayersTotal(res.total)
+      } else if (tab === 'logs') {
+        setUserLogsData(await fetchAdminUserLogs({
+          eventType: logsEventType,
+          search: logsSearch,
+          slot: logsSlot === 'all' ? null : Number(logsSlot),
+          days,
+          limit: PAGE_SIZE,
+          offset: logsPage * PAGE_SIZE,
+        }))
+      } else if (tab === 'gacha') {
+        setGachaLogsData(await fetchAdminGachaLogs({
+          banner: gachaBanner,
+          rarity: gachaRarity,
+          shinyOnly: gachaShinyOnly,
+          search: gachaSearch,
+          days,
+          limit: PAGE_SIZE,
+          offset: gachaPage * PAGE_SIZE,
+        }))
       } else if (tab === 'pokemon' || tab === 'skills') {
         setPokeSkills(await fetchAdminPokemonAndSkills(speciesFilter))
       } else if (tab === 'battles') {
@@ -190,7 +242,23 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
     } finally {
       setLoading(false)
     }
-  }, [access?.isAdmin, tab, days, playerSearch, playerFilter, speciesFilter])
+  }, [
+    access?.isAdmin,
+    tab,
+    days,
+    playerSearch,
+    playerFilter,
+    logsEventType,
+    logsSearch,
+    logsSlot,
+    logsPage,
+    gachaBanner,
+    gachaRarity,
+    gachaShinyOnly,
+    gachaSearch,
+    gachaPage,
+    speciesFilter,
+  ])
 
   useEffect(() => {
     void loadActiveTab()
@@ -198,13 +266,22 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
 
   const openPlayerDetail = async (userId: string) => {
     setDetailLoading(true)
+    setPlayerLogFilter('')
+    setExpandedPlayerEventId(null)
     try {
-      setSelectedPlayer(await fetchAdminPlayerDetail(userId))
+      const detail = await fetchAdminPlayerDetail(userId)
+      setSelectedPlayer(detail)
+      setPlayerSubTab('slots')
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err))
     } finally {
       setDetailLoading(false)
     }
+  }
+
+  const jumpToPlayer = (userId: string) => {
+    setTab('players')
+    void openPlayerDetail(userId)
   }
 
   const handleToggleSlotFlag = async (userId: string, slot: number, nextFlagged: boolean) => {
@@ -247,38 +324,8 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
     await openPlayerDetail(userId)
   }
 
-  const handleCreateAnnouncement = async () => {
-    if (!annTitleTr.trim() || !annBodyTr.trim()) {
-      showToast('Türkçe başlık ve açıklama zorunludur.')
-      return
-    }
-    setAnnBusy(true)
-    try {
-      const res = await adminUpsertAnnouncement({
-        titleTr: annTitleTr,
-        bodyTr: annBodyTr,
-        titleEn: annTitleEn,
-        bodyEn: annBodyEn,
-        severity: annSev,
-        isActive: true,
-      })
-      if (!res.ok) {
-        showToast(`Duyuru eklenemedi: ${res.error ?? 'hata'}`)
-        return
-      }
-      setAnnTitleTr('')
-      setAnnBodyTr('')
-      setAnnTitleEn('')
-      setAnnBodyEn('')
-      showToast('Canlı duyuru yayınlandı!')
-      await loadActiveTab()
-    } finally {
-      setAnnBusy(false)
-    }
-  }
-
   const handlePurgeOld = async () => {
-    if (!window.confirm('60 günden eski ham telemetri olayları ve oturumları silinsin mi? (Ömür boyu özet istatistikler korunur.)')) {
+    if (!window.confirm('60 günden eski ham telemetri olayları ve oturumları silinsin mi? (Ömür boyu özet istatistikler ve Gacha kayıtları korunur.)')) {
       return
     }
     const res = await adminPurgeOldTelemetry(60)
@@ -290,6 +337,12 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
     if (!overview?.daily.length) return 1
     return Math.max(1, ...overview.daily.map((d) => d.battles_total + d.cloud_sessions + d.guest_sessions))
   }, [overview?.daily])
+
+  const filteredPlayerEvents = useMemo(() => {
+    if (!selectedPlayer?.events) return []
+    if (!playerLogFilter) return selectedPlayer.events
+    return selectedPlayer.events.filter((e) => e.event_type === playerLogFilter)
+  }, [selectedPlayer?.events, playerLogFilter])
 
   // 1. Checking state
   if (checking) {
@@ -371,7 +424,7 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
           <div className="adm-brand">
             <div className="adm-shield"><ShieldCheck className="h-5 w-5" /></div>
             <div>
-              <div className="adm-title">PokéBattle Komuta Merkezi</div>
+              <div className="adm-title">PokéBattle Komuta Merkezi v2</div>
               <div className="adm-sub">{access.username} · {access.email} · Sunucu Korumalı</div>
             </div>
           </div>
@@ -439,7 +492,9 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
               <div className="adm-kpi">
                 <span className="adm-kpi-label">Kayıtlı Kullanıcı <Users className="h-3.5 w-3.5" /></span>
                 <strong className="adm-kpi-val">{overview.kpis.totalUsers}</strong>
-                <span className="adm-kpi-hint">{overview.kpis.totalSlots} aktif slot · {overview.kpis.flaggedSlots} bayraklı</span>
+                <span className="adm-kpi-hint">
+                  {overview.kpis.totalSlots} slot · {overview.kpis.flaggedSlots} bayraklı · Canlı (15dk): <strong>{overview.kpis.livePlayers15m ?? 0}</strong>
+                </span>
               </div>
               <div className="adm-kpi">
                 <span className="adm-kpi-label">DAU / WAU / MAU <Activity className="h-3.5 w-3.5" /></span>
@@ -447,7 +502,7 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
                 <span className="adm-kpi-hint">Bulut: {overview.kpis.cloudSessions} · Misafir: {overview.kpis.guestSessions}</span>
               </div>
               <div className="adm-kpi">
-                <span className="adm-kpi-label">Ort. Oturum / Toplam Süre</span>
+                <span className="adm-kpi-label">Ort. Oturum / Toplam Süre <Clock className="h-3.5 w-3.5" /></span>
                 <strong className="adm-kpi-val">{formatDuration(overview.kpis.avgSessionSec)}</strong>
                 <span className="adm-kpi-hint">Kayıtlı toplam: {formatDuration(Math.round(overview.kpis.totalPlaytimeMs / 1000))}</span>
               </div>
@@ -457,9 +512,18 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
                 <span className="adm-kpi-hint">{overview.kpis.catchesTotal.toLocaleString()} yakalama · {overview.kpis.questsCompleted} görev</span>
               </div>
               <div className="adm-kpi">
-                <span className="adm-kpi-label">Gacha Çekilişi ({days}g) <Sparkles className="h-3.5 w-3.5" /></span>
-                <strong className="adm-kpi-val">{overview.kpis.gachaPulls.toLocaleString()}</strong>
-                <span className="adm-kpi-hint">Aktif duyuru: {overview.kpis.activeAnnouncements}</span>
+                <span className="adm-kpi-label">Gacha Kayıtları <Sparkles className="h-3.5 w-3.5" /></span>
+                <strong className="adm-kpi-val">{(overview.kpis.totalGachaLogs ?? overview.kpis.gachaPulls).toLocaleString()}</strong>
+                <span className="adm-kpi-hint">
+                  Efsanevi: {overview.kpis.gachaLegendaryTotal ?? 0} · ✦ Shiny: {overview.kpis.gachaShinyTotal ?? 0}
+                </span>
+              </div>
+              <div className="adm-kpi">
+                <span className="adm-kpi-label">Loglar & Bölge Warp <FileText className="h-3.5 w-3.5" /></span>
+                <strong className="adm-kpi-val">{(overview.kpis.totalEventsAllTime ?? overview.storage.rawEvents).toLocaleString()}</strong>
+                <span className="adm-kpi-hint">
+                  Warp: {overview.kpis.totalRegionTravels ?? 0} · Duyuru: {overview.kpis.activeAnnouncements} canlı / {overview.kpis.scheduledAnnouncements ?? 0} zamanlı
+                </span>
               </div>
               <div className="adm-kpi">
                 <span className="adm-kpi-label">Sistem & Güvenlik (24s) <AlertTriangle className="h-3.5 w-3.5" /></span>
@@ -532,9 +596,9 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
             <section className="adm-grid-2">
               <div className="adm-card">
                 <div className="adm-card-head">
-                  <h2 className="adm-card-title">Cihaz / Dil / Tema Dağılımı</h2>
+                  <h2 className="adm-card-title">Cihaz / Dil / Tema / Sürüm Dağılımı</h2>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.75rem', fontSize: '0.76rem' }}>
+                <div className="adm-split-grid">
                   <div>
                     <div className="adm-sub" style={{ marginBottom: 4 }}>Cihaz</div>
                     {Object.entries(overview.splits.devices).length === 0 ? <span className="adm-sub">—</span> : Object.entries(overview.splits.devices).map(([k, v]) => <div key={k}><strong>{k}:</strong> {v}</div>)}
@@ -547,6 +611,10 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
                     <div className="adm-sub" style={{ marginBottom: 4 }}>Tema</div>
                     {Object.entries(overview.splits.themes).length === 0 ? <span className="adm-sub">—</span> : Object.entries(overview.splits.themes).map(([k, v]) => <div key={k}><strong>{k}:</strong> {v}</div>)}
                   </div>
+                  <div>
+                    <div className="adm-sub" style={{ marginBottom: 4 }}>Sürüm</div>
+                    {Object.entries(overview.splits.versions ?? {}).length === 0 ? <span className="adm-sub">—</span> : Object.entries(overview.splits.versions ?? {}).slice(0, 6).map(([k, v]) => <div key={k}><strong>{k}:</strong> {v}</div>)}
+                  </div>
                 </div>
               </div>
 
@@ -557,9 +625,10 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
                     <Trash2 className="h-3.5 w-3.5" /> 60+ Günlük Ham Logları Temizle
                   </button>
                 </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', fontSize: '0.78rem' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', fontSize: '0.78rem' }}>
                   <span className="adm-pill">DB: {overview.storage.dbSizeMb} / 500 MB</span>
                   <span className="adm-pill">Ham Olay: {overview.storage.rawEvents.toLocaleString()}</span>
+                  <span className="adm-pill">Gacha Kaydı: {(overview.storage.gachaLogs ?? 0).toLocaleString()}</span>
                   <span className="adm-pill">Oturum: {overview.storage.sessions.toLocaleString()}</span>
                   <span className="adm-pill">Ekonomi Defteri: {overview.storage.economyLedger.toLocaleString()}</span>
                 </div>
@@ -613,9 +682,10 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
                   <thead>
                     <tr>
                       <th>Kullanıcı</th>
-                      <th>Eğitmen Adları</th>
-                      <th>Slot</th>
+                      <th>Eğitmen / Bölge</th>
                       <th>Lv / Rozet</th>
+                      <th>Altın / Dex</th>
+                      <th>Gacha / Log</th>
                       <th>Oynama Süresi</th>
                       <th>Son Görülme</th>
                       <th>Durum</th>
@@ -628,10 +698,21 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
                         <td>
                           <strong>{p.username}</strong> {p.is_admin && <span className="adm-pill adm-pill-warn">ADMIN</span>}
                           <div className="adm-sub">{p.email}</div>
+                          {p.app_version && <div className="adm-sub">{p.app_version} · {p.device_type ?? '—'}</div>}
                         </td>
-                        <td>{p.trainer_names.length ? p.trainer_names.join(', ') : '—'}</td>
-                        <td>{p.slot_count}</td>
+                        <td>
+                          <div>{p.trainer_names.length ? p.trainer_names.join(', ') : '—'}</div>
+                          <div className="adm-sub">{p.slot_count} slot · {p.last_region ?? '—'}</div>
+                        </td>
                         <td>Lv.{p.max_trainer_level} · {p.max_badges}/6</td>
+                        <td>
+                          <div>{(p.total_gold ?? 0).toLocaleString()} G</div>
+                          <div className="adm-sub">Dex: {p.caught_count ?? 0}</div>
+                        </td>
+                        <td>
+                          <div>{p.gacha_pull_count ?? 0} çağrı {(p.gacha_shiny_count ?? 0) > 0 ? `(✦ ${p.gacha_shiny_count})` : ''}</div>
+                          <div className="adm-sub">{p.event_count ?? 0} log</div>
+                        </td>
                         <td>{formatDuration(Math.round(p.total_playtime_ms / 1000))}</td>
                         <td>{formatDate(p.last_seen_at ?? p.last_save_at ?? p.last_sign_in_at)}</td>
                         <td>
@@ -644,7 +725,7 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
                           )}
                         </td>
                         <td>
-                          <button type="button" className="adm-btn" onClick={() => void openPlayerDetail(p.user_id)}>
+                          <button type="button" className="adm-btn" data-inspect-player={p.user_id} onClick={() => void openPlayerDetail(p.user_id)}>
                             İncele
                           </button>
                         </td>
@@ -658,14 +739,14 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
             {detailLoading && <div className="adm-card"><span className="adm-sub">Oyuncu röntgeni yükleniyor…</span></div>}
 
             {selectedPlayer?.found && selectedPlayer.user && (
-              <div className="adm-card">
+              <div className="adm-card" data-player-xray>
                 <div className="adm-card-head">
                   <div>
                     <h3 className="adm-card-title">
                       <ShieldCheck className="h-4 w-4" /> Oyuncu Röntgeni: {selectedPlayer.user.username} ({selectedPlayer.user.email})
                     </h3>
                     <div className="adm-sub">
-                      Kayıt: {formatDate(selectedPlayer.user.created_at)} · Son Giriş: {formatDate(selectedPlayer.user.last_sign_in_at)} · Oturum: {selectedPlayer.user.sessions_count} ({formatDuration(selectedPlayer.user.total_session_sec)})
+                      Kayıt: {formatDate(selectedPlayer.user.created_at)} · Son Giriş: {formatDate(selectedPlayer.user.last_sign_in_at)} · Oturum: {selectedPlayer.user.sessions_count} ({formatDuration(selectedPlayer.user.total_session_sec)}) · Toplam Log: {selectedPlayer.user.total_events ?? selectedPlayer.events.length} · Gacha: {selectedPlayer.user.total_gacha_pulls ?? selectedPlayer.gachaSummary?.totalPulls ?? 0}
                     </div>
                   </div>
                   <div className="adm-controls">
@@ -680,133 +761,332 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
                   </div>
                 </div>
 
-                {/* Slots */}
-                <div className="adm-grid-2">
-                  {selectedPlayer.slots.map((s) => (
-                    <div key={s.slot} className="adm-card" style={{ background: 'var(--adm-surface-2)' }}>
-                      <div className="adm-card-head">
-                        <strong>
-                          Slot {s.slot} · {String(s.summary?.trainerName ?? 'Eğitmen')} (Rev.{s.revision})
-                        </strong>
-                        <div className="adm-controls">
-                          {s.is_flagged ? (
-                            <button
-                              type="button"
-                              className="adm-btn"
-                              onClick={() => void handleToggleSlotFlag(selectedPlayer.user!.user_id, s.slot, false)}
-                            >
-                              Bayrağı Kaldır
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="adm-btn adm-btn-danger"
-                              onClick={() => void handleToggleSlotFlag(selectedPlayer.user!.user_id, s.slot, true)}
-                            >
-                              <Flag className="h-3 w-3" /> Bayrakla
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      {s.is_flagged && <span className="adm-pill adm-pill-danger">Bayrak: {s.flag_reason ?? 'review'}</span>}
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', fontSize: '0.73rem' }}>
-                        <span className="adm-pill">Bölge: {s.regionId}</span>
-                        <span className="adm-pill">Rozet: {s.badges.length}/6</span>
-                        <span className="adm-pill">Dex: {s.pokedexCaught}/{s.pokedexSeen}</span>
-                        <span className="adm-pill">Görev: {s.questsCompleted}</span>
-                        <span className="adm-pill">Eğitmen: {s.defeatedTrainers}</span>
-                        <span className="adm-pill">PC: {s.pcCount}</span>
-                        <span className="adm-pill">Altın: {(s.inventory.gold ?? 0).toLocaleString()} G</span>
-                        <span className="adm-pill">Küre: {s.inventory.summonOrb ?? 0}</span>
-                        <span className="adm-pill">Kristal: {s.inventory.evoCrystal ?? 0}</span>
-                        <span className="adm-pill">Balık: ×{s.fishingBestChain}</span>
-                        <span className="adm-pill">Yumurta: {s.eggsHatched}</span>
-                      </div>
-
-                      <div>
-                        <div className="adm-sub" style={{ marginBottom: 4 }}>Aktif Takım</div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                          {s.party.map((mon, idx) => (
-                            <div key={`${mon.speciesId}-${idx}`} className="adm-pill" style={{ padding: '0.28rem 0.55rem' }}>
-                              <PokemonSprite speciesId={mon.speciesId} name={mon.name} side="icon" shiny={mon.shiny} still className="w-7 h-7 shrink-0" />
-                              <span>{mon.shiny ? '✦ ' : ''}{mon.name} Lv.{mon.level}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
+                {/* Player Röntgen Sub-Tabs */}
+                <div className="adm-chip-row" role="tablist">
+                  {([
+                    ['slots', `Slotlar & Takım (${selectedPlayer.slots.length})`],
+                    ['sessions', `Oturumlar (${selectedPlayer.sessions?.length ?? 0})`],
+                    ['logs', `Tüm Logları (${selectedPlayer.events.length})`],
+                    ['gacha', `Gacha Geçmişi (${selectedPlayer.gachaSummary?.totalPulls ?? selectedPlayer.gachaLogs?.length ?? 0})`],
+                    ['moderation', `Hediye & Defter & AC`],
+                  ] as Array<[PlayerDetailSubTab, string]>).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={playerSubTab === id}
+                      data-player-subtab={id}
+                      className={`adm-chip ${playerSubTab === id ? 'is-active' : ''}`}
+                      onClick={() => setPlayerSubTab(id)}
+                    >
+                      {label}
+                    </button>
                   ))}
                 </div>
 
-                {/* Send Gift to Player */}
-                <div className="adm-card" style={{ background: 'var(--adm-surface-2)' }}>
-                  <h4 className="adm-card-title"><Gift className="h-4 w-4" /> Bu Oyuncuya Hediye / Telafi Gönder</h4>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.5rem' }}>
-                    <input className="adm-input" value={giftTitle} onChange={(e) => setGiftTitle(e.target.value)} placeholder="Başlık" />
-                    <input className="adm-input" value={giftMsg} onChange={(e) => setGiftMsg(e.target.value)} placeholder="Mesaj (opsiyonel)" />
-                    <select className="adm-select" value={giftSlot} onChange={(e) => setGiftSlot(e.target.value)}>
-                      <option value="any">Herhangi bir Slot</option>
-                      <option value="1">Yalnız Slot 1</option>
-                      <option value="2">Yalnız Slot 2</option>
-                      <option value="3">Yalnız Slot 3</option>
-                    </select>
-                    <label className="adm-sub">Altın <input type="number" min={0} max={100000} className="adm-input" style={{ width: '100%' }} value={giftGold} onChange={(e) => setGiftGold(Number(e.target.value))} /></label>
-                    <label className="adm-sub">Ultra Ball <input type="number" min={0} max={100} className="adm-input" style={{ width: '100%' }} value={giftUltra} onChange={(e) => setGiftUltra(Number(e.target.value))} /></label>
-                    <label className="adm-sub">Özel Küre <input type="number" min={0} max={20} className="adm-input" style={{ width: '100%' }} value={giftOrb} onChange={(e) => setGiftOrb(Number(e.target.value))} /></label>
-                    <label className="adm-sub">Evrim Kristali <input type="number" min={0} max={20} className="adm-input" style={{ width: '100%' }} value={giftCrystal} onChange={(e) => setGiftCrystal(Number(e.target.value))} /></label>
-                    <label className="adm-sub">Beceri Parçası <input type="number" min={0} max={100} className="adm-input" style={{ width: '100%' }} value={giftShard} onChange={(e) => setGiftShard(Number(e.target.value))} /></label>
-                    <label className="adm-sub">Orta XP Şekeri <input type="number" min={0} max={100} className="adm-input" style={{ width: '100%' }} value={giftCandyM} onChange={(e) => setGiftCandyM(Number(e.target.value))} /></label>
-                  </div>
-                  <div>
-                    <button type="button" className="adm-btn adm-btn-primary" onClick={() => void handleSendGift(selectedPlayer.user!.user_id)}>
-                      <Gift className="h-3.5 w-3.5" /> Hediyeyi Gönder
-                    </button>
-                  </div>
-                </div>
+                {/* Subtab 1: Slots & Party */}
+                {playerSubTab === 'slots' && (
+                  <div className="adm-grid-2">
+                    {selectedPlayer.slots.map((s) => (
+                      <div key={s.slot} className="adm-card" style={{ background: 'var(--adm-surface-2)' }}>
+                        <div className="adm-card-head">
+                          <strong>
+                            Slot {s.slot} · {String(s.summary?.trainerName ?? 'Eğitmen')} (Rev.{s.revision})
+                          </strong>
+                          <div className="adm-controls">
+                            {s.is_flagged ? (
+                              <button
+                                type="button"
+                                className="adm-btn"
+                                onClick={() => void handleToggleSlotFlag(selectedPlayer.user!.user_id, s.slot, false)}
+                              >
+                                Bayrağı Kaldır
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="adm-btn adm-btn-danger"
+                                onClick={() => void handleToggleSlotFlag(selectedPlayer.user!.user_id, s.slot, true)}
+                              >
+                                <Flag className="h-3 w-3" /> Bayrakla
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        {s.is_flagged && <span className="adm-pill adm-pill-danger">Bayrak: {s.flag_reason ?? 'review'}</span>}
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', fontSize: '0.73rem' }}>
+                          <span className="adm-pill">Bölge: {s.regionId}</span>
+                          <span className="adm-pill">Rozet: {s.badges.length}/6</span>
+                          <span className="adm-pill">Dex: {s.pokedexCaught}/{s.pokedexSeen}</span>
+                          <span className="adm-pill">Görev: {s.questsCompleted}</span>
+                          <span className="adm-pill">Eğitmen: {s.defeatedTrainers}</span>
+                          <span className="adm-pill">PC: {s.pcCount}</span>
+                          <span className="adm-pill">Altın: {(s.inventory.gold ?? 0).toLocaleString()} G</span>
+                          <span className="adm-pill">Küre: {s.inventory.summonOrb ?? 0}</span>
+                          <span className="adm-pill">Kristal: {s.inventory.evoCrystal ?? 0}</span>
+                          <span className="adm-pill">Ustalık: {s.masteryCount ?? 0}</span>
+                          <span className="adm-pill">Kilometre: {s.claimedMilestonesCount ?? 0}</span>
+                          <span className="adm-pill">Kule: Kat {Number(s.tower?.bestFloor ?? 0)}</span>
+                          <span className="adm-pill">Balık: ×{s.fishingBestChain}</span>
+                          <span className="adm-pill">Yumurta: {s.eggsHatched}</span>
+                        </div>
 
-                {/* Recent Activity & Ledger */}
-                <div className="adm-grid-2">
-                  <div>
-                    <h4 className="adm-card-title" style={{ marginBottom: 6 }}>Son Telemetri Olayları ({selectedPlayer.events.length})</h4>
-                    <div className="adm-table-wrap" style={{ maxHeight: 260, overflowY: 'auto' }}>
-                      <table className="adm-table">
-                        <thead><tr><th>Tarih</th><th>Olay</th><th>Tür / Bölge</th></tr></thead>
-                        <tbody>
-                          {selectedPlayer.events.map((e) => (
-                            <tr key={e.id}>
-                              <td>{formatDate(e.created_at)}</td>
-                              <td><span className="adm-pill">{e.event_type}</span></td>
-                              <td>{e.species_id ?? '—'} {e.region_id ? `· ${e.region_id}` : ''}</td>
+                        <div>
+                          <div className="adm-sub" style={{ marginBottom: 4 }}>Aktif Takım</div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                            {s.party.map((mon, idx) => (
+                              <div key={`${mon.speciesId}-${idx}`} className="adm-pill" style={{ padding: '0.28rem 0.55rem' }}>
+                                <PokemonSprite speciesId={mon.speciesId} name={mon.name} side="icon" shiny={mon.shiny} still className="h-7 w-7 shrink-0" />
+                                <span>{mon.shiny ? '✦ ' : ''}{mon.name} Lv.{mon.level}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Subtab 2: Sessions */}
+                {playerSubTab === 'sessions' && (
+                  <div className="adm-table-wrap" style={{ maxHeight: 340, overflowY: 'auto' }}>
+                    <table className="adm-table">
+                      <thead>
+                        <tr><th>Başlangıç</th><th>Son Görülme</th><th>Süre</th><th>Slot</th><th>Sürüm / Cihaz</th><th>Dil / Tema</th></tr>
+                      </thead>
+                      <tbody>
+                        {!(selectedPlayer.sessions?.length) ? (
+                          <tr><td colSpan={6} className="adm-sub" style={{ textAlign: 'center', padding: '1rem' }}>Kayıtlı oturum yok.</td></tr>
+                        ) : (
+                          selectedPlayer.sessions.map((ses) => (
+                            <tr key={ses.session_id}>
+                              <td>{formatDate(ses.started_at)}</td>
+                              <td>{formatDate(ses.last_seen_at)}</td>
+                              <td><strong>{formatDuration(ses.duration_sec)}</strong></td>
+                              <td>{ses.slot ? `S${ses.slot}` : '—'}</td>
+                              <td>{ses.app_version} · {ses.device_type}</td>
+                              <td>{ses.language.toUpperCase()} · {ses.theme}</td>
                             </tr>
-                          ))}
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {/* Subtab 3: Player All Logs */}
+                {playerSubTab === 'logs' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                    <div className="adm-controls">
+                      <select
+                        className="adm-select"
+                        value={playerLogFilter}
+                        onChange={(e) => setPlayerLogFilter(e.target.value)}
+                      >
+                        <option value="">Tüm Olay Türleri ({selectedPlayer.events.length})</option>
+                        {Array.from(new Set(selectedPlayer.events.map((e) => e.event_type))).map((et) => (
+                          <option key={et} value={et}>
+                            {EVENT_TYPE_LABELS[et] ?? et}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="adm-table-wrap" style={{ maxHeight: 360, overflowY: 'auto' }}>
+                      <table className="adm-table">
+                        <thead><tr><th>Tarih</th><th>Slot</th><th>Olay</th><th>Tür / Bölge</th><th>Detay</th></tr></thead>
+                        <tbody>
+                          {filteredPlayerEvents.map((e) => {
+                            const isOpen = expandedPlayerEventId === e.id
+                            return (
+                              <tr key={e.id}>
+                                <td style={{ whiteSpace: 'nowrap' }}>{formatDate(e.created_at)}</td>
+                                <td>{e.slot ? `S${e.slot}` : '—'}</td>
+                                <td><span className="adm-pill">{EVENT_TYPE_LABELS[e.event_type] ?? e.event_type}</span></td>
+                                <td>{e.species_id ?? '—'} {e.region_id ? `· ${e.region_id}` : ''}</td>
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="adm-btn"
+                                    style={{ padding: '0.18rem 0.45rem', fontSize: '0.68rem' }}
+                                    onClick={() => setExpandedPlayerEventId(isOpen ? null : e.id)}
+                                  >
+                                    {isOpen ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />} JSON
+                                  </button>
+                                  {isOpen && <pre className="adm-json-pre">{JSON.stringify(e.payload, null, 2)}</pre>}
+                                </td>
+                              </tr>
+                            )
+                          })}
                         </tbody>
                       </table>
                     </div>
                   </div>
-                  <div>
-                    <h4 className="adm-card-title" style={{ marginBottom: 6 }}>Sunucu Ekonomi Defteri ({selectedPlayer.ledger.length})</h4>
-                    <div className="adm-table-wrap" style={{ maxHeight: 260, overflowY: 'auto' }}>
+                )}
+
+                {/* Subtab 4: Player Gacha History */}
+                {playerSubTab === 'gacha' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                    {selectedPlayer.gachaSummary && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                        <span className="adm-pill">Toplam: <strong>{selectedPlayer.gachaSummary.totalPulls}</strong></span>
+                        <span className="adm-pill adm-pill-warn">Efsanevi: {selectedPlayer.gachaSummary.legendaryCount}</span>
+                        <span className="adm-pill adm-pill-danger">Destansı: {selectedPlayer.gachaSummary.epicCount}</span>
+                        <span className="adm-pill adm-pill-ok">✦ Shiny: {selectedPlayer.gachaSummary.shinyCount}</span>
+                        <span className="adm-pill">Ort. IV: %{selectedPlayer.gachaSummary.avgIvPct}</span>
+                        <span className="adm-pill">
+                          Günlük {selectedPlayer.gachaSummary.dailyCount} · Altın {selectedPlayer.gachaSummary.goldCount} · Kristal {selectedPlayer.gachaSummary.crystalCount} · Küre {selectedPlayer.gachaSummary.orbCount}
+                        </span>
+                      </div>
+                    )}
+                    <div className="adm-table-wrap" style={{ maxHeight: 360, overflowY: 'auto' }}>
                       <table className="adm-table">
-                        <thead><tr><th>Tarih</th><th>İşlem</th><th>Altın</th></tr></thead>
+                        <thead><tr><th>#</th><th>Tarih</th><th>Slot</th><th>Banner</th><th>Pokémon</th><th>Nadirlik</th><th>IV</th><th>Pity</th></tr></thead>
                         <tbody>
-                          {selectedPlayer.ledger.map((l) => (
-                            <tr key={l.id}>
-                              <td>{formatDate(l.created_at)}</td>
-                              <td><span className="adm-pill">{l.action}</span></td>
-                              <td>{l.delta_gold >= 0 ? `+${l.delta_gold}` : l.delta_gold} G</td>
-                            </tr>
-                          ))}
+                          {!(selectedPlayer.gachaLogs?.length) ? (
+                            <tr><td colSpan={8} className="adm-sub" style={{ textAlign: 'center', padding: '1rem' }}>Bu oyuncunun henüz çağrı geçmişi yok.</td></tr>
+                          ) : (
+                            selectedPlayer.gachaLogs.map((gl) => (
+                              <tr key={gl.id}>
+                                <td><strong>#{gl.pull_seq}</strong></td>
+                                <td style={{ whiteSpace: 'nowrap' }}>{formatDate(gl.created_at)}</td>
+                                <td>S{gl.slot}</td>
+                                <td><span className="adm-pill">{gl.banner}</span></td>
+                                <td style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                  <PokemonSprite speciesId={gl.species_id} name={gl.species_id} side="icon" shiny={gl.shiny} still className="h-6 w-6 shrink-0" />
+                                  <span>{gl.shiny ? '✦ ' : ''}{gl.species_id}</span>
+                                </td>
+                                <td><span className="adm-pill">{gl.rarity}</span></td>
+                                <td>%{gl.iv_percent}</td>
+                                <td>{gl.pity_before}→{gl.pity_after}{gl.guaranteed ? ' ✓' : ''}</td>
+                              </tr>
+                            ))
+                          )}
                         </tbody>
                       </table>
                     </div>
                   </div>
-                </div>
+                )}
+
+                {/* Subtab 5: Gift, Ledger & Anti-Cheat */}
+                {playerSubTab === 'moderation' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                    <div className="adm-card" style={{ background: 'var(--adm-surface-2)' }}>
+                      <h4 className="adm-card-title"><Gift className="h-4 w-4" /> Bu Oyuncuya Hediye / Telafi Gönder</h4>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.5rem' }}>
+                        <input className="adm-input" value={giftTitle} onChange={(e) => setGiftTitle(e.target.value)} placeholder="Başlık" />
+                        <input className="adm-input" value={giftMsg} onChange={(e) => setGiftMsg(e.target.value)} placeholder="Mesaj (opsiyonel)" />
+                        <select className="adm-select" value={giftSlot} onChange={(e) => setGiftSlot(e.target.value)}>
+                          <option value="any">Herhangi bir Slot</option>
+                          <option value="1">Yalnız Slot 1</option>
+                          <option value="2">Yalnız Slot 2</option>
+                          <option value="3">Yalnız Slot 3</option>
+                        </select>
+                        <label className="adm-sub">Altın <input type="number" min={0} max={100000} className="adm-input" style={{ width: '100%' }} value={giftGold} onChange={(e) => setGiftGold(Number(e.target.value))} /></label>
+                        <label className="adm-sub">Ultra Ball <input type="number" min={0} max={100} className="adm-input" style={{ width: '100%' }} value={giftUltra} onChange={(e) => setGiftUltra(Number(e.target.value))} /></label>
+                        <label className="adm-sub">Özel Küre <input type="number" min={0} max={20} className="adm-input" style={{ width: '100%' }} value={giftOrb} onChange={(e) => setGiftOrb(Number(e.target.value))} /></label>
+                        <label className="adm-sub">Evrim Kristali <input type="number" min={0} max={20} className="adm-input" style={{ width: '100%' }} value={giftCrystal} onChange={(e) => setGiftCrystal(Number(e.target.value))} /></label>
+                        <label className="adm-sub">Beceri Parçası <input type="number" min={0} max={100} className="adm-input" style={{ width: '100%' }} value={giftShard} onChange={(e) => setGiftShard(Number(e.target.value))} /></label>
+                        <label className="adm-sub">Orta XP Şekeri <input type="number" min={0} max={100} className="adm-input" style={{ width: '100%' }} value={giftCandyM} onChange={(e) => setGiftCandyM(Number(e.target.value))} /></label>
+                      </div>
+                      <div>
+                        <button type="button" className="adm-btn adm-btn-primary" onClick={() => void handleSendGift(selectedPlayer.user!.user_id)}>
+                          <Gift className="h-3.5 w-3.5" /> Hediyeyi Gönder
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="adm-grid-2">
+                      <div>
+                        <h4 className="adm-card-title" style={{ marginBottom: 6 }}>Sunucu Ekonomi Defteri ({selectedPlayer.ledger.length})</h4>
+                        <div className="adm-table-wrap" style={{ maxHeight: 240, overflowY: 'auto' }}>
+                          <table className="adm-table">
+                            <thead><tr><th>Tarih</th><th>Slot</th><th>İşlem</th><th>Altın</th></tr></thead>
+                            <tbody>
+                              {selectedPlayer.ledger.map((l) => (
+                                <tr key={l.id}>
+                                  <td>{formatDate(l.created_at)}</td>
+                                  <td>S{l.slot}</td>
+                                  <td><span className="adm-pill">{l.action}</span></td>
+                                  <td>{l.delta_gold >= 0 ? `+${l.delta_gold}` : l.delta_gold} G</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                      <div>
+                        <h4 className="adm-card-title" style={{ marginBottom: 6 }}>Anti-Cheat & Hediyeler ({selectedPlayer.anticheat.length} AC / {selectedPlayer.gifts.length} Hediye)</h4>
+                        <div className="adm-table-wrap" style={{ maxHeight: 240, overflowY: 'auto' }}>
+                          <table className="adm-table">
+                            <thead><tr><th>Tarih</th><th>Kod / Başlık</th><th>Durum</th></tr></thead>
+                            <tbody>
+                              {selectedPlayer.anticheat.map((ac) => (
+                                <tr key={`ac-${ac.id}`}>
+                                  <td>{formatDate(ac.created_at)}</td>
+                                  <td><strong>{ac.code}</strong> (S{ac.slot})</td>
+                                  <td><span className="adm-pill adm-pill-danger">{ac.severity}</span></td>
+                                </tr>
+                              ))}
+                              {selectedPlayer.gifts.map((g) => (
+                                <tr key={`gf-${g.id}`}>
+                                  <td>{formatDate(g.created_at)}</td>
+                                  <td>🎁 {g.title}</td>
+                                  <td>{g.claimed_at ? <span className="adm-pill adm-pill-ok">Alındı</span> : <span className="adm-pill adm-pill-warn">Bekliyor</span>}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </>
         )}
 
-        {/* TAB 3: POKEMON ANALYTICS */}
+        {/* TAB 3: GLOBAL USER LOGS */}
+        {tab === 'logs' && (
+          <AdminLogsTab
+            data={userLogsData}
+            loading={loading}
+            days={days}
+            search={logsSearch}
+            eventType={logsEventType}
+            slotFilter={logsSlot}
+            page={logsPage}
+            pageSize={PAGE_SIZE}
+            onSearchChange={setLogsSearch}
+            onEventTypeChange={setLogsEventType}
+            onSlotFilterChange={setLogsSlot}
+            onPageChange={setLogsPage}
+            onInspectPlayer={jumpToPlayer}
+          />
+        )}
+
+        {/* TAB 4: GLOBAL GACHA LOGS */}
+        {tab === 'gacha' && (
+          <AdminGachaLogsTab
+            data={gachaLogsData}
+            loading={loading}
+            days={days}
+            banner={gachaBanner}
+            rarity={gachaRarity}
+            shinyOnly={gachaShinyOnly}
+            search={gachaSearch}
+            page={gachaPage}
+            pageSize={PAGE_SIZE}
+            onBannerChange={setGachaBanner}
+            onRarityChange={setGachaRarity}
+            onShinyOnlyChange={setGachaShinyOnly}
+            onSearchChange={setGachaSearch}
+            onPageChange={setGachaPage}
+            onInspectPlayer={jumpToPlayer}
+          />
+        )}
+
+        {/* TAB 5: POKEMON ANALYTICS */}
         {tab === 'pokemon' && pokeSkills && (
           <>
             <section className="adm-grid-2">
@@ -819,7 +1099,7 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
                     const maxP = Math.max(1, pokeSkills.starters[0]?.starter_picks ?? 1)
                     return (
                       <div key={s.species_id} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                        <PokemonSprite speciesId={s.species_id} name={s.species_id} side="icon" still className="w-7 h-7 shrink-0" />
+                        <PokemonSprite speciesId={s.species_id} name={s.species_id} side="icon" still className="h-7 w-7 shrink-0" />
                         <div style={{ flex: 1 }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', fontWeight: 700 }}>
                             <span>{s.species_id}</span><span>{s.starter_picks}</span>
@@ -841,7 +1121,7 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
                       {pokeSkills.livePartyMeta.map((pm) => (
                         <tr key={pm.species_id}>
                           <td style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <PokemonSprite speciesId={pm.species_id} name={pm.species_id} side="icon" still className="w-7 h-7 shrink-0" />
+                            <PokemonSprite speciesId={pm.species_id} name={pm.species_id} side="icon" still className="h-7 w-7 shrink-0" />
                             <strong>{pm.species_id}</strong>
                           </td>
                           <td>{pm.in_parties}</td>
@@ -893,7 +1173,7 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
                     {pokeSkills.pokemon.map((p) => (
                       <tr key={p.species_id}>
                         <td style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <PokemonSprite speciesId={p.species_id} name={p.species_id} side="icon" still className="w-7 h-7 shrink-0" />
+                          <PokemonSprite speciesId={p.species_id} name={p.species_id} side="icon" still className="h-7 w-7 shrink-0" />
                           <strong>{p.species_id}</strong>
                         </td>
                         <td>{p.starter_picks}</td>
@@ -913,7 +1193,7 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
           </>
         )}
 
-        {/* TAB 4: SKILL / MOVE ANALYTICS */}
+        {/* TAB 6: SKILL / MOVE ANALYTICS */}
         {tab === 'skills' && pokeSkills && (
           <section className="adm-grid-2">
             <div className="adm-card">
@@ -963,7 +1243,7 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
                     {pokeSkills.speciesSkills.map((sk) => (
                       <tr key={`${sk.species_id}-${sk.move_id}`}>
                         <td style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <PokemonSprite speciesId={sk.species_id} name={sk.species_id} side="icon" still className="w-7 h-7 shrink-0" />
+                          <PokemonSprite speciesId={sk.species_id} name={sk.species_id} side="icon" still className="h-7 w-7 shrink-0" />
                           <span>{sk.species_id}</span>
                         </td>
                         <td><strong>{sk.move_id}</strong></td>
@@ -979,7 +1259,7 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
           </section>
         )}
 
-        {/* TAB 5: BATTLES, POKEBALLS & DROPS */}
+        {/* TAB 7: BATTLES, POKEBALLS & DROPS */}
         {tab === 'battles' && battlesData && (
           <>
             <section className="adm-kpi-grid">
@@ -1076,14 +1356,14 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
           </>
         )}
 
-        {/* TAB 6: ECONOMY & GACHA */}
+        {/* TAB 8: ECONOMY & GACHA SUMMARY */}
         {tab === 'economy' && econData && (
           <>
             <section className="adm-kpi-grid">
               <div className="adm-kpi">
                 <span className="adm-kpi-label">Gacha Toplam Çekiliş</span>
                 <strong className="adm-kpi-val">{econData.gachaSummary.totalPulls}</strong>
-                <span className="adm-kpi-hint">Günlük: {econData.gachaSummary.dailyPulls} · 10&apos;lu: {econData.gachaSummary.tenPullPacks}</span>
+                <span className="adm-kpi-hint">Günlük: {econData.gachaSummary.dailyPulls} · 10&apos;lu: {econData.gachaSummary.tenPullPacks} · Ort. IV: %{econData.gachaSummary.avgIvPct ?? 0}</span>
               </div>
               <div className="adm-kpi">
                 <span className="adm-kpi-label">Ödeme Kırılımı</span>
@@ -1098,13 +1378,13 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
               <div className="adm-kpi">
                 <span className="adm-kpi-label">Nadir Stok (Tüm Slotlar)</span>
                 <strong className="adm-kpi-val">{econData.wealth.totalSummonOrbs} Küre · {econData.wealth.totalEvoCrystals} Kristal</strong>
-                <span className="adm-kpi-hint">Master Ball: {econData.wealth.totalMasterballs}</span>
+                <span className="adm-kpi-hint">Master Ball: {econData.wealth.totalMasterballs} · ✦ Shiny: {econData.gachaSummary.shinyPulls ?? 0}</span>
               </div>
             </section>
 
             <section className="adm-grid-2">
               <div className="adm-card">
-                <h2 className="adm-card-title">Gacha Nadirlik & Sabitlenen Tür</h2>
+                <h2 className="adm-card-title">Gacha Nadirlik & En Çok Çıkanlar</h2>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                   {Object.entries(econData.rarityDist).map(([rar, val]) => (
                     <span key={rar} className="adm-pill">
@@ -1119,6 +1399,26 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
                     <span key={pt.pinned_type} className="adm-pill">{pt.pinned_type}: {pt.cnt}</span>
                   ))}
                 </div>
+                {econData.topPulled && econData.topPulled.length > 0 && (
+                  <div className="adm-table-wrap" style={{ marginTop: 6, maxHeight: 220, overflowY: 'auto' }}>
+                    <table className="adm-table">
+                      <thead><tr><th>Pokémon</th><th>Nadirlik</th><th>Adet</th><th>Shiny</th></tr></thead>
+                      <tbody>
+                        {econData.topPulled.map((tp) => (
+                          <tr key={`${tp.species_id}-${tp.rarity}`}>
+                            <td style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                              <PokemonSprite speciesId={tp.species_id} name={tp.species_id} side="icon" still className="h-6 w-6 shrink-0" />
+                              <strong>{tp.species_id}</strong>
+                            </td>
+                            <td>{tp.rarity}</td>
+                            <td>{tp.cnt}</td>
+                            <td>{tp.shiny_cnt > 0 ? `✦ ${tp.shiny_cnt}` : '0'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
 
               <div className="adm-card">
@@ -1143,7 +1443,7 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
           </>
         )}
 
-        {/* TAB 7: QUESTS & WORLD */}
+        {/* TAB 9: QUESTS & WORLD */}
         {tab === 'quests' && questsData && (
           <>
             <section className="adm-kpi-grid">
@@ -1212,54 +1512,16 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
           </>
         )}
 
-        {/* TAB 8: SECURITY, LIVE ANNOUNCEMENTS & AUDIT */}
+        {/* TAB 10: SECURITY, SCHEDULED ANNOUNCEMENT STUDIO & AUDIT */}
         {tab === 'liveops' && securityData && (
           <>
+            <AdminAnnouncementStudio
+              announcements={securityData.announcements}
+              onSaved={loadActiveTab}
+              onToast={showToast}
+            />
+
             <section className="adm-grid-2">
-              <div className="adm-card">
-                <h2 className="adm-card-title"><Megaphone className="h-4 w-4" /> Canlı Oyun Duyurusu Yayınla</h2>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  <input className="adm-input" placeholder="Başlık (TR) *" value={annTitleTr} onChange={(e) => setAnnTitleTr(e.target.value)} />
-                  <textarea className="adm-textarea" rows={2} placeholder="Duyuru metni (TR) *" value={annBodyTr} onChange={(e) => setAnnBodyTr(e.target.value)} />
-                  <input className="adm-input" placeholder="Title (EN - opsiyonel)" value={annTitleEn} onChange={(e) => setAnnTitleEn(e.target.value)} />
-                  <textarea className="adm-textarea" rows={2} placeholder="Body (EN - opsiyonel)" value={annBodyEn} onChange={(e) => setAnnBodyEn(e.target.value)} />
-                  <div className="adm-controls">
-                    <select className="adm-select" value={annSev} onChange={(e) => setAnnSev(e.target.value as typeof annSev)}>
-                      <option value="info">Bilgi (Mavi)</option>
-                      <option value="event">Etkinlik (Altın)</option>
-                      <option value="warning">Uyarı (Turuncu)</option>
-                      <option value="maintenance">Bakım (Kırmızı)</option>
-                    </select>
-                    <button type="button" disabled={annBusy} onClick={() => void handleCreateAnnouncement()} className="adm-btn adm-btn-primary">
-                      Yayınla
-                    </button>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: 6 }}>
-                  {securityData.announcements.map((a) => (
-                    <div key={a.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '0.5rem', borderRadius: 8, background: 'var(--adm-surface-2)' }}>
-                      <div style={{ minWidth: 0 }}>
-                        <strong style={{ fontSize: '0.78rem' }}>{a.title_tr}</strong>{' '}
-                        <span className={`adm-pill ${a.is_active ? 'adm-pill-ok' : ''}`}>{a.is_active ? 'Aktif' : 'Pasif'}</span>
-                        <div className="adm-sub">{a.body_tr}</div>
-                      </div>
-                      <button
-                        type="button"
-                        className="adm-btn adm-btn-danger"
-                        onClick={async () => {
-                          await adminDeleteAnnouncement(a.id)
-                          showToast('Duyuru silindi.')
-                          await loadActiveTab()
-                        }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
               <div className="adm-card">
                 <h2 className="adm-card-title"><Gift className="h-4 w-4" /> Gönderilen Hediyeler</h2>
                 <div className="adm-table-wrap" style={{ maxHeight: 310, overflowY: 'auto' }}>
@@ -1278,12 +1540,10 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
                   </table>
                 </div>
               </div>
-            </section>
 
-            <section className="adm-grid-2">
               <div className="adm-card">
                 <h2 className="adm-card-title"><AlertTriangle className="h-4 w-4" /> Anti-Cheat Olayları ({securityData.anticheat.length})</h2>
-                <div className="adm-table-wrap" style={{ maxHeight: 280, overflowY: 'auto' }}>
+                <div className="adm-table-wrap" style={{ maxHeight: 310, overflowY: 'auto' }}>
                   <table className="adm-table">
                     <thead><tr><th>Tarih</th><th>Oyuncu</th><th>Şiddet</th><th>Kod</th></tr></thead>
                     <tbody>
@@ -1299,7 +1559,9 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
                   </table>
                 </div>
               </div>
+            </section>
 
+            <section className="adm-grid-2">
               <div className="adm-card">
                 <h2 className="adm-card-title"><Shield className="h-4 w-4" /> Admin Erişim & Denetim Günlüğü</h2>
                 <div className="adm-table-wrap" style={{ maxHeight: 280, overflowY: 'auto' }}>
@@ -1318,26 +1580,26 @@ export function AdminPanel({ themeMode, userEmail, onToggleTheme, onSignIn, onEx
                   </table>
                 </div>
               </div>
-            </section>
 
-            <div className="adm-card">
-              <h2 className="adm-card-title">İstemci JS Hataları ({securityData.errors.length})</h2>
-              <div className="adm-table-wrap" style={{ maxHeight: 240, overflowY: 'auto' }}>
-                <table className="adm-table">
-                  <thead><tr><th>Tarih</th><th>Kaynak</th><th>Ekran</th><th>Mesaj</th></tr></thead>
-                  <tbody>
-                    {securityData.errors.map((er) => (
-                      <tr key={er.id}>
-                        <td>{formatDate(er.created_at)}</td>
-                        <td>{String(er.payload?.source ?? '—')}</td>
-                        <td>{String(er.payload?.screen ?? '—')}</td>
-                        <td style={{ maxWidth: 420, wordBreak: 'break-word' }}>{String(er.payload?.message ?? '')}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="adm-card">
+                <h2 className="adm-card-title">İstemci JS Hataları ({securityData.errors.length})</h2>
+                <div className="adm-table-wrap" style={{ maxHeight: 280, overflowY: 'auto' }}>
+                  <table className="adm-table">
+                    <thead><tr><th>Tarih</th><th>Kaynak</th><th>Ekran</th><th>Mesaj</th></tr></thead>
+                    <tbody>
+                      {securityData.errors.map((er) => (
+                        <tr key={er.id}>
+                          <td>{formatDate(er.created_at)}</td>
+                          <td>{String(er.payload?.source ?? '—')}</td>
+                          <td>{String(er.payload?.screen ?? '—')}</td>
+                          <td style={{ maxWidth: 320, wordBreak: 'break-word' }}>{String(er.payload?.message ?? '')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
+            </section>
           </>
         )}
       </main>

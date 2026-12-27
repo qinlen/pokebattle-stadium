@@ -65,7 +65,6 @@ interface PokedexModalProps {
   isRpgMode?: boolean
   arenaEnabled?: boolean
   badges?: string[]
-  onTravelRegion?: (regionId: string) => void
   onClose: () => void
   onApplyTeams: (playerTeam: PokemonTemplate[], opponentTeam: PokemonTemplate[]) => void
 }
@@ -124,7 +123,6 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
   isRpgMode = false,
   arenaEnabled = false,
   badges = [],
-  onTravelRegion,
   onClose,
   onApplyTeams,
 }) => {
@@ -635,9 +633,9 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                               <b>{row.order}. {row.regionName}</b>
                               <small>{tierLabel[row.tier]} · {periodText(row.periods)} · Çim {chanceLabel(row.normal)} · Sunak {chanceLabel(row.shrine)}</small>
                             </span>
-                            {onTravelRegion && (unlocked
-                              ? <button type="button" data-habitat-travel={row.regionId} onClick={() => onTravelRegion(row.regionId)}>Bölgeye git</button>
-                              : <small className="dex-habitat-lock" data-habitat-lock={row.regionId}>Kilitli · {regionRequirement(row.regionId)}</small>)}
+                            {unlocked
+                              ? <small className="dex-habitat-warp" data-habitat-warp={row.regionId}>Açık · Warp ile git</small>
+                              : <small className="dex-habitat-lock" data-habitat-lock={row.regionId}>Kilitli · {regionRequirement(row.regionId)}</small>}
                           </li>
                         )
                       })}

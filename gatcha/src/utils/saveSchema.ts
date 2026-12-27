@@ -15,6 +15,7 @@ import type { WorldMark } from './worldMarks'
 import type { NaturalEvent } from './naturalEvents'
 import type { RememberedWild } from './wildMemory'
 import { normalizeGachaState, type GachaState } from './gacha'
+import { restoreGachaHistory, type GachaHistoryEntry } from './gachaHistory'
 import { isExplorationMap, type ExplorationMap } from './exploration'
 import { restoreProgression } from './progression'
 import { restoreMastery, type MasteryRecord } from './mastery'
@@ -95,6 +96,7 @@ export interface PersistedRpg {
   specialEncounter?: { id: string; uid: string; completed: boolean } | null
   exploration?: ExplorationMap
   gacha?: GachaState
+  gachaHistory?: GachaHistoryEntry[]
   endingSeen?: boolean
   mastery?: MasteryRecord
   watch?: WatchState
@@ -159,6 +161,7 @@ export function migrateSave(parsed: PersistedRpg): PersistedRpg | null {
     fieldDrops: restoreFieldDrops(parsed.fieldDrops),
     pokedex: { ...parsed.pokedex },
     gacha: parsed.gacha ? normalizeGachaState(parsed.gacha) : undefined,
+    gachaHistory: parsed.gachaHistory ? restoreGachaHistory(parsed.gachaHistory) : undefined,
     endingSeen: parsed.endingSeen === true ? true : undefined,
     mastery: restoreMastery(parsed.mastery),
     watch: restoreWatch(parsed.watch),

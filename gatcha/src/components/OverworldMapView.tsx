@@ -178,7 +178,7 @@ interface OverworldMapViewProps {
   onRepair: (uid?: string) => void
   inputLocked?: boolean
   onMoveStep: (dx: number, dy: number) => void
-  onTeleportRegion: (regionId: string) => void
+  onTeleportRegion: (regionId: string, via?: 'portal' | 'back_portal') => void
   stories: StoryLog
   onStory: (id: string, stage: StoryStage) => void
   onRest: () => void
@@ -740,7 +740,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
       }
       if (target.kind === 'backPortal') {
         soundEngine.playClick()
-        onTeleportRegion(target.targetRegionId)
+        onTeleportRegion(target.targetRegionId, 'back_portal')
         return
       }
       if (target.kind === 'fishing') {
@@ -761,7 +761,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
       }
       if (target.kind === 'heal') { onRest(); setDetail({ kind: 'heal' }) }
       if (target.kind === 'portal') {
-        if (gate.unlocked && gate.next) onTeleportRegion(gate.next.id)
+        if (gate.unlocked && gate.next) onTeleportRegion(gate.next.id, 'portal')
         else setDetail({ kind: 'portal' })
       }
       if (target.kind === 'clue') {
@@ -949,24 +949,30 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
             {regionMenu && (
               <>
                 <button className="fixed inset-0 z-30 cursor-default" aria-label={t('map.closeRegions')} onClick={() => setRegionMenu(false)} />
-                <div className="region-menu game-panel battle-scroll">
+                <div className="region-menu game-panel battle-scroll" data-region-menu-readonly>
                   <div className="px-3 py-2 text-xs font-bold text-[var(--muted)]">{t('map.regionsTitle', { count: badges.length, total: WORLD_REGIONS.length })}</div>
+                  <div className="region-warp-notice" data-warp-only-notice>
+                    <DoorOpen size={14} className="shrink-0" />
+                    <span>{t('map.warpOnlyNotice')}</span>
+                  </div>
                   {WORLD_REGIONS.map((reg, idx) => {
                     const previous = idx ? regionGate(WORLD_REGIONS[idx - 1], badges) : null
                     const unlocked = !previous || previous.unlocked
+                    const isHere = reg.id === region.id
                     return (
-                      <button
+                      <div
                         key={reg.id}
-                        disabled={!unlocked}
-                        aria-current={reg.id === region.id ? 'location' : undefined}
-                        onClick={() => {
-                          setRegionMenu(false)
-                          onTeleportRegion(reg.id)
-                        }}
+                        className="region-menu-row"
+                        data-region-row={reg.id}
+                        data-unlocked={unlocked}
+                        aria-current={isHere ? 'location' : undefined}
                       >
                         <RegionBadge id={reg.badgeId} name={reg.badgeName} earned={badges.includes(reg.badgeId)} />
-                        <span className="text-left">
-                          {reg.order}. {reg.name}
+                        <span className="min-w-0 flex-1 text-left">
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate">{reg.order}. {reg.name}</span>
+                            {isHere && <em className="region-here-tag">{t('map.hereTag')}</em>}
+                          </span>
                           {outbreak?.regionId === reg.id && (() => {
                             const rem = outbreakProgress?.slot === outbreak.slot ? outbreakProgress.remaining : OUTBREAK_MAX_ENCOUNTERS
                             return rem > 0 ? (
@@ -982,11 +988,12 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                           {roamingLegend && !roamingLegend.caught && roamingLegend.regionId === reg.id && (
                             <small className="block text-[11px] font-bold text-violet-400">✦ Gezgin Efsanevi Gölgesi</small>
                           )}
-                          {!unlocked && <small className="block text-xs font-semibold mt-1">{previous.requirement}</small>}
+                          {!unlocked && <small className="block text-xs font-semibold mt-0.5">{previous.requirement}</small>}
+                          {unlocked && !isHere && <small className="block text-[10.5px] font-semibold text-[var(--muted)]">{t('map.reachByWarp')}</small>}
                         </span>
-                        {badges.includes(reg.badgeId) && <Award className="ml-auto" size={16} color={reg.badgeColor} />}
+                        {badges.includes(reg.badgeId) && <Award className="ml-auto shrink-0" size={16} color={reg.badgeColor} />}
                         {!unlocked && <Lock size={14} className="ml-auto shrink-0" />}
-                      </button>
+                      </div>
                     )
                   })}
                 </div>

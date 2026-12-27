@@ -285,6 +285,14 @@ import {
 import { GACHA_STORAGE_KEY, claimDaily, gachaCost, loadGachaState, rollGacha, saveGachaState, type GachaState } from './utils/gacha'
 import { buildGachaPool, createSummon, createSummonFromServer, resolveSummonLevel, speciesTier, type SummonPull, type SummonResult } from './utils/gachaPool'
 import {
+  GACHA_HISTORY_STORAGE_KEY,
+  loadLocalGachaHistory,
+  prependGachaHistory,
+  restoreGachaHistory,
+  saveLocalGachaHistory,
+  type GachaHistoryEntry,
+} from './utils/gachaHistory'
+import {
   INITIAL_INVENTORY,
   LEGACY_BACKUP_KEY,
   SAVE_KEY,
@@ -339,7 +347,8 @@ const THEME_SWITCH_MS = 180
 const SCREEN_FX_MS = 320
 
 type AppScreen = 'title' | 'starter' | 'map' | 'rpg-battle' | 'free-arena'
-type SaveUpdate = Pick<PersistedRpg, 'journal' | 'inventory'> | Required<Pick<PersistedRpg, 'gacha' | 'party' | 'pcBox' | 'pokedex'>>
+type SaveUpdate = Pick<PersistedRpg, 'journal' | 'inventory'>
+  | (Required<Pick<PersistedRpg, 'gacha' | 'party' | 'pcBox' | 'pokedex'>> & { gachaHistory?: GachaHistoryEntry[] })
   | Required<Pick<PersistedRpg, 'traces' | 'trail'>>
   | Required<Pick<PersistedRpg, 'fieldDrops' | 'party' | 'inventory' | 'berries' | 'collectedLoot'>>
   | (Required<Pick<PersistedRpg, 'traces' | 'inventory'>> & { pcBox?: PokemonInstance[] })
@@ -591,6 +600,7 @@ function AppInner({
 
   const handleChangeLanguage = useCallback((next: AppLanguage) => {
     setI18nLang(next)
+    telemetry.track({ type: 'settings_changed', payload: { setting: 'language', value: next } })
     if (cloudUser) void updateUserProfile(cloudUser.id, { language: next })
   }, [cloudUser, setI18nLang])
 
@@ -657,6 +667,11 @@ function AppInner({
   const [rpgParty, setRpgParty] = useState<PokemonInstance[]>(saved?.party || [])
   const [pcBox, setPcBox] = useState<PokemonInstance[]>(saved?.pcBox || [])
   const [gacha, setGacha] = useState<GachaState>(() => saved?.gacha ?? (saved ? loadGachaState() : { pulls: 0, pity: 0 }))
+  const [gachaHistory, setGachaHistory] = useState<GachaHistoryEntry[]>(() => {
+    const fromSave = restoreGachaHistory(saved?.gachaHistory)
+    if (fromSave.length > 0) return fromSave
+    return saved ? loadLocalGachaHistory() : []
+  })
   const [summonOpen, setSummonOpen] = useState(false)
   const dailySummon = useDailySummon(
     playing && !qaActive && !saveBlocked ? saveId : undefined,
@@ -796,14 +811,35 @@ function AppInner({
     setTrail(null)
   }, [currentRegionId, setEventSteps])
 
-  const travelToRegion = useCallback((rid: string) => {
+  const travelToRegion = useCallback((rid: string, via?: 'portal' | 'back_portal') => {
+    if (via !== 'portal' && via !== 'back_portal') {
+      setMapBanner('Bölgeler arası geçiş yalnız haritadaki Warp geçitlerinden yapılabilir.')
+      return
+    }
     const reg = WORLD_REGIONS.find((r) => r.id === rid)
-    if (!reg) return
+    if (!reg || reg.id === currentRegion.id) return
+    if (via === 'portal') {
+      const gate = regionGate(currentRegion, badges)
+      if (!gate.unlocked) {
+        setMapBanner('Geçit kilitli · ' + gate.requirement)
+        return
+      }
+      if (gate.next?.id !== reg.id) return
+    } else if (reg.order !== currentRegion.order - 1) {
+      return
+    }
+    const fromRegion = currentRegion.id
     changeRegion(reg.id)
     setCurrentRegionId(reg.id)
     setPlayerPos(reg.spawn)
-    setMapBanner(`${reg.name} bölgesine seyahat edildi!`)
-  }, [changeRegion])
+    setMapBanner(`${reg.name} · Vahşi Lv.${reg.levelRange[0]}–${reg.levelRange[1]}`)
+    soundEngine.playSendOut()
+    telemetry.track({
+      type: 'region_travel',
+      regionId: reg.id,
+      payload: { fromRegion, toRegion: reg.id, via },
+    })
+  }, [badges, changeRegion, currentRegion])
 
   const recordEvent = useCallback((event: 'shields' | 'copies' | 'parts' | 'trails' | 'close') => {
     if (badges.includes(currentRegion.badgeId) ||
@@ -892,6 +928,7 @@ function AppInner({
       playtimeMs: playtimeMs.current,
       specialEncounter,
       gacha,
+      gachaHistory,
       endingSeen,
       mastery,
       watch,
@@ -936,6 +973,7 @@ function AppInner({
         if (previous) setSnapshots(pushSnapshot(previous))
         // Eski okuyucular için kopyalar ancak ana kayıt başarılı olduğunda güncellenir.
         saveGachaState(daily ?? gacha)
+        saveLocalGachaHistory((update && 'gachaHistory' in update && update.gachaHistory) ? update.gachaHistory : gachaHistory)
         if (map) saveExploration(map)
         setSaveError(false)
         return true
@@ -1014,6 +1052,7 @@ function AppInner({
     specialEncounter,
     qaActive,
     gacha,
+    gachaHistory,
     endingSeen,
     mastery,
     watch,
@@ -1670,6 +1709,8 @@ function AppInner({
     setWildMemory([])
     setSpecialEncounter(null)
     setGacha({ pulls: 0, pity: 0 })
+    setGachaHistory([])
+    saveLocalGachaHistory([])
     setGachaResult(null)
     playtimeMs.current = 0
     playerElements.current = []
@@ -1699,6 +1740,7 @@ function AppInner({
         pokedex: { [starter.speciesId]: 'caught' },
         journal: restorePartner(emptyJournal(), [starter]),
         gacha: { pulls: 0, pity: 0 },
+        gachaHistory: [],
         playtimeMs: 0,
       }
       lastSavedPayloadRef.current = starterPayload
@@ -1786,7 +1828,31 @@ function AppInner({
         const box = boxed.length ? [...pcBox, ...boxed] : pcBox
         const pokedex = { ...pokedexDiscovery }
         for (const { mon } of results) pokedex[mon.speciesId] = 'caught'
+        const nowIso = srv.updatedAt || new Date().toISOString()
+        const addedHistory: GachaHistoryEntry[] = srv.pullLogs.length > 0
+          ? srv.pullLogs
+          : results.map(({ mon, guaranteed }, idx) => ({
+            id: `cloud-${srv.gacha.pulls - results.length + idx + 1}-${mon.uid}`,
+            pullSeq: Math.max(1, srv.gacha.pulls - results.length + idx + 1),
+            createdAt: nowIso,
+            banner: daily ? 'daily' : payment,
+            payment,
+            isDaily: daily,
+            batchSize: count,
+            speciesId: mon.speciesId,
+            rarity: speciesTier(mon.speciesId),
+            shiny: Boolean(mon.shiny),
+            guaranteed,
+            pityBefore: Math.max(0, srv.gacha.pity - (results.length - idx)),
+            pityAfter: srv.gacha.pity,
+            pinnedType: gacha.pinnedType ?? null,
+            ivs: mon.ivs ?? { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+            ivPercent: ivQuality(mon.ivs).percent,
+          }))
+        const nextHistory = prependGachaHistory(gachaHistory, addedHistory)
         setGacha(srv.gacha)
+        setGachaHistory(nextHistory)
+        saveLocalGachaHistory(nextHistory)
         setInventory(srv.inventory)
         setRpgParty(party)
         setPcBox(box)
@@ -1799,6 +1865,7 @@ function AppInner({
             count,
             daily,
             payment,
+            banner: daily ? 'daily' : payment,
             pinnedType: gacha.pinnedType ?? null,
             goldSpent: daily || payment !== 'gold' ? 0 : (count === 10 ? 16500 : 1800),
             legendaryCount: results.filter(r => speciesTier(r.mon.speciesId) === 'Legendary').length,
@@ -1806,13 +1873,14 @@ function AppInner({
             species: results.map(r => r.mon.speciesId),
           },
         })
-        flushSave.current?.({ gacha: srv.gacha, party, pcBox: box, pokedex })
+        flushSave.current?.({ gacha: srv.gacha, gachaHistory: nextHistory, party, pcBox: box, pokedex })
         if (daily) void dailySummon.refresh()
         if (pushCloudRef.current && lastSavedPayloadRef.current) {
           void pushCloudRef.current({
             ...lastSavedPayloadRef.current,
             inventory: srv.inventory,
             gacha: srv.gacha,
+            gachaHistory: nextHistory,
             party,
             pcBox: box,
             pokedex,
@@ -1837,11 +1905,32 @@ function AppInner({
     if (!daily && !cost) return
     const pool = buildGachaPool()
     let state = initial
+    const rollNowMs = Date.now()
+    const addedLocalHistory: GachaHistoryEntry[] = []
     const results = Array.from({ length: count }, (_, index) => {
+      const pityBefore = state.pity
       const roll = rollGacha(pool, state, Math.random, payment, false)
       state = roll.state
       const level = resolveSummonLevel(currentRegion, partyLevels, badges.length)
       const mon = createSummon(roll.pick.speciesId, level, currentRegion.name, payment)
+      addedLocalHistory.push({
+        id: `local-${state.pulls}-${mon.uid}`,
+        pullSeq: state.pulls,
+        createdAt: new Date(rollNowMs + index).toISOString(),
+        banner: daily ? 'daily' : payment,
+        payment,
+        isDaily: daily,
+        batchSize: count,
+        speciesId: mon.speciesId,
+        rarity: speciesTier(mon.speciesId),
+        shiny: Boolean(mon.shiny),
+        guaranteed: roll.guaranteed,
+        pityBefore,
+        pityAfter: state.pity,
+        pinnedType: state.pinnedType ?? null,
+        ivs: mon.ivs ?? { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+        ivPercent: ivQuality(mon.ivs).percent,
+      })
       return { mon, guaranteed: roll.guaranteed, placedInParty: rpgParty.length + index < 4 }
     })
     const additions = results.filter(r => r.placedInParty).map(r => r.mon)
@@ -1850,9 +1939,12 @@ function AppInner({
     const box = boxed.length ? [...pcBox, ...boxed] : pcBox
     const pokedex = { ...pokedexDiscovery }
     for (const { mon } of results) pokedex[mon.speciesId] = 'caught'
+    const nextHistory = prependGachaHistory(gachaHistory, addedLocalHistory)
     // Günlük hak ve ödülü, gösterim başlamadan aynı kayda yaz.
-    if (daily && !flushSave.current?.({ gacha: state, party, pcBox: box, pokedex })) return
+    if (daily && !flushSave.current?.({ gacha: state, gachaHistory: nextHistory, party, pcBox: box, pokedex })) return
     setGacha(state)
+    setGachaHistory(nextHistory)
+    saveLocalGachaHistory(nextHistory)
     if (cost) setInventory(prev => cost.kind === 'orb'
       ? { ...prev, summonOrb: prev.summonOrb - cost.amount }
       : cost.kind === 'crystal'
@@ -1869,6 +1961,7 @@ function AppInner({
         count,
         daily,
         payment,
+        banner: daily ? 'daily' : payment,
         pinnedType: state.pinnedType ?? null,
         goldSpent: cost?.kind === 'gold' ? cost.amount : 0,
         legendaryCount: results.filter(r => speciesTier(r.mon.speciesId) === 'Legendary').length,
@@ -1900,6 +1993,7 @@ function AppInner({
           cloudRevisionRef.current = srv.revision
           try { sessionStorage.setItem('pokebattle.slotRev', String(srv.revision)) } catch { /* ignore */ }
           setInventory(srv.inventory)
+          telemetry.track({ type: 'orb_craft', regionId: currentRegion.id, payload: { amount, source: 'cloud' } })
           soundEngine.playLevelUp()
           announce(`${amount} Özel Çağırma Küresi birleştirildi!`)
         } finally {
@@ -1909,6 +2003,7 @@ function AppInner({
       return
     }
     setInventory(next)
+    telemetry.track({ type: 'orb_craft', regionId: currentRegion.id, payload: { amount, source: 'local' } })
     soundEngine.playLevelUp()
     announce(`${amount} Özel Çağırma Küresi birleştirildi!`)
   }
@@ -2332,6 +2427,12 @@ function AppInner({
       preset,
       isAlpha ? 'Pro' : 'Easy',
     )
+    telemetry.track({
+      type: 'outbreak_event',
+      regionId: currentRegion.id,
+      speciesId: pokemon.speciesId,
+      payload: { kind: 'mass_outbreak', isAlpha, shiny: Boolean(pokemon.shiny), chain: progress.chain },
+    })
   }, [activeOutbreak, currentRegion.id, currentRegion.name, outbreakProgress, rpgParty, startRpgEncounter, tower.shinyCharm])
 
   const handleHuntRoaming = useCallback(() => {
@@ -2364,6 +2465,12 @@ function AppInner({
       preset,
       'Pro',
     )
+    telemetry.track({
+      type: 'outbreak_event',
+      regionId: currentRegion.id,
+      speciesId: mon.speciesId,
+      payload: { kind: 'roaming_legend', level: mon.level },
+    })
   }, [currentRegion.id, currentRegion.name, roamingLegend, rpgParty, startRpgEncounter])
 
   // Faz 5: Apex Kulesi kat başlatma, yadigâr seçimi ve BP mağazası
@@ -2408,6 +2515,11 @@ function AppInner({
     if (tower.relics.length > 0) {
       setPlayerTeam(prev => applyTowerRelicsToParty(prev, tower.relics))
     }
+    telemetry.track({
+      type: 'tower_event',
+      regionId: currentRegion.id,
+      payload: { action: 'start_floor', floor, isBoss, relicsCount: tower.relics.length },
+    })
   }, [badges.length, currentRegion.id, rpgParty, startRpgEncounter, tower.currentFloor, tower.relics])
 
   const handlePickTowerRelic = useCallback((relicId: TowerRelicId) => {
@@ -2416,7 +2528,8 @@ function AppInner({
       relics: prev.relics.includes(relicId) ? prev.relics : [...prev.relics, relicId].slice(0, 4),
     }))
     setTowerPendingRelic(false)
-  }, [])
+    telemetry.track({ type: 'tower_event', regionId: currentRegion.id, payload: { action: 'pick_relic', relicId } })
+  }, [currentRegion.id])
 
   const handleBuyTowerItem = useCallback((itemId: TowerShopItem['id']): boolean => {
     const item = TOWER_SHOP_ITEMS.find(i => i.id === itemId)
@@ -2430,8 +2543,9 @@ function AppInner({
     if (itemId === 'masterball') setInventory(inv => ({ ...inv, masterball: inv.masterball + 1 }))
     if (itemId === 'evoCrystal') setInventory(inv => ({ ...inv, evoCrystal: inv.evoCrystal + 1 }))
     if (itemId === 'skillShard') setInventory(inv => ({ ...inv, skillShard: inv.skillShard + 1 }))
+    telemetry.track({ type: 'tower_event', regionId: currentRegion.id, payload: { action: 'buy_bp', itemId, cost: item.cost } })
     return true
-  }, [tower.points, tower.shinyCharm])
+  }, [currentRegion.id, tower.points, tower.shinyCharm])
 
   // Faz 6: %100 Bölge Keşfi Gizli Sunak Hazinesi
   const handleClaimSecretShrine = useCallback((regionId: string) => {
@@ -2446,6 +2560,7 @@ function AppInner({
       summonShard: inv.summonShard + (reward.summonShard ?? 0),
       masterball: inv.masterball + reward.masterball,
     }))
+    telemetry.track({ type: 'secret_shrine_claimed', regionId, payload: { gold: reward.gold, masterball: reward.masterball } })
     soundEngine.playLevelUp()
     const parts = [
       `+${reward.gold} G`,
@@ -2795,6 +2910,7 @@ function AppInner({
       preset,
       'Master',
     )
+    telemetry.track({ type: 'watch_event', regionId: region.id, payload: { action: 'start_round', round, modifier } })
   }, [rpgParty, startRpgEncounter, watch.round])
 
   const handleHealParty = useCallback((regionId: string, x: number, y: number) => {
@@ -2802,6 +2918,7 @@ function AppInner({
     setLastCamp({ regionId, x, y })
     setRpgParty(prev => prev.map(healAtCamp))
     setMapBanner('Takımın iyileşti. PP ve tek kullanımlık eşyalar yenilendi.')
+    telemetry.track({ type: 'heal_camp', regionId, payload: { kind: 'rest', x, y } })
   }, [])
 
   const repairCost = effectiveRepairCost(shieldRepairCost(rpgParty), trainerLevelInfo.level)
@@ -2817,6 +2934,7 @@ function AppInner({
     setInventory(inv => ({ ...inv, gold: inv.gold - cost }))
     setRpgParty(prev => prev.map(m => !uid || m.uid === uid ? restoreShield(m) : m))
     setMapBanner((selected ? selected.name + ' · Kalkan yenilendi' : 'Kalkanlar yenilendi') + ' · −' + cost + ' altın')
+    telemetry.track({ type: 'heal_camp', regionId: currentRegion.id, speciesId: selected?.speciesId, payload: { kind: 'repair', cost, all: !uid } })
   }
 
   const iceEntry = useRef<typeof playerPos | null>(null)
@@ -2931,11 +3049,17 @@ function AppInner({
           setMapBanner('Geçit kilitli · ' + gate.requirement)
         } else if (gate.next) {
           const nextReg = gate.next
+          const fromRegion = currentRegion.id
           changeRegion(nextReg.id)
           setCurrentRegionId(nextReg.id)
           setPlayerPos(nextReg.spawn)
           setMapBanner(`${nextReg.name} · Vahşi Lv.${nextReg.levelRange[0]}–${nextReg.levelRange[1]}`)
           soundEngine.playSendOut()
+          telemetry.track({
+            type: 'region_travel',
+            regionId: nextReg.id,
+            payload: { fromRegion, toRegion: nextReg.id, via: 'portal_step' },
+          })
         } else setMapBanner(gate.goal)
       } else if (tile === 'shrine') {
         // Çağrıyı oyuncu sunak penceresinden başlatır.
@@ -3101,6 +3225,14 @@ function AppInner({
     if (rewardBadge) {
       setBadges(ids => [...ids, rewardBadge.id])
       telemetry.track({ type: 'badge_earned', regionId: encounter.regionId, payload: { badgeId: rewardBadge.id } })
+      const nextRegionAfterBadge = encounterRegion ? regionGate(encounterRegion, [...badges, rewardBadge.id]).next : null
+      if (nextRegionAfterBadge) {
+        telemetry.track({
+          type: 'region_unlocked',
+          regionId: nextRegionAfterBadge.id,
+          payload: { unlockedByBadge: rewardBadge.id, fromRegion: encounter.regionId },
+        })
+      }
     }
     const dropMultiplier = dropLevelGapMultiplier(attackerLevel, foeLevel)
     const drop = battleDrop(encounter.kind, true, Math.random, {
@@ -3603,9 +3735,11 @@ function AppInner({
 
   const handleSwapMoveFromPool = (monUid: string, slotIdx: number, newMoveId: string) => {
     soundEngine.playClick()
+    const owner = rpgParty.find(m => m.uid === monUid) ?? pcBox.find(m => m.uid === monUid)
     const updateMon = (m: PokemonInstance) => m.uid === monUid ? swapLearnedMove(m, slotIdx, newMoveId) : m
     setRpgParty((p) => p.map(updateMon))
     setPcBox((b) => b.map(updateMon))
+    telemetry.track({ type: 'team_action', regionId: currentRegion.id, speciesId: owner?.speciesId, payload: { action: 'move_swap', slotIdx, newMoveId } })
   }
 
   const handleChangeAbility = (monUid: string, abilityName: string) => {
@@ -3619,6 +3753,7 @@ function AppInner({
     const updateMon = (m: PokemonInstance) => (m.uid === monUid ? { ...m, ability: ab } : m)
     setRpgParty((p) => p.map(updateMon))
     setPcBox((b) => b.map(updateMon))
+    telemetry.track({ type: 'team_action', regionId: currentRegion.id, speciesId: owner.speciesId, payload: { action: 'change_ability', abilityName, price } })
   }
 
   const handleChangeItem = (monUid: string, itemId: string) => {
@@ -3632,6 +3767,7 @@ function AppInner({
     const updateMon = (m: PokemonInstance) => (m.uid === monUid ? { ...m, item, itemConsumed: false } : m)
     setRpgParty((p) => p.map(updateMon))
     setPcBox((b) => b.map(updateMon))
+    telemetry.track({ type: 'team_action', regionId: currentRegion.id, speciesId: owner.speciesId, payload: { action: 'change_item', itemId } })
   }
 
   const applyEvolution = useCallback((target: PokemonInstance, speciesId?: string) => {
@@ -3706,6 +3842,7 @@ function AppInner({
     nextBox[pcIdx] = pMon
     setRpgParty(nextParty)
     setPcBox(nextBox)
+    telemetry.track({ type: 'team_action', regionId: currentRegion.id, speciesId: bMon.speciesId, payload: { action: 'pc_swap', outSpecies: pMon.speciesId, inSpecies: bMon.speciesId } })
   }
 
   const handleMovePcToParty = (pcIdx: number) => {
@@ -3715,6 +3852,7 @@ function AppInner({
     setRpgParty([...rpgParty, bMon])
     setPcBox(pcBox.filter((_, i) => i !== pcIdx))
     setMapBanner(`${bMon.name} takıma eklendi.`)
+    telemetry.track({ type: 'team_action', regionId: currentRegion.id, speciesId: bMon.speciesId, payload: { action: 'pc_to_party' } })
   }
 
   const handleMovePartyToPc = (partyIdx: number) => {
@@ -3726,6 +3864,7 @@ function AppInner({
     setRpgParty(rpgParty.filter((_, i) => i !== partyIdx))
     setPcBox([...pcBox, pMon])
     setMapBanner(`${pMon.name} PC kutusuna bırakıldı.`)
+    telemetry.track({ type: 'team_action', regionId: currentRegion.id, speciesId: pMon.speciesId, payload: { action: 'party_to_pc' } })
   }
 
   const handleSaveTeamPreset = (name: string) => {
@@ -4792,6 +4931,7 @@ function AppInner({
       localStorage.removeItem(SAVE_KEY)
       localStorage.removeItem(LEGACY_BACKUP_KEY)
       localStorage.removeItem(GACHA_STORAGE_KEY)
+      localStorage.removeItem(GACHA_HISTORY_STORAGE_KEY)
       clearSnapshots()
     } catch {
       setSaveError(true)
@@ -4857,6 +4997,7 @@ function AppInner({
     setWildMemory([])
     setSpecialEncounter(null)
     setGacha({ pulls: 0, pity: 0 })
+    setGachaHistory([])
     setGachaResult(null)
     setSummonOpen(false)
     playtimeMs.current = 0
@@ -4889,7 +5030,9 @@ function AppInner({
     root.classList.add('theme-switching')
     window.clearTimeout(themeSwitchTimer.current)
     themeSwitchTimer.current = window.setTimeout(() => root.classList.remove('theme-switching'), THEME_SWITCH_MS)
-    setThemeMode(t => t === 'pastel' ? 'cyber' : 'pastel')
+    const nextTheme = themeMode === 'pastel' ? 'cyber' : 'pastel'
+    setThemeMode(nextTheme)
+    telemetry.track({ type: 'settings_changed', payload: { setting: 'theme', value: nextTheme } })
   }
 
   // Bulut senkronizasyonu: giriş yapılmış hesapta arka planda (4 sn gecikmeyle) Supabase'e yazar.
@@ -4952,6 +5095,8 @@ function AppInner({
   }, [cloudUser, playing, pushCloudNow, refreshCloudSlots])
 
   const handleSignOut = useCallback(async () => {
+    telemetry.track({ type: 'auth_event', payload: { action: 'sign_out' } })
+    void telemetry.flush()
     if (cloudUser && playing && lastSavedPayloadRef.current) {
       await pushCloudNow(lastSavedPayloadRef.current)
     }
@@ -4962,6 +5107,7 @@ function AppInner({
         localStorage.removeItem(SAVE_KEY)
         localStorage.removeItem(EXPLORED_STORAGE_KEY)
         localStorage.removeItem(GACHA_STORAGE_KEY)
+        localStorage.removeItem(GACHA_HISTORY_STORAGE_KEY)
         clearSnapshots()
       } catch { /* ignore */ }
     }
@@ -4994,6 +5140,7 @@ function AppInner({
       } catch { /* ignore */ }
       cloudRevisionRef.current = null
       lastSavedPayloadRef.current = null
+      telemetry.track({ type: 'auth_event', payload: { action: 'slot_create_start', slot } })
       onResetSession({
         initialScreen: 'starter',
         cloudUser,
@@ -5025,6 +5172,7 @@ function AppInner({
     }
     cloudRevisionRef.current = loaded.revision
     lastSavedPayloadRef.current = null
+    telemetry.track({ type: 'auth_event', payload: { action: 'slot_loaded', slot, revision: loaded.revision } })
     onResetSession({
       initialScreen: 'map',
       cloudUser,
@@ -5037,6 +5185,7 @@ function AppInner({
   const handleDeleteCloudSlot = useCallback(async (slot: SaveSlotNumber) => {
     if (!cloudUser) return
     const res = await deleteCloudSlot(cloudUser.id, slot)
+    if (res.ok) telemetry.track({ type: 'auth_event', payload: { action: 'slot_deleted', slot } })
     if (res.ok && slot === activeSlot) {
       cloudRevisionRef.current = null
       lastSavedPayloadRef.current = null
@@ -5046,6 +5195,7 @@ function AppInner({
           localStorage.removeItem(SAVE_KEY)
           localStorage.removeItem(EXPLORED_STORAGE_KEY)
           localStorage.removeItem(GACHA_STORAGE_KEY)
+          localStorage.removeItem(GACHA_HISTORY_STORAGE_KEY)
           clearSnapshots()
         } catch { /* ignore */ }
       }
@@ -5054,6 +5204,7 @@ function AppInner({
   }, [cloudUser, activeSlot, refreshCloudSlots])
 
   const handlePlayGuest = useCallback(() => {
+    telemetry.track({ type: 'auth_event', payload: { action: 'play_guest' } })
     const owner = readSaveOwner()
     if (owner) {
       // Başka bir hesaba ait önbelleği misafir moduna sızdırma.
@@ -5062,6 +5213,7 @@ function AppInner({
         localStorage.removeItem(SAVE_KEY)
         localStorage.removeItem(EXPLORED_STORAGE_KEY)
         localStorage.removeItem(GACHA_STORAGE_KEY)
+        localStorage.removeItem(GACHA_HISTORY_STORAGE_KEY)
         clearSnapshots()
         sessionStorage.removeItem('pokebattle.slotRev')
         sessionStorage.removeItem('pokebattle.enter')
@@ -5108,10 +5260,11 @@ function AppInner({
     cloudRevisionRef.current = res.revision
     try { sessionStorage.setItem('pokebattle.slotRev', String(res.revision)) } catch { /* ignore */ }
     setInventory(res.inventory)
+    telemetry.track({ type: 'gift_claimed', regionId: currentRegion.id, payload: { giftId, slot: activeSlot } })
     soundEngine.playLevelUp()
     void fetchPlayerGifts(cloudUser.id).then(setPlayerGifts)
     return null
-  }, [cloudUser, playing, ensureCloudSyncedBeforeAction, activeSlot])
+  }, [cloudUser, playing, ensureCloudSyncedBeforeAction, activeSlot, currentRegion.id])
 
   if (adminRouteOpen) {
     return (
@@ -5154,6 +5307,7 @@ function AppInner({
         language={language}
         canClaimSlot={Boolean(cloudUser && playing)}
         activeSlot={activeSlot}
+        hideAnnouncements={screen === 'title' || modalOpen}
         onClaimGift={handleClaimGift}
       />
     )}
@@ -5236,6 +5390,7 @@ function AppInner({
           slotsLoading={slotsLoading}
           activeSlot={activeSlot}
           guestSummary={guestSummary}
+          announcements={announcements}
           onToggleTheme={toggleTheme}
           onToggleSound={handleToggleSound}
           onChangeLanguage={handleChangeLanguage}
@@ -5247,17 +5402,22 @@ function AppInner({
               setCloudUser(res.user)
               setUserProfile(res.profile)
               await refreshCloudSlots(res.user.id)
+              telemetry.track({ type: 'auth_event', payload: { action: 'sign_in' } })
             }
             return null
           }}
           onSignUp={async (email, password, username, remember) => {
             const res = await signUpWithEmail({ email, password, username, remember, language, theme: themeMode })
             if (res.error) return { error: res.error }
-            if (res.needsEmailConfirmation) return { needsEmailConfirmation: true }
+            if (res.needsEmailConfirmation) {
+              telemetry.track({ type: 'auth_event', payload: { action: 'sign_up_pending' } })
+              return { needsEmailConfirmation: true }
+            }
             if (res.user) {
               setCloudUser(res.user)
               setUserProfile(res.profile)
               await refreshCloudSlots(res.user.id)
+              telemetry.track({ type: 'auth_event', payload: { action: 'sign_up' } })
             }
             return {}
           }}
@@ -5581,7 +5741,6 @@ function AppInner({
         pokedexDiscovery={pokedexDiscovery}
         research={research}
         badges={badges}
-        onTravelRegion={travelToRegion}
         avatarSpeciesId={avatarSpeciesId}
         isRpgBattle={isRpgBattle}
         rpgEncounter={rpgEncounter}
@@ -5605,6 +5764,7 @@ function AppInner({
         summonOpen={summonOpen}
         dailySummon={dailySummon}
         gacha={gacha}
+        gachaHistory={gachaHistory}
         gachaResult={gachaResult}
         poolSize={buildGachaPool().length}
         trainerLevel={trainerLevelInfo.level}
@@ -5758,6 +5918,7 @@ function AppInner({
             const sameOwn = trainerNameKey(cleaned) === trainerNameKey(trainerName)
             if (isValidTrainerName(cleaned) && (sameOwn || !isTrainerNameTaken(cleaned, otherSlotTrainerNames))) {
               setTrainerName(cleaned)
+              if (!sameOwn) telemetry.track({ type: 'team_action', regionId: currentRegion.id, payload: { action: 'rename_trainer', trainerName: cleaned } })
             }
           }}
           onUpdateProfile={(patch) => setTrainerProfile(prev => ({ ...prev, ...patch }))}

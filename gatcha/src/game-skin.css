@@ -1264,7 +1264,8 @@
   font-family: var(--font-display);
   color: var(--muted);
 }
-[data-theme] .region-menu button {
+[data-theme] .region-menu button,
+[data-theme] .region-menu-row {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1281,7 +1282,8 @@
   background: linear-gradient(180deg, var(--parchment-hi), var(--soft));
   box-shadow: 0 2px 0 #a37c3d;
 }
-[data-theme] .region-menu button[aria-current=location] {
+[data-theme] .region-menu button[aria-current=location],
+[data-theme] .region-menu-row[aria-current=location] {
   border-color: var(--accent);
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px var(--accent);

@@ -1,6 +1,12 @@
 import type { EncounterTier, PokemonInstance, PokemonType } from '../types/battle'
 import type { InventoryState } from '../types/rpg'
 import type { GachaState } from '../utils/gacha'
+import {
+  normalizeGachaHistoryEntry,
+  type GachaBannerKind,
+  type GachaHistoryEntry,
+  type GachaHistoryPage,
+} from '../utils/gachaHistory'
 import type { ServerSummonGrant } from '../utils/gachaPool'
 import { SAVE_SCHEMA_VERSION, type PersistedRpg } from '../utils/saveSchema'
 import { trainerLevelProgress } from '../utils/trainerProfile'
@@ -63,7 +69,16 @@ export type ServerEconomyResult =
   | { ok: false; error: string; offline: boolean }
 
 export type ServerGachaPullResult =
-  | { ok: true; pulls: ServerSummonGrant[]; inventory: InventoryState; gacha: GachaState; revision: number; updatedAt: string; nowMs: number }
+  | {
+      ok: true
+      pulls: ServerSummonGrant[]
+      pullLogs: GachaHistoryEntry[]
+      inventory: InventoryState
+      gacha: GachaState
+      revision: number
+      updatedAt: string
+      nowMs: number
+    }
   | { ok: false; error: string; offline: boolean }
 
 export function readSaveOwner(): string | null {
@@ -408,14 +423,73 @@ export async function serverGachaPull(
     guaranteed: Boolean(row.guaranteed),
     ivs: row.ivs as PokemonInstance['ivs'],
   }))
+  const rawLogs = Array.isArray(res.pull_logs) ? res.pull_logs : []
+  const pullLogs: GachaHistoryEntry[] = rawLogs
+    .map((entry, idx) => normalizeGachaHistoryEntry(entry, idx + 1))
+    .filter((entry): entry is GachaHistoryEntry => entry !== null)
   return {
     ok: true,
     pulls,
+    pullLogs,
     inventory: res.inventory as InventoryState,
     gacha: res.gacha as GachaState,
     revision: Number(res.revision) || 1,
     updatedAt: String(res.updated_at ?? new Date().toISOString()),
     nowMs: Number(res.now_ms) || Date.now(),
+  }
+}
+
+export async function fetchCloudGachaHistory(
+  slot: SaveSlotNumber,
+  opts: {
+    banner?: GachaBannerKind | 'all'
+    rarity?: EncounterTier | 'all'
+    shinyOnly?: boolean
+    limit?: number
+    offset?: number
+  } = {},
+): Promise<GachaHistoryPage | null> {
+  if (!supabase) return null
+  try {
+    const { data, error } = await supabase.rpc('rpc_get_gacha_history', {
+      p_slot: slot,
+      p_banner: opts.banner ?? 'all',
+      p_rarity: opts.rarity ?? 'all',
+      p_shiny_only: Boolean(opts.shinyOnly),
+      p_limit: opts.limit ?? 10,
+      p_offset: opts.offset ?? 0,
+    })
+    if (error || !data || typeof data !== 'object') return null
+    const res = data as Record<string, unknown>
+    if (!res.ok) return null
+    const items = (Array.isArray(res.items) ? res.items : [])
+      .map((entry, idx) => normalizeGachaHistoryEntry(entry, idx + 1))
+      .filter((entry): entry is GachaHistoryEntry => entry !== null)
+    const rawStats = (res.stats && typeof res.stats === 'object' ? res.stats : {}) as Record<string, unknown>
+    const rawByBanner = (rawStats.byBanner && typeof rawStats.byBanner === 'object'
+      ? rawStats.byBanner
+      : {}) as Record<string, unknown>
+    return {
+      total: Number(res.total) || 0,
+      filteredTotal: Number(res.filteredTotal) || 0,
+      items,
+      stats: {
+        totalPulls: Number(rawStats.totalPulls) || 0,
+        legendaryCount: Number(rawStats.legendaryCount) || 0,
+        epicCount: Number(rawStats.epicCount) || 0,
+        rareCount: Number(rawStats.rareCount) || 0,
+        shinyCount: Number(rawStats.shinyCount) || 0,
+        guaranteedCount: Number(rawStats.guaranteedCount) || 0,
+        byBanner: {
+          daily: Number(rawByBanner.daily) || 0,
+          gold: Number(rawByBanner.gold) || 0,
+          crystal: Number(rawByBanner.crystal) || 0,
+          orb: Number(rawByBanner.orb) || 0,
+        },
+      },
+    }
+  } catch {
+    return null
   }
 }
 
