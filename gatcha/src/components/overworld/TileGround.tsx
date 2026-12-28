@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useRef } from 'react'
+import { useCanvasRecovery } from './useCanvasRecovery'
 import { cottageAt, dockAt, gateAt, terrainCode as cell, treeAt } from './fieldScenery'
 import type { WorldRegion } from '../../types/rpg'
 import { decorTileKeys } from './BiomeDecor'
@@ -634,6 +635,11 @@ function createGround(region: WorldRegion, scale: number) {
   layer.width = (region.width + 2) * size * scale
   layer.height = region.height * size * scale
   layer.className = 'tile-ground'
+  layer.addEventListener('contextlost', () => {
+    if (cache.get(region) === layer) cache.delete(region)
+    if (detailedCache.get(region) === layer) detailedCache.delete(region)
+    if (preview?.ctx.canvas === layer) preview = undefined
+  })
   const ctx = layer.getContext('2d')!
   ctx.scale(scale,scale)
   ctx.translate(size, 0)
@@ -848,9 +854,16 @@ function drawField(host: HTMLDivElement, region: WorldRegion) {
     const scale = Math.min(maxScale, Math.ceil(width / ((region.width + 2) * size) - .1))
     if (scale <= 1 || canvas.width >= (region.width + 2) * size * scale) return
     const surface = createGround(region, scale)
+    let lost = false
+    surface.canvas.addEventListener('contextlost', () => { lost = true }, { once: true })
     let index = 0
     let finishing = 0
     const paint = () => {
+      if (lost) {
+        observer.unobserve(host)
+        observer.observe(host)
+        return
+      }
       const deadline = performance.now() + 3.5
       while (index < total) {
         paintTile(surface, region, index % region.width, Math.floor(index / region.width), scale)
@@ -886,6 +899,7 @@ function drawField(host: HTMLDivElement, region: WorldRegion) {
 
 export const TileGround = memo(({ region, chart = false }: { region: WorldRegion; chart?: boolean }) => {
   const ref = useRef<HTMLDivElement>(null)
+  const revision = useCanvasRecovery(ref)
   useLayoutEffect(() => {
     if (!chart) return drawField(ref.current!, region)
     const canvas = document.createElement('canvas')
@@ -910,7 +924,7 @@ export const TileGround = memo(({ region, chart = false }: { region: WorldRegion
       ctx.fill()
     }))
     ref.current!.replaceChildren(canvas)
-  },[region, chart])
+  }, [region, chart, revision])
   return <div aria-hidden="true" className={chart ? 'tile-ground' : 'field-surface'} ref={ref} />
 })
 

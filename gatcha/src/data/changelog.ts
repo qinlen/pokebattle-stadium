@@ -15,6 +15,17 @@ export const LATEST_VISIBLE_UPDATES = 5
 /** Tüm geçmiş sürümler (en yeniden eskiye doğru). */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    "version": "v0.74",
+    "date": "28.12.2026",
+    "title": "Tablette harita ve savaş sonucu",
+    "summary": "Tarayıcı çizim yüzeyini yenilediğinde harita yeniden çiziliyor. Yatay tablette savaş ödülleri alt panelde gösteriliyor.",
+    "highlights": [
+      "Zemin, su, ışık ve mini harita geri yükleniyor. Yağmur ekranın kenarlarında iz bırakmıyor.",
+      "Kısa ekranlarda zafer, yakalama ve yenilgi ayrıntıları için komut paneli kullanılıyor."
+    ],
+    "category": "fix"
+  },
+  {
     "version": "v0.73",
     "date": "28.12.2026",
     "title": "Savaş ekranında sabit yerleşim",

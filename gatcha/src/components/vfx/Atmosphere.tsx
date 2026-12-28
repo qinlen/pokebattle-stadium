@@ -54,6 +54,8 @@ export function Atmosphere(props: Props) {
       clock += dt
       last = now
       blend = reduced ? 1 : Math.min(1, blend + dt / .48)
+      // Yüzey geri geldiğinde tarayıcı piksel ölçeğini 1'e sıfırlayabilir.
+      ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0)
       ctx.clearRect(0, 0, w, h)
       if (blend < 1) {
         ctx.globalAlpha = 1 - smooth(blend)
@@ -96,6 +98,7 @@ export function Atmosphere(props: Props) {
     view.observe(canvas)
     const stopMotion = watchReducedMotion(value => { reduced = value; start() })
     document.addEventListener('visibilitychange', start)
+    canvas.addEventListener('contextrestored', start)
     void particlesReady.then(start)
     return () => {
       disposed = true
@@ -103,6 +106,7 @@ export function Atmosphere(props: Props) {
       cancelAnimationFrame(frame)
       wake.current = undefined
       document.removeEventListener('visibilitychange', start)
+      canvas.removeEventListener('contextrestored', start)
       bounds.disconnect()
       view.disconnect()
       stopMotion()

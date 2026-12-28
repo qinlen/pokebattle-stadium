@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { useCanvasRecovery } from './useCanvasRecovery'
 import type { WorldRegion } from '../../types/rpg'
 import type { MapTint } from '../../utils/dayNight'
 import { backPortalFor } from '../../data/fieldExtras'
@@ -96,9 +97,10 @@ function renderLighting(layer: HTMLDivElement, region: WorldRegion, unlocked: bo
 
 export const MapLighting = memo(function MapLighting({ region, tint, unlocked }: { region: WorldRegion; tint?: MapTint; unlocked: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
+  const revision = useCanvasRecovery(ref)
   useLayoutEffect(() => {
     if (ref.current) renderLighting(ref.current, region, unlocked)
-  }, [region, unlocked])
+  }, [region, unlocked, revision])
   const habitat = useMemo(() => region.tiles.flatMap((row, y) =>
     row.flatMap((tile, x) => tile === 'grass' || tile === 'crystal' || tile === 'ground' ? [{ x, y }] : [])), [region])
   const lightW = (region.width + 2) * 32

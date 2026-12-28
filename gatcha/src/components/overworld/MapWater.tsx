@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useCanvasRecovery } from './useCanvasRecovery'
 import { tileCode } from '../../data/worldMaps'
 import type { WorldRegion } from '../../types/rpg'
 import type { MapStride } from './useOverworldMovement'
@@ -80,6 +81,11 @@ function* makeSurface(region: WorldRegion): Generator<void, WaterBed> {
     return null
   }))
   const bed = document.createElement('canvas')
+  const job = pending
+  bed.addEventListener('contextlost', () => {
+    if (surfaces.get(region)?.bed === bed) surfaces.delete(region)
+    if (pending === job) pending = undefined
+  })
   const margin = size * bedScale
   bed.width = (region.width + 2) * margin
   bed.height = region.height * size * bedScale
@@ -223,6 +229,7 @@ export function warmLandscape(region: WorldRegion, ready: () => void) {
 
 export function MapWater({ region, motion }: { region: WorldRegion; motion: RefObject<MapStride> }) {
   const base = useRef<HTMLDivElement>(null)
+  const revision = useCanvasRecovery(base)
   const ref = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
     const canvas = ref.current
@@ -413,14 +420,16 @@ export function MapWater({ region, motion }: { region: WorldRegion; motion: RefO
     void Promise.all([waterReady, particlesReady]).then(() => { if (!disposed && prefersReducedMotion()) sync() })
     const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync() })
     observer.observe(canvas)
+    canvas.addEventListener('contextrestored', sync)
     const stopMotion = watchReducedMotion(sync)
     return () => {
       disposed = true
+      canvas.removeEventListener('contextrestored', sync)
       observer.disconnect()
       stopMotion()
       cancelAnimationFrame(frame)
     }
-  }, [region, motion])
+  }, [region, motion, revision])
   return <>
     <div ref={base} aria-hidden="true" />
     <canvas ref={ref} data-water-surface aria-hidden="true" width={1} height={1} className="field-surface" />

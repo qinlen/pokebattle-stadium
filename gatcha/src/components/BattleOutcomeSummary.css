@@ -759,15 +759,14 @@
 
 .outcome-mobile-only {
   width: 100%;
+  display: none;
 }
 
-@media (min-width: 741px) and ((min-height: 556px) or (orientation: portrait)) {
+/* Kısa arenalarda ödüller ve takım bilgisi komutların yerini alır. */
+@media (max-width: 740px), (max-height: 880px) {
   .outcome-mobile-only {
-    display: none;
+    display: block;
   }
-}
-
-@media (max-width: 740px), (max-height: 555px) and (orientation: landscape) {
   .outcome-desktop-bar {
     display: none;
   }
@@ -783,6 +782,7 @@
     left: 70%;
     width: 53%;
     max-width: 312px;
+    max-height: 84%;
     transform: translate(-50%, -50%);
   }
   .battle-result-stack[data-side="left"] .battle-result-emblem {
@@ -791,4 +791,25 @@
   .battle-result-card {
     display: none;
   }
+}
+
+@media (min-width: 940px) and (min-height: 556px) and (max-height: 880px) {
+  .outcome-mobile-only .battle-outcome:has(.outcome-catch-strip) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 4px 12px;
+  }
+  .outcome-mobile-only .outcome-header { grid-column: 1 / -1; }
+  .outcome-mobile-only .outcome-catch-strip { grid-row: 2 / span 2; }
+  .outcome-mobile-only .individual-facts { row-gap: 2px; }
+  .outcome-catch-strip ~ .outcome-party {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .outcome-catch-strip ~ .outcome-party .outcome-party-card {
+    min-height: 40px;
+    padding: 2px 6px;
+  }
+  .outcome-catch-strip ~ .outcome-rewards .outcome-reward-chip { padding-block: 2px; }
+  .outcome-catch-strip ~ .outcome-footer { grid-column: 1 / -1; padding-top: 0; }
 }
