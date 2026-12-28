@@ -1,3 +1,4 @@
+import { useEventRates } from '../services/useLiveBulletin'
 import { ItemIcon } from './ItemIcon'
 import React, { useMemo, useState } from 'react'
 import {
@@ -19,7 +20,7 @@ import { getTypeEffectiveness, TYPE_STYLES, typeNames } from '../data/typeChart'
 import { WEATHER_DEFS } from '../data/weather'
 import { PokemonType, StanceType } from '../types/battle'
 import { WORLD_REGIONS } from '../data/worldMaps'
-import { SHRINE_SHINY_ODDS, tierLabel } from '../data/encounters'
+import { ORB_SHINY_ODDS, SHRINE_SHINY_ODDS, tierLabel } from '../data/encounters'
 import { ballPower } from '../data/shop'
 import type { PokemonInstance, BallType, EncounterTier } from '../types/battle'
 import { REMATCH_XP, REMATCH_GOLD, trainerRewards } from '../utils/progression'
@@ -119,6 +120,7 @@ const RESONANCE_COMBOS: { t1: PokemonType; t2: PokemonType }[] = [
 ]
 
 export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose, wild }) => {
+  const { shiny } = useEventRates()
   const [tab, setTab] = useState<GuideTab>('start')
 
   // Interactive Aegis Shield simulator
@@ -205,7 +207,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose, w
       onClick={onClose}
     >
       <div
-        className="w-full max-w-5xl rounded-3xl bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)] shadow-[var(--shadow-2)] overflow-hidden flex flex-col max-h-full"
+        className="pb-guide w-full max-w-5xl rounded-3xl bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)] shadow-[var(--shadow-2)] overflow-hidden flex flex-col max-h-full"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Hero Header */}
@@ -903,8 +905,8 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose, w
                   { title: 'Ritmik Balıkçılık Zinciri', body: 'Su kenarındaki iskelede doğru anda çekerek Av Zinciri (×N) kur; zincir büyüdükçe yüksek IV, nadir havuz ve Shiny şansı artar.' },
                   { title: 'Kamp Mutfağı & Meyveler', body: 'Meyve çalılarından topladığın bölge meyvelerini Şifa Kampı’nda pişirerek yakalama, hız, saldırı, kalkan veya Shiny buff’ı kazan.' },
                   { title: 'Gizemli Yumurta Kuluçkası', body: 'Kampta 3 yuvaya yumurta bırak; haritada yürüyünce çatlar, yüksek IV ve özel Yumurta Hamlesiyle doğar.' },
-                  { title: 'Sürü Akını & Gezgin Efsanevi', body: 'Her 30 dakikada bir bölgede 10 bireylik Sürü Akını (×3 Shiny) açılır. Sürüden Pokémon yendikçe veya yakaladıkça zincir büyür (×6 Shiny ve daha yüksek Alfa şansına kadar); kaçmak hem 1 hak eksiltir hem zinciri sıfırlar. 4+ rozette Gezgin Efsanevi bölgeler arası dolaşır; hasarı kalıcıdır.' },
-                  { title: 'Özel Çağırma Küresi & Açık Havuz', body: 'Altın çağrısı 1.800 G (10’lu paket 16.500 G) ve Kader İpliği (pity) 60’tır. Tüm nadirlikler ve Efsaneviler seviye veya rozet kilidi olmadan ilk andan itibaren açıktır. 15 Çağırma Parçası = 1 Özel Çağırma Küresi (Kristalden daha yüksek Destansı %24, Efsanevi %8, IV ve Shiny 1/512 oranı).' },
+                  { title: 'Sürü Akını & Gezgin Efsanevi', body: `Her 30 dakikada bir bölgede 10 bireylik sürü akını (×${3 * shiny} Shiny) açılır. Sürüden Pokémon yendikçe veya yakaladıkça zincir büyür, Shiny çarpanı ×${6 * shiny} değerine kadar çıkar ve Alfa şansı artar. Kaçmak bir hak eksiltir ve zinciri sıfırlar. Dört rozetten sonra Gezgin Efsanevi bölgeler arası dolaşır ve hasarı kalıcıdır.` },
+                  { title: 'Özel Çağırma Küresi & Açık Havuz', body: `Altın çağrısı 1.800 G (10’lu paket 16.500 G) ve Kader İpliği (pity) 60’tır. Tüm nadirlikler ve Efsaneviler seviye veya rozet kilidi olmadan ilk andan itibaren açıktır. 15 Çağırma Parçası = 1 Özel Çağırma Küresi (Kristalden daha yüksek Destansı %24, Efsanevi %8, IV ve Shiny 1/${ORB_SHINY_ODDS / shiny} oranı).` },
                   { title: 'Salon Lideri Kilidi & Yol Haritası', body: 'Salon liderine meydan okumadan önce bölgede en az 3 normal eğitmen yenmelisin. Macera Günlüğü’ndeki Yol Haritası sekmesinde 7 Eğitmen Rütbesi ve 10 Kilometre Taşı Ödülü yer alır.' },
                   { title: 'Eğitmen Seviyesi (Lv.1–50) & 8 Pasif', body: 'Rozet, eğitmen, görev, Pokédex, keşif ve kule ilerlemesi Eğitmen XP’si verir. Market -%5, yumurta adımı -%15, yakalama +%3, kamp +1 hak, 4. takım reçetesi, onarım -%20 ve ganimet +%5 pasifleri açılır.' },
                   { title: 'Apex Kulesi & Fener Nöbeti', body: '4+ rozette açılan Apex Kulesi’nde sonsuz kat tırmanıp BP ile Shiny Tılsımı/nadir eşya al (yenilgide koşu sıfırlanır). Kapanış sonrası Fener Nöbeti’nde özel kurallarla liderlere meydan oku.' },
@@ -936,7 +938,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose, w
                       ['İlk yoldaş', 'Günlükte Yoldaş sekmesini aç. Her bölgede ilk yoldaşına özel bir bilmece var. Yoldaşın takımdayken işaretli noktada birlikte çözün. Kampa bir kestirme açılır. Birlikte kazandığınız savaşlar ve görevler bağı güçlendirir.'],
                       ['Tanıklar', 'Bazı mektuplar için eğitmenlere soru sormalısın. Günlükteki isimlerine dokunup yanlarına git. “Sor” ile başlayan konuyu seç. Cevapları daha sonra da okuyabilirsin.'],
                       ['Yan görevler', 'En fazla üç yan görevi birlikte takip edebilirsin. Teklifler konuma, günün saatine ve takımına göre değişir. Bir görevi bırakırsan o görevdeki ilerlemen sıfırlanır.'],
-                      ['Nadir sunak', `Aynı bölgede 8 farklı kare gez ve 2 vahşi Pokémon yen veya yakala. Sunak savaşları sayılmaz. Her çağrıda %65 yanıt şansı vardır ve sonuç ne olursa olsun hakkın harcanır. Sunaktan gelen Pokémon'larda Shiny şansı 1/${SHRINE_SHINY_ODDS} ve yüksek IV bonusu daha sıktır.`],
+                      ['Nadir sunak', `Aynı bölgede 8 farklı kare gez ve 2 vahşi Pokémon yen veya yakala. Sunak savaşları sayılmaz. Her çağrıda %65 yanıt şansı vardır ve sonuç ne olursa olsun hakkın harcanır. Sunaktan gelen Pokémon'larda Shiny şansı 1/${SHRINE_SHINY_ODDS / shiny} ve yüksek IV bonusu daha sıktır.`],
                       ['Büyüteç', 'Eğitmene soru sor, ipucunu takip et ve bulduğunu ona anlat. İlerlemen macerayla birlikte kaydedilir.'],
                       ['Yol tabelası', 'Kamp, mağaza, sunak veya lidere yürümek için bir hedef seç. Yolda vahşi karşılaşma olabilir.'],
                       ['Esc / Rotayı durdur', 'Otomatik yürüyüşü kes. Yön tuşlarıyla veya parmağını kumandada kaydırarak yön değiştir.'],

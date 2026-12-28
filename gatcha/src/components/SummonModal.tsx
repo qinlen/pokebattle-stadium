@@ -1,3 +1,4 @@
+import { useEventRates } from '../services/useLiveBulletin'
 import { useI18n } from '../i18n'
 import shrineScene from '../assets/maps/summon-shrine.webp'
 import { Altar } from './AdventureArt'
@@ -20,6 +21,7 @@ import {
 } from '../utils/gacha'
 import { CRYSTAL_SHINY_ODDS, ORB_SHINY_ODDS, SHINY_ODDS } from '../data/encounters'
 import { speciesTier, type SummonPull, type SummonResult } from '../utils/gachaPool'
+import { canReceive, PARTY_LIMIT } from '../utils/roster'
 import { SUMMON_SHARDS_PER_ORB, canCraftSummonOrb, maxCraftableOrbs } from '../utils/summonShards'
 import { SummonReveal, SummonSummary } from './SummonReveal'
 import { SummonOdds } from './SummonOdds'
@@ -75,6 +77,7 @@ export const SummonModal: React.FC<SummonModalProps> = ({
   onPinType,
   onClose,
 }) => {
+  const { shiny } = useEventRates()
   const { lang, t, typeName, formatNumber } = useI18n()
   const { available, pending, next, failed } = dailySummon
   const [banner, setBanner] = useState<'daily' | 'gold' | 'crystal' | 'orb'>(() => available || !next ? 'daily' : 'gold')
@@ -116,10 +119,11 @@ export const SummonModal: React.FC<SummonModalProps> = ({
   const odds = rarityOdds(payment)
   const legendaryChance = odds.find(row => row.rarity === 'Legendary')?.percent ?? 0
   const epicChance = odds.find(row => row.rarity === 'Epic')?.percent ?? 0
-  const shinyOdds = orb ? ORB_SHINY_ODDS : payment === 'crystal' ? CRYSTAL_SHINY_ODDS : SHINY_ODDS
+  const shinyOdds = (orb ? ORB_SHINY_ODDS : payment === 'crystal' ? CRYSTAL_SHINY_ODDS : SHINY_ODDS) / shiny
   const craftable = maxCraftableOrbs(summonShards)
   const shardFill = Math.min(100, Math.round((summonShards / SUMMON_SHARDS_PER_ORB) * 100))
   const orbReady = canCraftSummonOrb(summonShards) || summonOrbs > 0
+  const noSpace = cloudSignedIn && !canReceive(party.length, pcBox.length, amount)
 
   const pull = async (trial: boolean) => {
     if (pulling.current || pending || revealing || (!trial && (daily ? !available : !cost))) return
@@ -217,7 +221,7 @@ export const SummonModal: React.FC<SummonModalProps> = ({
               <div className="summon-title">
                 <h4>{daily ? t('summon.titleDaily') : orb ? t('summon.titleOrb') : special ? t('summon.titleCrystal') : t('summon.titleGold')}</h4>
                 <p>{guarantee ? t('summon.descGuarantee') :
-                  daily ? (party.length < 4 ? t('summon.descDailyParty') : t('summon.descDailyPc')) :
+                  daily ? (party.length < PARTY_LIMIT ? t('summon.descDailyParty') : t('summon.descDailyPc')) :
                     special ? t('summon.descSpecial', { leg: legendaryChance, epic: epicChance, shiny: shinyOdds })
                       : t('summon.descGold', { count: poolSize, epic: epicChance, leg: legendaryChance })}</p>
               </div>
@@ -282,15 +286,16 @@ export const SummonModal: React.FC<SummonModalProps> = ({
             </div>
             {daily && failed ? <button type="button" className="summon-action" onClick={() => { setClaimError(false); void dailySummon.refresh() }}>
               {t('summon.reverifyServer')}
-            </button> : daily ? <button type="button" className="summon-action" data-summon-daily disabled={!available || pending || revealing} onClick={() => pull(false)}>
+            </button> : daily ? <button type="button" className="summon-action" data-summon-daily disabled={noSpace || !available || pending || revealing} onClick={() => pull(false)}>
               {pending || !next ? t('summon.verifyingServer') : available ? <><ItemIcon item="gift" /> {t('summon.freeCall')}</> : <><Check size={20}/> {t('summon.nextResetAt', { time: next.getUTCHours() === 12 ? (lang === 'en' ? '12:00' : '12.00') : (lang === 'en' ? '00:00' : '00.00') })}</>}
             </button> :
               <button type="button" className="summon-action" data-summon-pull data-summon-cost={cost ? cost.amount + ' ' + cost.kind : 'none'}
-                disabled={!cost || revealing} onClick={() => pull(false)}>
+                disabled={noSpace || !cost || revealing} onClick={() => pull(false)}>
                 <Sparkles size={18}/>{cost ? (amount === 10 ? t('summon.pullTen') : t('summon.pullOne')) : orb ? t('summon.notEnoughOrb') : payment === 'crystal' ? t('summon.notEnoughCrystal') : t('summon.notEnoughGold')}
                 <span><ItemIcon item={orb ? 'summonOrb' : payment === 'crystal' ? 'evoCrystal' : 'gold'} />{price}</span>
               </button>}
-            {daily && claimError && available && <p role="alert">{t('summon.claimRefreshed')}</p>}
+            {noSpace && <p role="alert">{t('cloud.summonSpace', { count: amount })}</p>}
+            {!noSpace && daily && claimError && available && <p role="alert">{t('summon.claimRefreshed')}</p>}
             <div className="summon-trial">
               {daily ? <span>{failed ? t('summon.connRequired') : available || !next ? t('summon.countsTowardPity') : t('summon.usedDaily')}</span> :
                 <span data-after-payment>

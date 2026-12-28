@@ -1,4 +1,6 @@
+import { useEventRates } from '../services/useLiveBulletin'
 import React, { useEffect, useMemo, useState } from 'react'
+import { reviewReasonKey } from '../i18n/cloudReview'
 import {
   AlertTriangle,
   Archive,
@@ -23,9 +25,7 @@ import {
   Plus,
   Search,
   ShieldCheck,
-  Sparkles,
   Sun,
-  Swords,
   Trash2,
   Upload,
   User,
@@ -40,6 +40,8 @@ import { SAVE_SLOTS, type CloudSaveSlot, type CloudSaveSummary, type SaveSlotNum
 import { getRememberMe, isCloudConfigured } from '../services/supabaseClient'
 import {
   announcementCategoryLabel,
+  announcementScopeLabel,
+  eventLabel,
   formatAnnouncementTimingLabel,
   getAnnouncementPhase,
   type GameAnnouncement,
@@ -56,7 +58,11 @@ import { PokemonSprite } from './PokemonSprite'
 import { useI18n } from '../i18n'
 import { APP_VERSION } from '../utils/appVersion'
 import { AssetUpdaterCard } from './AssetUpdaterCard'
-import titleBackdrop from '../assets/maps/meadow.webp'
+import { AnnouncementText } from './AnnouncementText'
+import { BadgeIcon } from './BadgeIcon'
+import { BoostArrowIcon } from './BoostBadge'
+import { ItemIcon } from './ItemIcon'
+import { prefersReducedMotion } from '../utils/accessibility'
 import './TitleScreen.css'
 
 interface TitleScreenProps {
@@ -67,6 +73,8 @@ interface TitleScreenProps {
   profile: UserProfile | null
   cloudSlots: CloudSaveSlot[]
   slotsLoading: boolean
+  onRetrySlots?: () => void
+  recoverySlot?: SaveSlotNumber
   activeSlot: SaveSlotNumber
   guestSummary: CloudSaveSummary | null
   announcements?: GameAnnouncement[]
@@ -78,7 +86,7 @@ interface TitleScreenProps {
   onSignUp: (email: string, password: string, username: string, remember: boolean) => Promise<{ error?: string; needsEmailConfirmation?: boolean }>
   onResetPassword: (email: string) => Promise<{ ok: boolean; error?: string }>
   onSignOut: () => Promise<void>
-  onPlayGuest: () => void
+  onPlayGuest: () => void | string
   onSelectCloudSlot: (slot: SaveSlotNumber, isEmpty: boolean) => Promise<string | null>
   onDeleteCloudSlot: (slot: SaveSlotNumber) => Promise<void>
   onImportBackupJson: (text: string) => string | null
@@ -91,10 +99,10 @@ function regionName(regionId: string): string {
 }
 
 const MASCOTS = [
-  { speciesId: 'pikachu', name: 'Pikachu', typeLabel: 'Elektrik', accent: '#eab308' },
-  { speciesId: 'charmander', name: 'Charmander', typeLabel: 'Ateş', accent: '#f97316' },
-  { speciesId: 'squirtle', name: 'Squirtle', typeLabel: 'Su', accent: '#38bdf8' },
-  { speciesId: 'bulbasaur', name: 'Bulbasaur', typeLabel: 'Çimen', accent: '#22c55e' },
+  { speciesId: 'pikachu', name: 'Pikachu', accent: '#eab308' },
+  { speciesId: 'charmander', name: 'Charmander', accent: '#f97316' },
+  { speciesId: 'squirtle', name: 'Squirtle', accent: '#38bdf8' },
+  { speciesId: 'bulbasaur', name: 'Bulbasaur', accent: '#22c55e' },
 ] as const
 
 const CHANGELOG_CAT_LABEL: Record<ChangelogCategory, [string, string]> = {
@@ -112,6 +120,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   profile,
   cloudSlots,
   slotsLoading,
+  onRetrySlots,
+  recoverySlot,
   activeSlot,
   guestSummary,
   announcements = [],
@@ -143,13 +153,32 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [busySlot, setBusySlot] = useState<SaveSlotNumber | null>(null)
   const [slotError, setSlotError] = useState<string | null>(null)
   const [activeMascotIdx, setActiveMascotIdx] = useState(0)
+  const [bulletinPulse, setBulletinPulse] = useState(false)
+  const [featuredIdx, setFeaturedIdx] = useState(0)
+  const [featuredPaused, setFeaturedPaused] = useState(false)
 
-  // Live clock for timed/scheduled announcement countdowns
-  const [nowMs, setNowMs] = useState(() => Date.now())
+  const { offset, shiny, gold } = useEventRates()
+  const [nowMs, setNowMs] = useState(0)
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 30_000)
-    return () => window.clearInterval(id)
-  }, [])
+    let boundary = 0
+    const tick = () => {
+      const current = performance.now() + offset
+      setNowMs(current)
+      const nextBoundary = announcements
+        .flatMap((a) => [Date.parse(a.startsAt), Date.parse(a.endsAt ?? '')])
+        .filter((ms) => Number.isFinite(ms) && ms > current)
+      window.clearTimeout(boundary)
+      if (nextBoundary.length > 0) {
+        boundary = window.setTimeout(tick, Math.min(60_000, Math.min(...nextBoundary) - current + 50))
+      }
+    }
+    tick()
+    const id = window.setInterval(tick, 15_000)
+    return () => {
+      window.clearInterval(id)
+      window.clearTimeout(boundary)
+    }
+  }, [offset, shiny, gold, announcements])
 
   const visibleAnnouncements = useMemo(() => {
     return announcements.filter((a) => {
@@ -162,14 +191,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   }, [announcements, nowMs])
 
   // Bulletin tabs: announcements vs updates
-  const [bulletinTab, setBulletinTab] = useState<'announcements' | 'updates'>(() =>
-    announcements.length > 0 ? 'announcements' : 'updates',
-  )
-  useEffect(() => {
-    if (visibleAnnouncements.length > 0) {
-      setBulletinTab((prev) => prev)
-    }
-  }, [visibleAnnouncements.length])
+  const [chosenTab, setBulletinTab] = useState<'announcements' | 'updates'>()
+  const bulletinTab = chosenTab ?? (visibleAnnouncements.length ? 'announcements' : 'updates')
 
   // Updates: show ONLY latest 5 initially, plus full version selector & archive modal
   const latestFiveUpdates = useMemo(
@@ -177,7 +200,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     [],
   )
   const [selectedVersion, setSelectedVersion] = useState<string>('')
-  const [expandedVersion, setExpandedVersion] = useState<string>(CHANGELOG_ENTRIES[0]?.version ?? APP_VERSION)
+  const [expandedVersion, setExpandedVersion] = useState<string>('')
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [archiveQuery, setArchiveQuery] = useState('')
   const [archiveCat, setArchiveCat] = useState<ChangelogCategory | 'all'>('all')
@@ -274,17 +297,68 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
   const activeMascot = MASCOTS[activeMascotIdx] ?? MASCOTS[0]
 
+  // Aktif Altın / Shiny etkinliklerini gerçek süreleriyle ayır; yoksa normal duyurulara düş.
+  const featuredItems = useMemo(() => {
+    const activeByKind = new Map<'gold' | 'shiny', GameAnnouncement>()
+    for (const ann of visibleAnnouncements) {
+      if (ann.eventKind !== 'gold' && ann.eventKind !== 'shiny') continue
+      if ((ann.multiplier ?? 1) <= 1) continue
+      if (getAnnouncementPhase(ann, nowMs) !== 'active') continue
+      const prev = activeByKind.get(ann.eventKind)
+      if (!prev || (ann.multiplier ?? 1) > (prev.multiplier ?? 1)) {
+        activeByKind.set(ann.eventKind, ann)
+      }
+    }
+    const boosted = (['gold', 'shiny'] as const)
+      .map((kind) => activeByKind.get(kind))
+      .filter((item): item is GameAnnouncement => Boolean(item))
+    if (boosted.length > 0) return boosted
+    return visibleAnnouncements.slice(0, 3)
+  }, [visibleAnnouncements, nowMs])
+
+  useEffect(() => {
+    setFeaturedIdx((prev) => (featuredItems.length > 0 ? prev % featuredItems.length : 0))
+  }, [featuredItems.length])
+
+  useEffect(() => {
+    if (featuredItems.length <= 1 || featuredPaused || prefersReducedMotion()) return
+    const timer = window.setInterval(() => {
+      setFeaturedIdx((prev) => (prev + 1) % featuredItems.length)
+    }, 5500)
+    return () => window.clearInterval(timer)
+  }, [featuredItems.length, featuredPaused])
+
+  const safeFeaturedIdx = featuredItems.length > 0 ? featuredIdx % featuredItems.length : 0
+  const activeFeatured = featuredItems[safeFeaturedIdx] ?? null
+  const activeFeaturedTiming = activeFeatured ? formatAnnouncementTimingLabel(activeFeatured, nowMs, language) : null
+  const activeFeaturedTitle = activeFeatured
+    ? (language === 'en' && activeFeatured.titleEn ? activeFeatured.titleEn : activeFeatured.titleTr)
+    : ''
+  const activeFeaturedBadge = activeFeatured
+    ? eventLabel(activeFeatured.eventKind, activeFeatured.multiplier, language)
+    : ''
+  const activeFeaturedIsBoost = Boolean(
+    activeFeatured
+    && (activeFeatured.eventKind === 'gold' || activeFeatured.eventKind === 'shiny')
+    && (activeFeatured.multiplier ?? 1) > 1
+    && activeFeaturedTiming?.phase === 'active',
+  )
+  const extraAnnouncementsCount = Math.max(0, visibleAnnouncements.length - featuredItems.length)
+
+  const jumpToAnnouncements = () => {
+    setBulletinTab('announcements')
+    setBulletinPulse(true)
+    window.setTimeout(() => setBulletinPulse(false), 1400)
+    const tab = document.querySelector<HTMLButtonElement>('[data-title-bulletin-tab="announcements"]')
+    tab?.focus({ preventScroll: true })
+    tab?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
   return (
     <div className="title-screen" data-title-screen>
-      <div className="title-bg-art" style={{ backgroundImage: `url(${titleBackdrop})` }} aria-hidden="true" />
-      <div className="title-ambient-orb title-ambient-orb--a" aria-hidden="true" />
-      <div className="title-ambient-orb title-ambient-orb--b" aria-hidden="true" />
-      <div className="title-crest-ring" aria-hidden="true" />
-
-      {/* Top Navigation Bar */}
       <header className="title-topbar">
         <div className="title-brand-mini">
-          <span className="title-pokeball-dot" aria-hidden="true" />
+          <ItemIcon item="pokeball" className="title-ball" />
           <span className="title-brand-name">PokéBattle Stadium</span>
           <span className="title-version-pill">{APP_VERSION}</span>
         </div>
@@ -309,15 +383,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             ))}
           </div>
 
-          <button type="button" className="title-chip-btn" onClick={onToggleTheme} aria-label={t('title.toggleTheme')}>
+          <button type="button" className="title-chip-btn" data-home-theme onClick={onToggleTheme} aria-label={t('title.toggleTheme')}>
             {themeMode === 'pastel' ? <><Moon size={14} /> <span>Cyber</span></> : <><Sun size={14} /> <span>Pastel</span></>}
           </button>
 
-          <button type="button" className="title-chip-btn" onClick={onToggleSound} aria-label={t('title.toggleSound')}>
+          <button type="button" className="title-chip-btn" onClick={onToggleSound} aria-label={t('title.toggleSound')} aria-pressed={soundEnabled}>
             {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
           </button>
 
-          <button type="button" className="title-chip-btn" onClick={onOpenAbout} data-open-about>
+          <button type="button" className="title-chip-btn" onClick={onOpenAbout} aria-label={t('title.about')} data-open-about>
             <Info size={14} /> <span>{t('title.about')}</span>
           </button>
 
@@ -327,7 +401,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               className="title-chip-btn title-chip-btn--admin"
               data-open-admin
               onClick={onOpenAdmin}
-              title="Komuta Merkezi"
+              title="Yönetim paneli" aria-label={language === 'en' ? 'Admin panel' : 'Yönetim paneli'}
             >
               <ShieldCheck size={14} />
               <span>Admin</span>
@@ -338,7 +412,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <button
               type="button"
               className="title-chip-btn"
-              data-title-signout
+              data-title-signout aria-label={t('title.signOut')}
               onClick={() => { void onSignOut() }}
             >
               <LogOut size={14} /> <span>{t('title.signOut')}</span>
@@ -347,265 +421,166 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         </div>
       </header>
 
-      {/* Main 2-Column Launcher Body */}
       <main className="title-body">
-        {/* Left Column: Hero Showcase + Announcements & Versioned Updates Hub */}
-        <div className="title-world-col">
-          <section className="title-hero-card">
-            <div className="title-emblem">
-              <Compass size={14} className="text-[var(--accent)]" />
-              <span>{t('title.emblem')}</span>
-            </div>
-
-            <h1 className="title-heading">PokéBattle Stadium</h1>
-            <p className="title-subtitle">{t('title.subtitle')}</p>
-
-            <div className="title-showcase-row">
-              <div className="title-showcase" role="group" aria-label={language === 'en' ? 'Starter companions' : 'Başlangıç ortakları'}>
-                {MASCOTS.map((m, idx) => (
+        <section className="title-hero-card" aria-label={language === 'en' ? 'Adventure' : 'Macera'}>
+          <div className="title-illustration">
+            <div className="title-copy">
+              <span className="title-emblem"><Compass size={16} /> {t('title.emblem')}</span>
+              <h1>{userEmail || guestSummary
+                ? language === 'en' ? 'Welcome back!' : 'Tekrar hoş geldin!'
+                : language === 'en' ? 'Start your adventure' : 'Maceraya başla'}</h1>
+              <p>{language === 'en' ? 'Choose your first partner, explore six regions and collect gym badges.' :
+                'İlk partnerini seç, altı bölgeyi keşfet ve salon rozetlerini topla.'}</p>
+              {activeFeatured && activeFeaturedTiming && (
+                <div
+                  className="title-event-dock"
+                  data-title-event-dock
+                  data-event-kind={activeFeaturedIsBoost ? activeFeatured.eventKind : 'notice'}
+                  onMouseEnter={() => setFeaturedPaused(true)}
+                  onMouseLeave={() => setFeaturedPaused(false)}
+                  onFocusCapture={() => setFeaturedPaused(true)}
+                  onBlurCapture={() => setFeaturedPaused(false)}
+                >
                   <button
-                    key={m.speciesId}
                     type="button"
-                    onClick={() => setActiveMascotIdx(idx)}
-                    className={`title-mascot-card ${activeMascotIdx === idx ? 'is-selected' : ''}`}
-                    style={{ '--mascot-accent': m.accent } as React.CSSProperties}
-                    title={m.name}
+                    className="title-news-link"
+                    data-title-news-cta
+                    data-active-event-id={activeFeatured.id}
+                    onClick={jumpToAnnouncements}
                   >
-                    <PokemonSprite speciesId={m.speciesId} name={m.name} side="front" still className="h-12 w-12 sm:h-14 sm:w-14" />
+                    <span className="title-news-icon" aria-hidden="true">
+                      {activeFeaturedIsBoost && (activeFeatured.eventKind === 'gold' || activeFeatured.eventKind === 'shiny') ? (
+                        <ItemIcon item={activeFeatured.eventKind} className="title-news-art" />
+                      ) : (
+                        <Megaphone size={17} />
+                      )}
+                    </span>
+                    <span className="title-news-link-main" key={activeFeatured.id}>
+                      <span className="title-news-headline">
+                        <strong>{activeFeaturedBadge || activeFeaturedTitle || t('title.announcementsTab')}</strong>
+                        {activeFeaturedIsBoost && (
+                          <span className={`title-boost-tag title-boost-tag--${activeFeatured.eventKind}`}>
+                            <BoostArrowIcon size={12} />
+                            <span>Boosted</span>
+                          </span>
+                        )}
+                      </span>
+                      <span className="title-news-link-meta" data-event-countdown={activeFeatured.id}>
+                        <Clock size={12} /> {activeFeaturedTiming.label}
+                        {!activeFeaturedIsBoost && activeFeaturedTitle && activeFeaturedBadge && activeFeaturedTitle !== activeFeaturedBadge && (
+                          <> · {activeFeaturedTitle}</>
+                        )}
+                        {extraAnnouncementsCount > 0 && (
+                          <> · {t('title.moreAnnouncements', { count: extraAnnouncementsCount })}</>
+                        )}
+                      </span>
+                    </span>
+                    <span className="title-news-link-cta">
+                      {t('title.viewDetails')} <ChevronDown size={15} />
+                    </span>
                   </button>
-                ))}
-              </div>
-              <div className="title-mascot-caption">
-                <span className="title-mascot-pill" style={{ '--mascot-accent': activeMascot.accent } as React.CSSProperties}>
-                  <Sparkles size={12} /> {activeMascot.name} · {activeMascot.typeLabel}
-                </span>
-                <div className="title-feature-pills">
-                  <span><Compass size={12} /> {language === 'en' ? '6 Biomes · Warp Travel' : '6 Biyom · Warp Geçidi'}</span>
-                  <span><Swords size={12} /> {language === 'en' ? 'Tactical 2.0 & Aegis' : 'Taktiksel 2.0 & Aegis'}</span>
-                  <span><Cloud size={12} /> {language === 'en' ? '3 Cloud Slots' : '3 Bulut Slotu'}</span>
-                </div>
-              </div>
-            </div>
-          </section>
 
-          {/* Announcements & Versioned Updates Hub */}
-          <section className="title-bulletin-card" data-title-bulletin>
-            <div className="title-bulletin-head">
-              <div className="title-bulletin-tabs" role="tablist">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={bulletinTab === 'announcements'}
-                  data-title-bulletin-tab="announcements"
-                  className={`title-bulletin-tab ${bulletinTab === 'announcements' ? 'is-active' : ''}`}
-                  onClick={() => setBulletinTab('announcements')}
-                >
-                  <Megaphone size={14} />
-                  <span>{t('title.announcementsTab')}</span>
-                  {visibleAnnouncements.length > 0 && (
-                    <span className="title-tab-badge">{visibleAnnouncements.length}</span>
+                  {featuredItems.length > 1 && (
+                    <div
+                      className="title-event-switcher"
+                      role="group"
+                      aria-label={language === 'en' ? 'Active events' : 'Aktif etkinlikler'}
+                    >
+                      {featuredItems.map((item, idx) => {
+                        const itemTiming = formatAnnouncementTimingLabel(item, nowMs, language)
+                        const isSelected = idx === safeFeaturedIdx
+                        const isKind = item.eventKind === 'gold' || item.eventKind === 'shiny'
+                        const shortLabel = isKind
+                          ? eventLabel(item.eventKind, item.multiplier, language)
+                          : ((language === 'en' && item.titleEn ? item.titleEn : item.titleTr) || t('title.announcementsTab'))
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            aria-pressed={isSelected}
+                            data-event-pill={item.eventKind ?? 'notice'}
+                            data-event-pill-id={item.id}
+                            className={`title-event-pill ${isSelected ? 'is-active' : ''}`}
+                            onClick={() => setFeaturedIdx(idx)}
+                          >
+                            {isKind && <ItemIcon item={item.eventKind as 'gold' | 'shiny'} className="title-event-pill-art" />}
+                            <span>{shortLabel}</span>
+                            <small>{itemTiming.label}</small>
+                          </button>
+                        )
+                      })}
+                    </div>
                   )}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={bulletinTab === 'updates'}
-                  data-title-bulletin-tab="updates"
-                  className={`title-bulletin-tab ${bulletinTab === 'updates' ? 'is-active' : ''}`}
-                  onClick={() => setBulletinTab('updates')}
-                >
-                  <History size={14} />
-                  <span>{t('title.updatesTab')}</span>
-                  <span className="title-tab-badge title-tab-badge--muted">{APP_VERSION}</span>
-                </button>
-              </div>
-
-              {bulletinTab === 'updates' && (
-                <button
-                  type="button"
-                  data-changelog-archive-btn
-                  className="title-archive-trigger"
-                  onClick={() => {
-                    setArchiveSelected(selectedVersion || CHANGELOG_ENTRIES[0].version)
-                    setArchiveOpen(true)
-                  }}
-                >
-                  <Archive size={13} />
-                  <span>{t('title.allVersionsBtn', { count: CHANGELOG_ENTRIES.length })}</span>
-                </button>
+                </div>
               )}
             </div>
+            <div className="title-star" key={activeMascot.speciesId} aria-hidden="true">
+              <PokemonSprite speciesId={activeMascot.speciesId} name={activeMascot.name} side="front" still className="title-star-art" />
+            </div>
+          </div>
+          <div className="title-showcase-row">
+            <div className="title-mascot-caption">
+              <span>{language === 'en' ? 'In the spotlight' : 'Sahnede'}</span>
+              <strong aria-live="polite">{activeMascot.name}</strong>
+            </div>
+            <div className="title-showcase" role="group" aria-label={language === 'en' ? 'Preview Pokémon' : 'Pokémon önizlemesi'}>
+              {MASCOTS.map((m, idx) =>
+                <button key={m.speciesId} type="button" aria-label={m.name} aria-pressed={idx === activeMascotIdx}
+                  onClick={() => setActiveMascotIdx(idx)} className="title-mascot-card"
+                  style={{ '--mascot-accent': m.accent } as React.CSSProperties}>
+                  <PokemonSprite speciesId={m.speciesId} name={m.name} side="front" still className="h-full w-full" />
+                </button>)}
+            </div>
+          </div>
+        </section>
+        <section className="title-features" aria-label={language === 'en' ? 'Game features' : 'Oyun özellikleri'}>
+          <details className="title-feature-card">
+            <summary className="title-feature-summary">
+              <ItemIcon item="ultraball" className="title-feature-art" />
+              <span className="title-feature-copy">
+                <h2>{language === 'en' ? 'Complete your Pokédex' : 'Pokédex’i tamamla'}</h2>
+                <span className="title-feature-cue">{language === 'en' ? 'Wild & Shiny hunts' : 'Vahşi & Shiny avı'}</span>
+              </span>
+              <ChevronDown size={15} className="title-feature-chevron" aria-hidden="true" />
+            </summary>
+            <p className="title-feature-detail">
+              {language === 'en'
+                ? 'Catch wild Pokémon and look for rare Shiny forms.'
+                : 'Vahşi Pokémonları yakala, nadir Shiny türlerinin izini sür.'}
+            </p>
+          </details>
+          <details className="title-feature-card">
+            <summary className="title-feature-summary">
+              <BadgeIcon badgeId="meadow-badge" className="title-feature-art" />
+              <span className="title-feature-copy">
+                <h2>{language === 'en' ? 'Earn six badges' : 'Altı rozet kazan'}</h2>
+                <span className="title-feature-cue">{language === 'en' ? '6 gym leaders' : '6 salon lideri'}</span>
+              </span>
+              <ChevronDown size={15} className="title-feature-chevron" aria-hidden="true" />
+            </summary>
+            <p className="title-feature-detail">
+              {language === 'en'
+                ? 'Challenge each gym leader with your own team.'
+                : 'Takımını kur ve her bölgenin salon liderine meydan oku.'}
+            </p>
+          </details>
+          <details className="title-feature-card">
+            <summary className="title-feature-summary">
+              <ItemIcon item="summonOrb" className="title-feature-art" />
+              <span className="title-feature-copy">
+                <h2>{language === 'en' ? 'Summon Pokémon' : 'Pokémon çağır'}</h2>
+                <span className="title-feature-cue">{language === 'en' ? 'Summon orbs' : 'Çağırma küreleri'}</span>
+              </span>
+              <ChevronDown size={15} className="title-feature-chevron" aria-hidden="true" />
+            </summary>
+            <p className="title-feature-detail">
+              {language === 'en'
+                ? 'Collect summon orbs and add new partners to your team.'
+                : 'Çağırma küreleri topla ve takımına yeni ortaklar kat.'}
+            </p>
+          </details>
+        </section>
 
-            {bulletinTab === 'announcements' ? (
-              <div className="title-ann-list" data-title-announcements>
-                {visibleAnnouncements.length === 0 ? (
-                  <div className="title-bulletin-empty">
-                    <Megaphone size={22} className="opacity-60" />
-                    <div>
-                      <strong>{t('title.noAnnouncementsTitle')}</strong>
-                      <p>{t('title.noAnnouncementsBody')}</p>
-                    </div>
-                  </div>
-                ) : (
-                  visibleAnnouncements.map((ann) => {
-                    const timing = formatAnnouncementTimingLabel(ann, nowMs, language)
-                    const titleText = language === 'en' && ann.titleEn ? ann.titleEn : ann.titleTr
-                    const bodyText = language === 'en' && ann.bodyEn ? ann.bodyEn : ann.bodyTr
-                    return (
-                      <article
-                        key={ann.id}
-                        data-title-announcement={ann.id}
-                        data-severity={ann.severity}
-                        data-phase={timing.phase}
-                        className={`title-ann-item title-ann-item--${ann.severity} ${timing.phase === 'upcoming' ? 'is-upcoming' : ''}`}
-                      >
-                        <div className="title-ann-meta">
-                          <span className={`title-ann-cat title-ann-cat--${ann.severity}`}>
-                            {announcementCategoryLabel(ann.category, language)}
-                          </span>
-                          {ann.isPinned && (
-                            <span className="title-ann-pin">
-                              <Pin size={11} /> {t('title.pinnedLabel')}
-                            </span>
-                          )}
-                          <span className={`title-ann-timer ${timing.phase === 'upcoming' ? 'is-upcoming' : ''}`}>
-                            <Clock size={11} /> {timing.label}
-                          </span>
-                        </div>
-                        <h3 className="title-ann-title">{titleText}</h3>
-                        <p className="title-ann-body">{bodyText}</p>
-                        {timing.progress !== null && (
-                          <div className="title-ann-progress" aria-hidden="true">
-                            <div
-                              className="title-ann-progress-bar"
-                              style={{ width: `${Math.round(timing.progress * 100)}%` }}
-                            />
-                          </div>
-                        )}
-                      </article>
-                    )
-                  })
-                )}
-              </div>
-            ) : (
-              <div className="title-updates-wrap" data-title-updates>
-                {/* Version jump bar */}
-                <div className="title-version-bar">
-                  <label className="title-version-jump">
-                    <span>{t('title.jumpVersionLabel')}</span>
-                    <select
-                      data-changelog-select
-                      value={selectedVersion}
-                      onChange={(e) => {
-                        const v = e.target.value
-                        setSelectedVersion(v)
-                        if (v) setExpandedVersion(v)
-                      }}
-                      className="title-version-select"
-                    >
-                      <option value="">
-                        {t('title.latestFiveOption', { count: LATEST_VISIBLE_UPDATES })}
-                      </option>
-                      {CHANGELOG_ENTRIES.map((entry) => (
-                        <option key={entry.version} value={entry.version}>
-                          {entry.version} · {entry.date} — {entry.title.slice(0, 44)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {selectedVersion && (
-                    <button
-                      type="button"
-                      className="title-version-reset"
-                      onClick={() => {
-                        setSelectedVersion('')
-                        setExpandedVersion(CHANGELOG_ENTRIES[0].version)
-                      }}
-                    >
-                      {t('title.backToLatestFive')}
-                    </button>
-                  )}
-                </div>
-
-                {/* Single chosen older version card OR strictly first 5 updates */}
-                {pinnedOldEntry ? (
-                  <div className="title-changelog-list">
-                    <article
-                      className="title-changelog-item is-open is-selected"
-                      data-changelog-item={pinnedOldEntry.version}
-                    >
-                      <div className="title-changelog-top">
-                        <span className="title-cl-ver">{pinnedOldEntry.version}</span>
-                        <span className={`title-cl-cat title-cl-cat--${pinnedOldEntry.category}`}>
-                          {CHANGELOG_CAT_LABEL[pinnedOldEntry.category][language === 'en' ? 1 : 0]}
-                        </span>
-                        <span className="title-cl-date">{pinnedOldEntry.date}</span>
-                      </div>
-                      <h4 className="title-cl-title">{pinnedOldEntry.title}</h4>
-                      <p className="title-cl-summary">{pinnedOldEntry.summary}</p>
-                      {pinnedOldEntry.highlights.length > 0 && (
-                        <ul className="title-cl-bullets">
-                          {pinnedOldEntry.highlights.map((h, i) => (
-                            <li key={i}>{h}</li>
-                          ))}
-                        </ul>
-                      )}
-                    </article>
-                  </div>
-                ) : (
-                  <div className="title-changelog-list" data-changelog-latest-list>
-                    {latestFiveUpdates.map((entry) => {
-                      const isOpen = expandedVersion === entry.version
-                      return (
-                        <article
-                          key={entry.version}
-                          className={`title-changelog-item ${isOpen ? 'is-open' : ''}`}
-                          data-changelog-item={entry.version}
-                        >
-                          <button
-                            type="button"
-                            className="title-changelog-toggle"
-                            aria-expanded={isOpen}
-                            onClick={() => setExpandedVersion(isOpen ? '' : entry.version)}
-                          >
-                            <div className="title-changelog-row">
-                              <span className="title-cl-ver">{entry.version}</span>
-                              <span className="title-cl-title-inline">{entry.title}</span>
-                            </div>
-                            <div className="title-changelog-right">
-                              <span className="title-cl-date">{entry.date}</span>
-                              {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                            </div>
-                          </button>
-
-                          {isOpen && (
-                            <div className="title-changelog-detail">
-                              <div className="mb-1.5 flex items-center gap-1.5">
-                                <span className={`title-cl-cat title-cl-cat--${entry.category}`}>
-                                  {CHANGELOG_CAT_LABEL[entry.category][language === 'en' ? 1 : 0]}
-                                </span>
-                              </div>
-                              <p className="title-cl-summary">{entry.summary}</p>
-                              {entry.highlights.length > 0 && (
-                                <ul className="title-cl-bullets">
-                                  {entry.highlights.map((h, i) => (
-                                    <li key={i}>{h}</li>
-                                  ))}
-                                </ul>
-                              )}
-                            </div>
-                          )}
-                        </article>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
-        </div>
-
-        {/* Right Column: Account Login / Register OR Cloud Save Slots */}
         <section className="title-auth-col" aria-label={userEmail ? 'Bulut Kayıt Slotları' : 'Hesap Girişi'}>
           <div className="title-panel">
             <AssetUpdaterCard />
@@ -618,15 +593,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       <Cloud size={16} className="shrink-0 text-[var(--accent)]" />
                       <span className="truncate">@{profile?.username ?? userEmail.split('@')[0]}</span>
                     </div>
-                    <div className="truncate text-[11px] font-semibold text-[var(--muted)]">{userEmail}</div>
+                    <div className="truncate text-xs font-medium text-[var(--muted)]">{userEmail}</div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => { void onSignOut() }}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[var(--rule)] bg-[var(--soft)] px-2.5 py-1.5 text-[11px] font-extrabold text-[var(--ink)] hover:border-[var(--danger)]"
-                  >
-                    <LogOut size={13} /> {t('title.signOut')}
-                  </button>
                 </div>
 
                 <div data-ranked-shield className="title-ranked-banner">
@@ -646,6 +614,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   )}
                   {slotsLoading ? (
                     <p className="py-6 text-center text-xs font-bold text-[var(--muted)]">{t('title.loadingSlots')}</p>
+                  ) : onRetrySlots ? (
+                    <div role="alert" className="py-6 text-center text-sm font-bold">
+                      <p>{t('title.slotLoadError')}</p>
+                      <button type="button" className="mt-2 underline" onClick={onRetrySlots}>{t('updater.retry')}</button>
+                    </div>
                   ) : (
                     SAVE_SLOTS.map((slotNum) => {
                       const entry = cloudSlots.find((s) => s.slot === slotNum)
@@ -673,6 +646,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
                           {entry ? (
                             <>
+                              {entry.isFlagged && (
+                                <p role="alert" className="mt-1 rounded-lg bg-[var(--danger-soft)] px-2 py-1.5 text-xs font-bold text-[var(--danger)]">
+                                  {t(reviewReasonKey(entry.flagReason))} {t('cloud.reviewNote')}
+                                </p>
+                              )}
                               <div className="flex items-center justify-between gap-2">
                                 <div className="min-w-0">
                                   <div className="truncate text-sm font-extrabold">
@@ -741,7 +719,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                                 disabled={busySlot !== null}
                                 onClick={() => { void handleSlotAction(slotNum, true) }}
                               >
-                                <Plus size={15} /> {busySlot === slotNum ? t('title.slotLoading') : t('title.newAdventure')}
+                                {recoverySlot === slotNum ? <Cloud size={15} /> : <Plus size={15} />}
+                                {busySlot === slotNum ? t('title.slotLoading') : t(recoverySlot === slotNum ? 'title.recoverSave' : 'title.newAdventure')}
                               </button>
                             </div>
                           )}
@@ -905,19 +884,25 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                   <span>{t('title.orContinueOffline')}</span>
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <button
                     type="button"
                     data-play-guest
-                    onClick={onPlayGuest}
-                    className="title-secondary-btn"
+                    onClick={() => {
+                      const error = onPlayGuest()
+                      if (error) setFeedback({ kind: 'error', text: error })
+                    }}
+                    className="title-secondary-btn title-guest-btn"
                   >
-                    <Play size={15} />
-                    <span>
-                      {guestSummary
-                        ? t('title.continueGuest', { name: guestSummary.trainerName, badges: guestSummary.badgesCount })
-                        : t('title.playGuest')}
+                    <span className="title-guest-btn-main">
+                      <Play size={15} />
+                      <span>
+                        {guestSummary
+                          ? t('title.continueGuest', { name: guestSummary.trainerName, badges: guestSummary.badgesCount })
+                          : t('title.playGuest')}
+                      </span>
                     </span>
+                    <span className="title-guest-pill" data-guest-badge>{t('title.guestLocalBadge')}</span>
                   </button>
 
                   <label className="title-secondary-btn cursor-pointer">
@@ -940,13 +925,238 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     />
                   </label>
 
-                  <p className="text-center text-[10.5px] font-semibold leading-snug text-[var(--muted)]">
-                    {t('title.guestUnrankedHint')}
-                  </p>
+                  <div className="title-guest-callout" data-guest-notice>
+                    <CloudOff size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <strong>{t('title.guestNoticeTitle')}</strong>
+                      <p>{t('title.guestUnrankedHint')}</p>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
           </div>
+        </section>
+
+        <section className={`title-bulletin-card ${bulletinPulse ? 'is-highlighted' : ''}`} data-title-bulletin>
+          <div className="title-bulletin-head">
+            <div className="title-bulletin-tabs" role="group" aria-label={language === 'en' ? 'News' : 'Haberler'}>
+              <button
+                type="button"
+                aria-pressed={bulletinTab === 'announcements'}
+                data-title-bulletin-tab="announcements"
+                className={`title-bulletin-tab ${bulletinTab === 'announcements' ? 'is-active' : ''}`}
+                onClick={() => setBulletinTab('announcements')}
+              >
+                <Megaphone size={14} />
+                <span>{t('title.announcementsTab')}</span>
+                {visibleAnnouncements.length > 0 && (
+                  <span className="title-tab-badge">{visibleAnnouncements.length}</span>
+                )}
+              </button>
+              <button
+                type="button"
+                aria-pressed={bulletinTab === 'updates'}
+                data-title-bulletin-tab="updates"
+                className={`title-bulletin-tab ${bulletinTab === 'updates' ? 'is-active' : ''}`}
+                onClick={() => setBulletinTab('updates')}
+              >
+                <History size={14} />
+                <span>{t('title.updatesTab')}</span>
+                <span className="title-tab-badge title-tab-badge--muted">{APP_VERSION}</span>
+              </button>
+            </div>
+
+            {bulletinTab === 'updates' && (
+              <button
+                type="button"
+                data-changelog-archive-btn
+                className="title-archive-trigger"
+                onClick={() => {
+                  setArchiveSelected(selectedVersion || CHANGELOG_ENTRIES[0].version)
+                  setArchiveOpen(true)
+                }}
+              >
+                <Archive size={13} />
+                <span>{t('title.allVersionsBtn', { count: CHANGELOG_ENTRIES.length })}</span>
+              </button>
+            )}
+          </div>
+
+          {bulletinTab === 'announcements' ? (
+            <div className="title-ann-list" data-title-announcements>
+              {visibleAnnouncements.length === 0 ? (
+                <div className="title-bulletin-empty">
+                  <Megaphone size={22} className="opacity-60" />
+                  <div>
+                    <strong>{t('title.noAnnouncementsTitle')}</strong>
+                    <p>{t('title.noAnnouncementsBody')}</p>
+                  </div>
+                </div>
+              ) : (
+                visibleAnnouncements.map((ann) => {
+                  const timing = formatAnnouncementTimingLabel(ann, nowMs, language)
+                  const titleText = language === 'en' && ann.titleEn ? ann.titleEn : ann.titleTr
+                  const bodyText = language === 'en' && ann.bodyEn ? ann.bodyEn : ann.bodyTr
+                  return (
+                    <article
+                      key={ann.id}
+                      data-title-announcement={ann.id}
+                      data-severity={ann.severity}
+                      data-phase={timing.phase}
+                      data-event={ann.eventKind}
+                      className={`title-ann-item title-ann-item--${ann.severity} ${timing.phase === 'upcoming' ? 'is-upcoming' : ''}`}
+                    >
+                      <div className="title-ann-icon" aria-hidden="true">
+                        {ann.eventKind === 'shiny' || ann.eventKind === 'gold'
+                          ? <ItemIcon item={ann.eventKind} className="title-ann-art" />
+                          : ann.severity === 'warning' || ann.severity === 'maintenance'
+                          ? <AlertTriangle size={24} /> : <Megaphone size={24} />}
+                      </div>
+                      <div className="title-ann-meta">
+                        <span className={`title-ann-cat title-ann-cat--${ann.severity}`}>
+                          {eventLabel(ann.eventKind, ann.multiplier, language) || announcementCategoryLabel(ann.category, language)}
+                        </span>
+                        {ann.isPinned && (
+                          <span className="title-ann-pin">
+                            <Pin size={14} /> {t('title.pinnedLabel')}
+                          </span>
+                        )}
+                        <span className={`title-ann-timer ${timing.phase === 'upcoming' ? 'is-upcoming' : ''}`}>
+                          <Clock size={14} /> {timing.label}
+                        </span>
+                      </div>
+                      <h3 className="title-ann-title">{titleText}</h3>
+                      <p className="title-ann-scope" data-ann-scope>{announcementScopeLabel(ann, language)}</p>
+                      <p className="title-ann-body"><AnnouncementText text={bodyText} /></p>
+                      {timing.progress !== null && (
+                        <div className="title-ann-progress" aria-hidden="true">
+                          <div
+                            className="title-ann-progress-bar"
+                            style={{ width: `${Math.round(timing.progress * 100)}%` }}
+                          />
+                        </div>
+                      )}
+                    </article>
+                  )
+                })
+              )}
+            </div>
+          ) : (
+            <div className="title-updates-wrap" data-title-updates>
+              {/* Version jump bar */}
+              <div className="title-version-bar">
+                <label className="title-version-jump">
+                  <span>{t('title.jumpVersionLabel')}</span>
+                  <select
+                    data-changelog-select
+                    value={selectedVersion}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      setSelectedVersion(v)
+                      if (v) setExpandedVersion(v)
+                    }}
+                    className="title-version-select"
+                  >
+                    <option value="">
+                      {t('title.latestFiveOption', { count: LATEST_VISIBLE_UPDATES })}
+                    </option>
+                    {CHANGELOG_ENTRIES.map((entry) => (
+                      <option key={entry.version} value={entry.version}>
+                        {entry.version} · {entry.date} — {entry.title.slice(0, 44)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {selectedVersion && (
+                  <button
+                    type="button"
+                    className="title-version-reset"
+                    onClick={() => {
+                      setSelectedVersion('')
+                      setExpandedVersion(CHANGELOG_ENTRIES[0].version)
+                    }}
+                  >
+                    {t('title.backToLatestFive')}
+                  </button>
+                )}
+              </div>
+
+              {/* Single chosen older version card OR strictly first 5 updates */}
+              {pinnedOldEntry ? (
+                <div className="title-changelog-list">
+                  <article
+                    className="title-changelog-item is-open is-selected"
+                    data-changelog-item={pinnedOldEntry.version}
+                  >
+                    <div className="title-changelog-top">
+                      <span className="title-cl-ver">{pinnedOldEntry.version}</span>
+                      <span className={`title-cl-cat title-cl-cat--${pinnedOldEntry.category}`}>
+                        {CHANGELOG_CAT_LABEL[pinnedOldEntry.category][language === 'en' ? 1 : 0]}
+                      </span>
+                      <span className="title-cl-date">{pinnedOldEntry.date}</span>
+                    </div>
+                    <h4 className="title-cl-title">{pinnedOldEntry.title}</h4>
+                    <p className="title-cl-summary">{pinnedOldEntry.summary}</p>
+                    {pinnedOldEntry.highlights.length > 0 && (
+                      <ul className="title-cl-bullets">
+                        {pinnedOldEntry.highlights.map((h, i) => (
+                          <li key={i}>{h}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </article>
+                </div>
+              ) : (
+                <div className="title-changelog-list" data-changelog-latest-list>
+                  {latestFiveUpdates.map((entry) => {
+                    const isOpen = expandedVersion === entry.version
+                    return (
+                      <article
+                        key={entry.version}
+                        className={`title-changelog-item ${isOpen ? 'is-open' : ''}`}
+                        data-changelog-item={entry.version}
+                      >
+                        <button
+                          type="button"
+                          className="title-changelog-toggle"
+                          aria-expanded={isOpen}
+                          onClick={() => setExpandedVersion(isOpen ? '' : entry.version)}
+                        >
+                          <div className="title-changelog-row">
+                            <span className="title-cl-ver">{entry.version}</span>
+                            <span className="title-cl-title-inline">{entry.title}</span>
+                          </div>
+                          <div className="title-changelog-right">
+                            <span className="title-cl-date">{entry.date}</span>
+                            {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                          </div>
+                        </button>
+
+                        {isOpen && (
+                          <div className="title-changelog-detail">
+                            <div className="mb-1.5 flex items-center gap-1.5">
+                              <span className={`title-cl-cat title-cl-cat--${entry.category}`}>
+                                {CHANGELOG_CAT_LABEL[entry.category][language === 'en' ? 1 : 0]}
+                              </span>
+                            </div>
+                            <p className="title-cl-summary">{entry.summary}</p>
+                            {entry.highlights.length > 0 && (
+                              <ul className="title-cl-bullets">
+                                {entry.highlights.map((h, i) => (
+                                  <li key={i}>{h}</li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </section>
       </main>
 

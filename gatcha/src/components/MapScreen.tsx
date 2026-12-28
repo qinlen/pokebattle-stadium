@@ -14,11 +14,14 @@ interface MapScreenProps {
 
 export const MapScreen: React.FC<MapScreenProps> = ({ overworld, worldMarks, naturalEvent, onEventClosed }) => {
   const [now, setNow] = useState(() => Date.now())
+  const needsTick = worldMarks.length > 0 || naturalEvent !== null || overworld.trail != null
 
   useEffect(() => {
+    if (!needsTick) return
+    setNow(Date.now())
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [needsTick])
 
   const marks = useMemo(
     () => activeMarks(worldMarks, now, overworld.region.id),

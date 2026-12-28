@@ -4,7 +4,7 @@ export type DayPhase = 'dawn' | 'dusk' | EncounterPeriod
 export const PERIOD_MS = 15 * 60_000
 export const CYCLE_MS = PERIOD_MS * 2
 
-// A new adventure starts at 06:00. A full game day takes 30 minutes of play.
+// UTC'de her tam ve yarım saatte oyun günü 06.00'da başlar.
 export function gameTimeAt(elapsedMs: number) {
   const ms = Number.isFinite(elapsedMs) && elapsedMs > 0 ? elapsedMs % CYCLE_MS : 0
   const period: EncounterPeriod = ms < PERIOD_MS ? 'day' : 'night'

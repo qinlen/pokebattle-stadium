@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   announcementCategoryLabel,
+  announcementScopeLabel,
+  eventLabel,
+  eventRates,
   formatAnnouncementDelta,
   formatAnnouncementTimingLabel,
   getAnnouncementPhase,
@@ -64,9 +67,35 @@ describe('liveOps timed & scheduled announcement helpers', () => {
     expect(upcomingRes.progress).toBeNull()
   })
 
+  it('etkinlikleri başlangıçta açar, bitişte kapatır ve aynı türde en yüksek çarpanı uygular', () => {
+    const iso = (dt: number) => new Date(now + dt).toISOString()
+    const events = [
+      { eventKind: 'shiny', multiplier: 2, startsAt: iso(0), endsAt: iso(3000) },
+      { eventKind: 'gold', multiplier: 4, startsAt: iso(1000), endsAt: null },
+      { eventKind: 'shiny', multiplier: 4, startsAt: iso(1000), endsAt: iso(2000) },
+      { eventKind: 'none', multiplier: 4, startsAt: iso(0), endsAt: null },
+      { eventKind: 'gold', multiplier: 8, startsAt: iso(0), endsAt: null },
+    ] as const
+    const ratesAt = (dt: number) => eventRates([...events], now + dt)
+    expect(ratesAt(-1)).toEqual({ shiny: 1, gold: 1 })
+    expect(ratesAt(0)).toEqual({ shiny: 2, gold: 1 })
+    expect(ratesAt(1000)).toEqual({ shiny: 4, gold: 4 })
+    expect(ratesAt(2000)).toEqual({ shiny: 2, gold: 4 })
+    expect(ratesAt(3000)).toEqual({ shiny: 1, gold: 4 })
+    expect(eventRates([], now + 3000)).toEqual({ shiny: 1, gold: 1 })
+    expect(eventLabel('gold', 2)).toBe('Altın ×2')
+    expect(eventLabel('shiny', 4, 'en')).toBe('Shiny ×4')
+  })
+
   it('returns localized category labels', () => {
     expect(announcementCategoryLabel('event', 'tr')).toBe('Etkinlik')
     expect(announcementCategoryLabel('event', 'en')).toBe('Event')
     expect(announcementCategoryLabel('maintenance', 'tr')).toBe('Bakım')
+  })
+
+  it('returns localized announcement scope summaries', () => {
+    expect(announcementScopeLabel({ eventKind: 'shiny', category: 'event' }, 'tr')).toContain('Kapsam:')
+    expect(announcementScopeLabel({ eventKind: 'gold', category: 'event' }, 'en')).toContain('Scope:')
+    expect(announcementScopeLabel({ eventKind: 'none', category: 'maintenance' }, 'tr')).toContain('Sunucu')
   })
 })

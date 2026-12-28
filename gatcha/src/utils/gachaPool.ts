@@ -67,9 +67,9 @@ export function resolveSummonLevel(
   return Math.max(floor, Math.min(ceiling, target))
 }
 
-export function createSummon(speciesId: string, level: number, caughtBiome: string, payment: 'gold' | 'crystal' | 'orb' = 'gold') {
+export function createSummon(speciesId: string, level: number, caughtBiome: string, payment: 'gold' | 'crystal' | 'orb' = 'gold', shinyMultiplier = 1) {
   const shinyOdds = payment === 'orb' ? ORB_SHINY_ODDS : payment === 'crystal' ? CRYSTAL_SHINY_ODDS : SHINY_ODDS
-  const shiny = Math.random() < 1 / shinyOdds
+  const shiny = Math.random() < shinyMultiplier / shinyOdds
   const base = findPokedexTemplate(speciesId)?.baseStats
   const ivs = rollSummonIvs(base, payment)
   const mon = createPokemonAtLevel(speciesId, level, {

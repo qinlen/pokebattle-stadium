@@ -355,7 +355,7 @@ type Supply = 'pokeball' | 'greatball' | 'ultraball' | 'masterball' | 'potion' |
 export type Spent = Partial<Record<Supply, number>>
 
 export function battleReceipt(initial: InventoryState, spent: Spent, before: PokemonInstance[], after: PokemonInstance[],
-  drop: ReturnType<typeof wildDrop> = null) {
+  drop: ReturnType<typeof wildDrop> = null, goldMultiplier = 1) {
   const lines: string[] = []
   const itemDrop = drop && !isGoldDrop(drop) ? drop : null
   const keys = new Set(Object.keys(spent) as Supply[])
@@ -367,7 +367,7 @@ export function battleReceipt(initial: InventoryState, spent: Spent, before: Pok
     lines.push(`${itemDisplayName(key)} ${change} · Çantada ${initial[key] - count + added}`)
   }
   if (isGoldDrop(drop)) {
-    lines.push(`${GOLD_DROP_LABEL[drop]} +${GOLD_DROP_AMOUNT[drop]} Altın`)
+    lines.push(`${GOLD_DROP_LABEL[drop]} +${GOLD_DROP_AMOUNT[drop] * goldMultiplier} Altın`)
   }
   for (const mon of after) {
     const source = before.find(m => m.uid === mon.uid)
@@ -378,4 +378,49 @@ export function battleReceipt(initial: InventoryState, spent: Spent, before: Pok
     if (used) lines.push(`${mon.name} −${used} PP`)
   }
   return lines.join(' · ')
+}
+
+/** Harita bildirim şeridi için özlü savaş özeti: gerekli bilgiyi korur, satır taşmasını önler. */
+export function compactBattleReceipt(
+  initial: InventoryState,
+  spent: Spent,
+  before: PokemonInstance[],
+  after: PokemonInstance[],
+  drop: ReturnType<typeof wildDrop> = null,
+  goldMultiplier = 1,
+) {
+  const parts: string[] = []
+  const itemDrop = drop && !isGoldDrop(drop) ? drop : null
+  const keys = new Set(Object.keys(spent) as Supply[])
+  if (itemDrop) keys.add(itemDrop)
+  for (const key of keys) {
+    const count = spent[key] ?? 0
+    const added = key === itemDrop ? 1 : 0
+    if (!count && !added) continue
+    const delta = [count ? `−${count}` : '', added ? '+1' : ''].filter(Boolean).join('/')
+    const remaining = Math.max(0, (initial[key] ?? 0) - count + added)
+    parts.push(`${itemDisplayName(key)} ${delta} (${remaining})`)
+  }
+  if (isGoldDrop(drop)) {
+    parts.push(`+${GOLD_DROP_AMOUNT[drop] * goldMultiplier} G`)
+  }
+  let totalPpUsed = 0
+  let ppActorName = ''
+  let ppActors = 0
+  for (const mon of after) {
+    const source = before.find(m => m.uid === mon.uid)
+    const used = mon.moves.reduce((sum, move) => {
+      const old = source?.moves.find(m => m.id === move.id)
+      return sum + (old ? Math.max(0, old.pp - move.pp) : 0)
+    }, 0)
+    if (used > 0) {
+      totalPpUsed += used
+      ppActorName = mon.name
+      ppActors += 1
+    }
+  }
+  if (totalPpUsed > 0) {
+    parts.push(ppActors === 1 ? `${ppActorName} −${totalPpUsed} PP` : `Takım −${totalPpUsed} PP`)
+  }
+  return parts.join(' · ')
 }

@@ -238,7 +238,7 @@ export async function sendPasswordReset(email: string): Promise<{ ok: boolean; e
 export async function signOutUser(): Promise<void> {
   if (!supabase) return
   try {
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' })
   } catch {
     // Ağ hatası olsa bile yerel oturum temizlenmeye devam eder.
   }

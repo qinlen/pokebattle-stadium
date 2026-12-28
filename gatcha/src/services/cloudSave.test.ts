@@ -1,8 +1,75 @@
-import { describe, expect, it } from 'vitest'
-import { extractSaveSummary } from './cloudSave'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  conflictReason, extractSaveSummary, forceSaveCloudSlot, hasPendingSave, markPendingSave,
+  pendingRevision, readActiveSlot, readSaveOwner, saveCloudSlot, switchPendingSave,
+  writeActiveSlot, writeSaveOwner, type CloudSaveSlot,
+} from './cloudSave'
 import { isValidUsername, normalizeUsername, translateAuthError } from './authService'
 import { createSummonFromServer } from '../utils/gachaPool'
-import { INITIAL_INVENTORY, type PersistedRpg } from '../utils/saveSchema'
+import { INITIAL_INVENTORY, SAVE_KEY, type PersistedRpg } from '../utils/saveSchema'
+
+describe('cihazda bekleyen kayıt', () => {
+  const saveId = 'adventure'
+  const raw = JSON.stringify({ saveId, cloudWriteId: 'latest' })
+
+  beforeEach(() => {
+    const cache = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => cache.get(k) ?? null,
+      setItem: (k: string, v: string) => cache.set(k, v),
+      removeItem: (k: string) => cache.delete(k),
+    })
+    writeSaveOwner('player')
+    writeActiveSlot(1)
+    localStorage.setItem(SAVE_KEY, raw)
+    markPendingSave(saveId, 12)
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('yanıt kaybolunca yalnızca aynı maceranın kendi yazdığı bir sonraki sürümü tanır', () => {
+    const remote = { revision: 13, saveData: { saveId, cloudWriteId: 'first' } } as CloudSaveSlot
+    markPendingSave(saveId, 12, 'first')
+    markPendingSave(saveId, 12, 'latest')
+    markPendingSave(saveId, 12)
+    expect(pendingRevision(saveId, remote)).toBe(13)
+    expect(pendingRevision(saveId, { ...remote, revision: 14 })).toBe(12)
+    remote.saveData!.saveId = 'new'
+    expect(pendingRevision(saveId, remote)).toBe(12)
+    remote.saveData!.saveId = saveId
+    remote.saveData!.cloudWriteId = 'other-device'
+    expect(pendingRevision(saveId, remote)).toBe(12)
+  })
+
+  it('misafir, farklı kullanıcı ve farklı yuvaya bekleyen kaydı karıştırmaz', () => {
+    expect(switchPendingSave(null, 1)).toBe(true)
+    expect(localStorage.getItem(SAVE_KEY)).toBeNull()
+    expect(switchPendingSave('another', 1)).toBe(true)
+    expect(hasPendingSave()).toBe(false)
+    expect(switchPendingSave('player', 2)).toBe(true)
+    expect(localStorage.getItem(SAVE_KEY)).toBeNull()
+    expect(switchPendingSave('player', 1)).toBe(true)
+    expect(readSaveOwner()).toBe('player')
+    expect(readActiveSlot()).toBe(1)
+    expect(localStorage.getItem(SAVE_KEY)).toBe(raw)
+    expect(pendingRevision(saveId)).toBe(12)
+  })
+
+  it('cihazda yeterli yer kalmadığında asıl kopyayı silmez', () => {
+    localStorage.setItem = () => { throw new Error('QuotaExceededError') }
+    expect(switchPendingSave(null, 1)).toBe(false)
+    expect(localStorage.getItem(SAVE_KEY)).toBe(raw)
+    expect(readSaveOwner()).toBe('player')
+    expect(pendingRevision(saveId)).toBe(12)
+  })
+
+  it('eski oyun süresini, çağırmaları ve değiştirilmiş macerayı ayırır', () => {
+    const local = { saveId, playtimeMs: 50_000, gacha: { pulls: 1, pity: 0 } } as PersistedRpg
+    expect(conflictReason(local, { ...local, playtimeMs: 60_000 })).toBeNull()
+    expect(conflictReason(local, { ...local, playtimeMs: 60_001 })).toBe('playtime_regression')
+    expect(conflictReason(local, { ...local, gacha: { pulls: 2, pity: 0 } })).toBe('outdated_pulls')
+    expect(conflictReason(local, { ...local, saveId: 'new' })).toBe('slot_replaced')
+  })
+})
 
 describe('cloudSave & authService yardımcıları', () => {
   it('kullanıcı adı normalleştirme ve doğrulama kuralları çalışır', () => {
@@ -41,6 +108,15 @@ describe('cloudSave & authService yardımcıları', () => {
     expect(mon.ivs).toEqual({ hp: 31, atk: 20, def: 31, spa: 15, spd: 31, spe: 25 })
     expect(mon.caughtBiome).toBe('Verdant Meadow')
   })
+
+  it.each([[0, 0, 'invalid_party'], [5, 2, 'invalid_party'], [4, 301, 'pc_capacity']] as const)(
+    'takım %i, PC %i iken geçersiz kaydı sunucuya göndermeden durdurur', async (party, pc, code) => {
+      const save = { party: Array(party), pcBox: Array(pc) } as PersistedRpg
+      for (const send of [saveCloudSlot, forceSaveCloudSlot]) {
+        expect(await send('user', 1, save, 1)).toMatchObject({ ok: false, rejected: true, flagged: false, code })
+      }
+    },
+  )
 
   it('kayıt özetini hafif ve doğru biçimde çıkarır', () => {
     const save: PersistedRpg = {

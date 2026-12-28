@@ -1,3 +1,4 @@
+import { useEventRates } from '../services/useLiveBulletin'
 import { useI18n } from '../i18n'
 import { getSpriteUrls } from '../data/pokemonData'
 import { Fragment, useMemo, useState, type CSSProperties } from 'react'
@@ -8,6 +9,12 @@ import { CRYSTAL_SHINY_ODDS, ORB_SHINY_ODDS, SHINY_ODDS } from '../data/encounte
 import { speciesShare, guaranteedPool, rarityOdds, rarityStyle, GACHA_PITY_LIMIT, type GachaCost, type GachaState } from '../utils/gacha'
 import { buildGachaPool } from '../utils/gachaPool'
 import { summonIvBandsFor, summonIvChance } from '../utils/pokemonStats'
+import {
+  calculateShinyOddsBreakdown,
+  formatShinyCompactRatio,
+  formatShinyOddsSummary,
+  formatShinyRatio,
+} from '../utils/eventBonuses'
 import { chanceText } from './RarityBadge'
 import { PokemonSprite } from './PokemonSprite'
 import { ItemIcon } from './ItemIcon'
@@ -27,6 +34,7 @@ function searchKey(value: string) {
 }
 
 export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: GachaCost['kind'] }) {
+  const { shiny } = useEventRates()
   const { lang, t, typeName } = useI18n()
   const [ivTier, setIvTier] = useState<EncounterTier>('Legendary')
   const [openTiers, setOpenTiers] = useState<Partial<Record<EncounterTier, boolean>>>({})
@@ -99,7 +107,12 @@ export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: Gac
     : `%${val.toLocaleString('tr-TR', { maximumFractionDigits: 4 })}`
   const ivChance = summonIvChance(threshold, 100, payment)
   const ivBands = summonIvBandsFor(payment)
-  const shinyOdds = payment === 'orb' ? ORB_SHINY_ODDS : payment === 'crystal' ? CRYSTAL_SHINY_ODDS : SHINY_ODDS
+  const baseShinyDenom = payment === 'orb' ? ORB_SHINY_ODDS : payment === 'crystal' ? CRYSTAL_SHINY_ODDS : SHINY_ODDS
+  const shinyBreakdown = calculateShinyOddsBreakdown({
+    baseDenominator: baseShinyDenom,
+    modifiers: [{ id: 'event', label: lang === 'en' ? 'Event' : 'Etkinlik', multiplier: shiny }],
+  })
+  const shinyOdds = shinyBreakdown.effectiveDenominator
 
   const toggleTier = (rarity: EncounterTier) => {
     setOpenTiers(prev => ({ ...prev, [rarity]: !prev[rarity] }))
@@ -117,10 +130,18 @@ export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: Gac
       {[t('odds.collectionTab'), t('odds.trialTab')].map((title, i) => <button key={title} type="button" aria-pressed={trial === !!i}
         onClick={() => setTrial(!!i)} className="min-h-10 rounded-lg text-sm font-bold aria-pressed:bg-[var(--paper)] aria-pressed:text-[var(--accent)]">{title}</button>)}
     </div>}
-    <div className="summon-shiny-odds" data-shiny-odds={shinyOdds}>
-      <b><ItemIcon item="shiny" />Shiny</b>
-      <span>{t('odds.single')} <b>1/{shinyOdds}</b></span>
-      <span>{t('odds.tenAtLeastOne')} <b>{pct(1 - (1 - 1 / shinyOdds) ** 10)}</b></span>
+    <div className="summon-shiny-odds" data-shiny-odds={shinyOdds} title={formatShinyOddsSummary(shinyBreakdown, lang)}>
+      <b><ItemIcon item="shiny" />Shiny{shiny > 1 && ' ×' + shiny}</b>
+      <span>
+        {t('odds.single')}{' '}
+        <b>{shinyBreakdown.isBoosted ? formatShinyCompactRatio(shinyBreakdown, lang) : formatShinyRatio(shinyBreakdown.baseDenominator, lang)}</b>
+      </span>
+      <span>{t('odds.tenAtLeastOne')} <b>{pct(1 - (1 - shinyBreakdown.effectiveProbability) ** 10)}</b></span>
+      {shinyBreakdown.isBoosted && (
+        <small className="text-[11px] opacity-80">
+          {lang === 'en' ? 'Chance-based · not guaranteed' : 'Şansa bağlı · garanti değil'}
+        </small>
+      )}
     </div>
     {guarantee && gacha.pinnedType && !guaranteed[0]?.types?.includes(gacha.pinnedType) &&
       <p className="text-xs">{t('odds.noPinnedLegend')}</p>}

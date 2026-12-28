@@ -6,6 +6,7 @@ import {
   BATTLE_DROP_TABLE,
   battleDrop,
   battleReceipt,
+  compactBattleReceipt,
   dropLevelGapMultiplier,
   formatDropPercent,
   getBattleDropTable,
@@ -299,5 +300,9 @@ describe('Çanta ve savaş sonucu', () => {
     expect(battleReceipt(INITIAL_INVENTORY, {}, [mon], [mon], 'summonOrb')).toBe('Özel Çağırma Küresi +1 · Çantada 1')
     expect(battleReceipt(INITIAL_INVENTORY, {}, [mon], [mon], 'goldL')).toBe('Altın Hazinesi +750 Altın')
     expect(battleReceipt(INITIAL_INVENTORY, {}, [mon], [mon])).toBe('')
+
+    const compact = compactBattleReceipt(INITIAL_INVENTORY, { superPotion: 1 }, [mon], [after])
+    expect(compact).toBe('Super Potion −1 (1) · Charmander −1 PP')
+    expect(compactBattleReceipt(INITIAL_INVENTORY, {}, [mon], [mon])).toBe('')
   })
 })

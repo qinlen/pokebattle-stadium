@@ -129,6 +129,12 @@ describe('buildGachaPool', () => {
     }
     const rng = vi.spyOn(Math, 'random').mockReturnValue(0.2)
     try {
+      for (const [payment, odds] of [['gold', SHINY_ODDS], ['crystal', CRYSTAL_SHINY_ODDS], ['orb', ORB_SHINY_ODDS]] as const) {
+        rng.mockReturnValueOnce(3 / odds)
+        expect(createSummon('pikachu', 50, 'Sunak', payment, 2).shiny).toBe(false)
+        rng.mockReturnValueOnce(3 / odds)
+        expect(createSummon('pikachu', 50, 'Sunak', payment, 4).shiny).toBe(true)
+      }
       rng.mockReturnValueOnce(1 / CRYSTAL_SHINY_ODDS - Number.EPSILON)
       expect(createSummon('pikachu', 50, 'Sunak', 'crystal').shiny).toBe(true)
       rng.mockReturnValueOnce(1 / CRYSTAL_SHINY_ODDS + Number.EPSILON)

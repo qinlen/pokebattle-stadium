@@ -1,7 +1,8 @@
-import React, { useLayoutEffect, useMemo, useRef } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Check, Swords } from 'lucide-react'
 import { FIELD_NOTES } from '../../data/fieldNotes'
 import { tileCode } from '../../data/worldMaps'
+import { prefersReducedMotion } from '../../utils/accessibility'
 import { treeAt, type cottageAt } from './fieldScenery'
 import { BiomeDecor } from './BiomeDecor'
 import { WorldRegion } from '../../types/rpg'
@@ -40,6 +41,7 @@ export const TrainerNpc: React.FC<{
   watching: boolean
   facing: FacingDir
 }> = ({ npcId, isBoss, defeated, watching, facing }) => {
+  const personRef = useRef<HTMLDivElement>(null)
   const ranger = RANGERS.indexOf(npcId)
   const index = ranger >= 0 ? ranger : Math.max(0, RESIDENTS.indexOf(npcId))
   const rows = ranger >= 0 ? 6 : 9
@@ -47,11 +49,56 @@ export const TrainerNpc: React.FC<{
   const offset = ranger >= 0 ? 1 : 3
   const row = base + offset * (facing === 'down' ? 0 : facing === 'up' ? 1 : 2)
   const height = isBoss ? .89 : npcId.includes('scout') ? .71 : .77 + (index % 4) * .023
+  const idlePeriod = 4.6 + (index % 5) * .83
+  const lookSide = watching || defeated ? undefined : index % 2 ? 'left' : 'right'
+
+  // Periodically flip to the profile sprite via a lightweight timer instead of animating
+  // non-compositable background-position-y every frame.
+  useEffect(() => {
+    const el = personRef.current
+    if (!el) return
+    if (!lookSide || prefersReducedMotion()) {
+      el.removeAttribute('data-glancing')
+      return
+    }
+    const cycleMs = idlePeriod * 2000
+    const onMs = Math.round(cycleMs * 0.14)
+    const offMs = Math.round(cycleMs - onMs)
+    const initialPhase = (index * 700) % cycleMs
+    const startOffset = cycleMs * 0.62 - initialPhase
+    let timer = 0
+    let glancing = false
+    const schedule = (delay: number, nextGlance: boolean) => {
+      timer = window.setTimeout(() => {
+        if (!document.hidden && !el.hasAttribute('data-offscreen')) {
+          glancing = nextGlance
+          if (glancing) el.setAttribute('data-glancing', 'true')
+          else el.removeAttribute('data-glancing')
+        } else if (glancing) {
+          glancing = false
+          el.removeAttribute('data-glancing')
+        }
+        schedule(nextGlance ? onMs : offMs, !nextGlance)
+      }, Math.max(50, delay))
+    }
+    if (startOffset < 0 && -startOffset < onMs) {
+      glancing = true
+      el.setAttribute('data-glancing', 'true')
+      schedule(onMs + startOffset, false)
+    } else {
+      schedule(startOffset < 0 ? startOffset + cycleMs : startOffset, true)
+    }
+    return () => {
+      window.clearTimeout(timer)
+      el.removeAttribute('data-glancing')
+    }
+  }, [idlePeriod, index, lookSide])
+
   return (
-    <div className="map-person resident" data-facing={facing} data-boss={isBoss} data-defeated={defeated}
+    <div ref={personRef} className="map-person resident" data-facing={facing} data-boss={isBoss} data-defeated={defeated}
       data-atlas={ranger >= 0 ? 'rangers' : 'travelers'}
-      data-look={watching || defeated ? undefined : index % 2 ? 'left' : 'right'}
-      style={{ '--idle-period': (4.6 + index % 5 * .83) + 's', '--stance': (index % 2 ? -1 : 1) * (isBoss ? 1 : 2.5) + 'deg',
+      data-look={lookSide}
+      style={{ '--idle-period': idlePeriod + 's', '--stance': (index % 2 ? -1 : 1) * (isBoss ? 1 : 2.5) + 'deg',
         '--height': height, '--profile': 100 * (base + 2 * offset) / (rows - 1) + '%' } as React.CSSProperties}>
       <div
         className="map-figure"
@@ -287,9 +334,9 @@ function grassRoots(region: WorldRegion) {
 function scatterLeaf(patch: HTMLElement, side: number, dx: number, running: boolean) {
   const drift = side * (running ? 6 : 4) + dx * 2
   patch.querySelector('.map-rustle')?.animate([
-    { transform: 'translate(0,0)', opacity: 0 },
-    { transform: `translate(${drift * 60}%, -620%) rotate(${side * 65}deg)`, opacity: 1, offset: .38 },
-    { transform: `translate(${drift * 100}%, 30%) rotate(${side * 190}deg)`, opacity: 0 },
+    { transform: 'translate(0,0)', opacity: 0, visibility: 'visible' },
+    { transform: `translate(${drift * 60}%, -620%) rotate(${side * 65}deg)`, opacity: 1, visibility: 'visible', offset: .38 },
+    { transform: `translate(${drift * 100}%, 30%) rotate(${side * 190}deg)`, opacity: 0, visibility: 'hidden' },
   ], { duration: (running ? 480 : 385) + side * 45, easing: 'ease-out' })
 }
 

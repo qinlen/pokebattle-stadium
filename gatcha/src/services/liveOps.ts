@@ -7,7 +7,17 @@ export type AnnouncementSeverity = 'info' | 'event' | 'warning' | 'maintenance'
 export type AnnouncementCategory = 'general' | 'event' | 'update' | 'maintenance' | 'reward'
 export type AnnouncementPhase = 'upcoming' | 'active' | 'expired'
 
+export type EventKind = 'none' | 'shiny' | 'gold'
+
+export function eventLabel(kind: EventKind | undefined, multiplier: number | undefined, lang: AppLanguage = 'tr') {
+  if (!kind || kind === 'none') return ''
+  return (kind === 'shiny' ? 'Shiny' : lang === 'en' ? 'Gold' : 'Altın') + ' ×' + multiplier
+}
+
 export interface GameAnnouncement {
+  eventKind?: EventKind
+  multiplier?: number
+  updatedAt?: string
   id: string
   titleTr: string
   bodyTr: string
@@ -125,22 +135,57 @@ export function announcementCategoryLabel(category: AnnouncementCategory, lang: 
   return lang === 'en' ? pair[1] : pair[0]
 }
 
-export async function fetchActiveAnnouncements(): Promise<GameAnnouncement[]> {
-  if (!isCloudConfigured || !supabase) return []
+export function announcementScopeLabel(
+  ann: Pick<GameAnnouncement, 'eventKind' | 'category'>,
+  lang: AppLanguage,
+): string {
+  if (ann.eventKind === 'shiny') {
+    return lang === 'en'
+      ? 'Scope: Wild hunts, Outbreaks, fishing & altar'
+      : 'Kapsam: Vahşi av, Sürü Akını, balıkçılık ve sunak'
+  }
+  if (ann.eventKind === 'gold') {
+    return lang === 'en'
+      ? 'Scope: Battle gold rewards & trainer victories'
+      : 'Kapsam: Savaş altın ödülleri ve eğitmen zaferleri'
+  }
+  const map: Record<AnnouncementCategory, [string, string]> = {
+    general: ['Kapsam: Genel oyun duyurusu', 'Scope: General game notice'],
+    event: ['Kapsam: Süreli oyun içi etkinlik', 'Scope: Limited-time in-game event'],
+    update: ['Kapsam: Oyun güncellemesi ve sürüm notları', 'Scope: Game update & release notes'],
+    maintenance: ['Kapsam: Sunucu ve bulut kayıt erişimi', 'Scope: Server & cloud save access'],
+    reward: ['Kapsam: Hesap hediyeleri ve çanta ödülleri', 'Scope: Account gifts & bag rewards'],
+  }
+  const pair = map[ann.category] ?? map.general
+  return lang === 'en' ? pair[1] : pair[0]
+}
+
+export function eventRates(items: Pick<GameAnnouncement, 'startsAt' | 'endsAt' | 'multiplier' | 'eventKind'>[], now: number) {
+  const rates = { shiny: 1, gold: 1 }
+  for (const item of items) {
+    const { eventKind: kind, multiplier } = item
+    if ((kind === 'shiny' || kind === 'gold') && (multiplier === 2 || multiplier === 4)
+      && Date.parse(item.startsAt) <= now && (!item.endsAt || Date.parse(item.endsAt) > now)) {
+      rates[kind] = Math.max(rates[kind], multiplier)
+    }
+  }
+  return rates
+}
+
+export async function fetchActiveAnnouncements() {
+  if (!isCloudConfigured || !supabase) return null
   try {
-    const { data, error } = await supabase
-      .from('game_announcements')
-      .select(
-        'id, title_tr, body_tr, title_en, body_en, severity, category, is_pinned, show_countdown, preview_before_start, show_on_title, show_in_game, starts_at, ends_at, created_at',
-      )
-      .order('is_pinned', { ascending: false })
-      .order('created_at', { ascending: false })
-      .limit(20)
-    if (error || !Array.isArray(data)) return []
+    const started = performance.now()
+    const { data, error } = await supabase.rpc('rpc_game_bulletin').abortSignal(AbortSignal.timeout(8000))
+    if (error || !Array.isArray(data?.items) || !Number.isSafeInteger(data.now_ms)) return null
+    const offset = Number(data.now_ms) - (started + performance.now()) / 2
     const validSev = ['info', 'event', 'warning', 'maintenance']
     const validCat = ['general', 'event', 'update', 'maintenance', 'reward']
-    return data.map((row) => ({
+    const items: GameAnnouncement[] = data.items.map((row: Record<string, unknown>) => ({
       id: String(row.id),
+      eventKind: row.event_kind === 'shiny' || row.event_kind === 'gold' ? row.event_kind : 'none',
+      multiplier: Number(row.event_multiplier ?? 1),
+      updatedAt: String(row.updated_at ?? row.created_at),
       titleTr: String(row.title_tr ?? ''),
       bodyTr: String(row.body_tr ?? ''),
       titleEn: String(row.title_en ?? ''),
@@ -156,8 +201,9 @@ export async function fetchActiveAnnouncements(): Promise<GameAnnouncement[]> {
       endsAt: row.ends_at ? String(row.ends_at) : null,
       createdAt: String(row.created_at ?? ''),
     }))
+    return { items, offset, nextStart: Date.parse(data.next_start ?? '') }
   } catch {
-    return []
+    return null
   }
 }
 

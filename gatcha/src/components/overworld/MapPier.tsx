@@ -78,13 +78,11 @@ export const MapPier = memo(function MapPier({ region, spot, walk }: {
         <path d="M143 42Q159 7 180 12" stroke="#f6b761" strokeWidth="1.1" fill="none"/>
         <circle cx="151" cy="32" r="3.6" fill="#536578" stroke="#fae1a8"/>
         <path d="M180 12L177 63" stroke="#fffce5" strokeWidth=".9" opacity=".82"/>
-        <g className="pier-float">
-          <ellipse cx="177" cy="65" rx="10" ry="3.4" fill="none" stroke="white" opacity=".83"/>
-          <path d="M177 53v8" stroke="#5a3124" strokeWidth="1.7"/>
-          <circle cx="177" cy="61" r="4.2" fill="#fffadf" stroke="#974329" strokeWidth=".8"/>
-          <path d="M173 61a4 4 0 0 1 8 0" fill="#ff492c"/>
-        </g>
       </svg>
+      <span className="pier-float" aria-hidden="true" style={{ left: side > 0 ? '92.95%' : '7.05%' }}>
+        <i className="pier-ripple" />
+        <i className="pier-bobber" />
+      </span>
     </button>
   )
 })

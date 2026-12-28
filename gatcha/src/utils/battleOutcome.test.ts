@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PokemonInstance } from '../types/battle'
 import type { InventoryState, RpgEncounterContext } from '../types/rpg'
 import { appendWatchOutcome, buildBattleDefeatOutcome, buildBattleVictoryOutcome } from './battleOutcome'
+import { calculateGoldEventBreakdown, calculateShinyOddsBreakdown } from './eventBonuses'
 
 function makeMon(uid: string, name: string, speciesId: string, level: number, pp: number, xp = 10, nextLevelXp = 100): PokemonInstance {
   return {
@@ -183,6 +184,103 @@ describe('buildBattleVictoryOutcome', () => {
     expect(updated.rewards.some(r => r.id === 'watch-shard' && r.amount === 1)).toBe(true)
     expect(updated.rewards.some(r => r.id === 'watch-crystal' && r.amount === 1)).toBe(true)
     expect(updated.notes).toContain('Fener Nöbeti tamamlandı (6/6)')
+  })
+
+  it('Altın ×2 etkisini temel kazanç + etkinlik ek katkısı olarak ayırır ve toplamı çift saymaz', () => {
+    const mon = makeMon('a', 'Pikachu', 'pikachu', 12, 20)
+    const goldBreakdown = calculateGoldEventBreakdown({ baseGold: 20, eventMultiplier: 2 })
+    const report = buildBattleVictoryOutcome({
+      encounter: { kind: 'wild', regionId: 'verdant-meadow', regionName: 'Verdant Meadow', rewardGold: 20 },
+      gold: goldBreakdown.total,
+      goldBreakdown,
+      goldMultiplier: 2,
+      initialStock: baseStock,
+      spent: {},
+      teamBeforeBattle: [mon],
+      teamAfterBattle: [mon],
+      partyResults: [],
+    })
+
+    const goldChip = report.rewards.find(r => r.id === 'gold')
+    expect(goldChip?.amount).toBe(40)
+    expect(goldChip?.sublabel).toBe('20 temel + 20 etkinlik (×2)')
+    expect(report.goldBreakdown).toMatchObject({
+      base: 20,
+      otherBonusTotal: 0,
+      eventBonus: 20,
+      total: 40,
+      hasEventBonus: true,
+    })
+  })
+
+  it('diğer altın bonusları, altın dropu ve nöbet altınıyla birlikte toplam kırılımı doğru birleştirir', () => {
+    const mon = makeMon('a', 'Pikachu', 'pikachu', 20, 20)
+    const goldBreakdown = calculateGoldEventBreakdown({
+      baseGold: 100,
+      otherBonuses: [
+        { id: 'clean', label: 'Temiz Zafer', amount: 10 },
+        { id: 'streak', label: 'Galibiyet Serisi', amount: 10 },
+      ],
+      eventMultiplier: 2,
+    })
+    const shinyOdds = calculateShinyOddsBreakdown({
+      baseDenominator: 4096,
+      modifiers: [
+        { id: 'event', label: 'Etkinlik', multiplier: 2 },
+        { id: 'charm', label: 'Shiny Tılsımı', multiplier: 2 },
+      ],
+    })
+    const base = buildBattleVictoryOutcome({
+      encounter: npcEncounter,
+      gold: goldBreakdown.total,
+      goldBreakdown,
+      drop: 'goldS',
+      goldMultiplier: 2,
+      shinyOdds,
+      initialStock: baseStock,
+      spent: {},
+      teamBeforeBattle: [mon],
+      teamAfterBattle: [mon],
+      partyResults: [],
+    })
+
+    const mainGold = base.rewards.find(r => r.id === 'gold')
+    expect(mainGold?.amount).toBe(240)
+    expect(mainGold?.sublabel).toBe('100 temel + 20 bonus + 120 etkinlik (×2)')
+
+    const dropGold = base.rewards.find(r => r.id === 'drop-goldS')
+    expect(dropGold?.amount).toBe(150)
+    expect(dropGold?.sublabel).toBe('Bonus Ganimet · 75 temel + 75 etkinlik (×2)')
+
+    expect(base.goldBreakdown).toMatchObject({
+      base: 175,
+      otherBonusTotal: 20,
+      preEventTotal: 195,
+      eventBonus: 195,
+      total: 390,
+      hasEventBonus: true,
+    })
+    expect(base.shinyOdds?.effectiveDenominator).toBe(1024)
+
+    const withWatch = appendWatchOutcome(base, {
+      round: 2,
+      totalRounds: 6,
+      finished: false,
+      gold: 160,
+      baseGold: 80,
+      goldMultiplier: 2,
+      skillShard: 0,
+      evoCrystal: 0,
+    })
+    const watchChip = withWatch.rewards.find(r => r.id === 'watch-gold')
+    expect(watchChip?.sublabel).toBe('80 temel + 80 etkinlik (×2)')
+    expect(withWatch.goldBreakdown).toMatchObject({
+      base: 255,
+      otherBonusTotal: 20,
+      preEventTotal: 275,
+      eventBonus: 275,
+      total: 550,
+    })
   })
 })
 

@@ -225,11 +225,11 @@ export function finish(j: Journal, q: Quest): Journal {
   }
 }
 
-export function reward(q: Quest) {
+export function reward(q: Quest, goldMultiplier = 1) {
   const order = WORLD_REGIONS.find(r => r.id === q.region)!.order
   const main = 'paths' in q
   const personal = 'route' in q
-  const gold = main ? 120 + order * 40 : 55 + 15 * order
+  const gold = (main ? 120 + order * 40 : 55 + 15 * order) * goldMultiplier
   const xp = main
     ? Math.round((120 + order * 110) * (1 + (order - 1) * 0.25))
     : personal
@@ -248,10 +248,10 @@ export function reward(q: Quest) {
     label: `${gold} altın · +${xp} XP · ${count} ${label} · +${summonShards} Çağırma Parçası`,
   } as const
 }
-export function claim(j: Journal, q: Quest, inventory: InventoryState) {
+export function claim(j: Journal, q: Quest, inventory: InventoryState, goldMultiplier = 1) {
   const e = j.entries[q.id]
   if (!e?.finished || e.claimed || !done(q, e)) return
-  const { item, count, gold, summonShards } = reward(q)
+  const { item, count, gold, summonShards } = reward(q, goldMultiplier)
   return {
     journal: { ...j, tracked: j.tracked === q.id ? undefined : j.tracked, entries: { ...j.entries, [q.id]: { ...e, claimed: true } } },
     inventory: {

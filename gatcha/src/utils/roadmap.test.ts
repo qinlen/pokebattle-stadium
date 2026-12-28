@@ -86,6 +86,10 @@ describe('roadmap ve eğitmen rütbesi', () => {
     expect(res!.inventory.greatball).toBe(INITIAL_INVENTORY.greatball + 2)
     expect(res!.inventory.summonShard).toBe(INITIAL_INVENTORY.summonShard + 2)
 
+    const boosted = claimRoadmapMilestone('ilk-3-egitmen', [], unlocked, INITIAL_INVENTORY, 4)
+    expect(boosted!.inventory).toEqual({ ...res!.inventory, gold: INITIAL_INVENTORY.gold + 1000 })
+    expect(claimRoadmapMilestone('ilk-3-egitmen', boosted!.claimed, unlocked, boosted!.inventory, 4)).toBeNull()
+
     // İkinci kez alınamaz
     expect(claimRoadmapMilestone('ilk-3-egitmen', res!.claimed, unlocked, res!.inventory)).toBeNull()
   })

@@ -30,7 +30,7 @@ interface StarterLabModalProps {
   defaultTrainerName?: string
   takenTrainerNames?: readonly string[]
   onCheckTrainerName?: (name: string) => Promise<boolean>
-  onSelectStarter: (speciesId: string, trainerName: string, avatarSpeciesId: string) => void
+  onSelectStarter: (speciesId: string, trainerName: string, avatarSpeciesId: string) => Promise<string | undefined>
   onOpenGuide?: () => void
 }
 
@@ -52,8 +52,8 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
   onSelectStarter,
   onOpenGuide,
 }) => {
-  const { t, typeName } = useI18n()
-  const partnerDetails = useRef<HTMLElement>(null)
+  const { t, typeName, lang } = useI18n()
+  const partnerDetails = useRef<HTMLDetailsElement>(null)
   const nameCardRef = useRef<HTMLElement>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
   const [trainerName, setTrainerName] = useState(defaultTrainerName)
@@ -62,6 +62,7 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
   const [verifiedKey, setVerifiedKey] = useState<string | null>(null)
   const [remoteTakenKey, setRemoteTakenKey] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string>()
   const [genIdx, setGenIdx] = useState(0)
   const [pickedId, setPickedId] = useState('charmander')
   const [customAvatar, setAvatarId] = useState<string>()
@@ -189,135 +190,147 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
             })}
           </div>
 
-          <section ref={partnerDetails} tabIndex={-1} className="starter-facts" data-partner={pickedId}>
+          <div className="starter-profile">
+            <section
+              ref={nameCardRef}
+              aria-labelledby="starter-trainer-name-label"
+              className={`rounded-2xl border-2 p-3 space-y-2 transition-colors ${
+                showNameError
+                  ? 'bg-[var(--danger-soft)] border-[var(--danger)]'
+                  : nameError === null
+                    ? 'bg-[var(--soft)] border-[var(--success-line)]'
+                    : 'bg-[var(--soft)] border-[var(--rule)]'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <User className="w-4 h-4 text-[var(--accent)]" />
+                  <label id="starter-trainer-name-label" htmlFor="starter-trainer-name" className="text-sm font-black text-[var(--ink)]">
+                    {t('starter.trainerNameTitle')}
+                  </label>
+                  <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--accent)]">
+                    {t('starter.requiredTag')}
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold tabular-nums text-[var(--muted)]">
+                  {checkingName && <Loader2 size={13} className="animate-spin text-[var(--accent)]" />}
+                  {!checkingName && nameError === null && <CheckCircle2 size={14} className="text-[var(--success)]" />}
+                  {trimmedName.length}/{TRAINER_NAME_MAX}
+                </span>
+              </div>
+              <input
+                ref={nameInputRef}
+                id="starter-trainer-name"
+                data-trainer-name-input
+                type="text"
+                required
+                minLength={TRAINER_NAME_MIN}
+                maxLength={TRAINER_NAME_MAX}
+                autoComplete="nickname"
+                aria-invalid={showNameError}
+                aria-describedby="starter-trainer-name-help"
+                value={trainerName}
+                onChange={(e) => setTrainerName(e.target.value)}
+                onBlur={() => setNameTouched(true)}
+                className={`w-full rounded-xl border bg-[var(--paper)] px-3 py-2 text-sm font-extrabold text-[var(--ink)] outline-none ${
+                  showNameError ? 'border-[var(--danger)] focus:border-[var(--danger)]' : 'border-[var(--rule)] focus:border-[var(--accent)]'
+                }`}
+                placeholder={t('starter.trainerNamePlaceholder')}
+              />
+              {showNameError && nameError ? (
+                <p
+                  id="starter-trainer-name-help"
+                  role="alert"
+                  data-trainer-name-error={nameError}
+                  className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--danger)]"
+                >
+                  <AlertCircle size={14} className="shrink-0" />
+                  <span>{t(NAME_ERROR_KEYS[nameError])}</span>
+                </p>
+              ) : checkingName ? (
+                <p id="starter-trainer-name-help" className="text-[11px] font-semibold text-[var(--muted)]">
+                  {t('starter.trainerNameChecking')}
+                </p>
+              ) : (
+                <p id="starter-trainer-name-help" className="text-[11px] font-semibold text-[var(--muted)]">
+                  {t('starter.trainerNameHint')}
+                </p>
+              )}
+            </section>
+            <div className="starter-options">
+              <details>
+                <summary><User size={18} />{t('starter.avatarSummary', { name: findPokedexTemplate(avatarId)?.name ?? '' })}</summary>
+                <div className="rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-4 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-sm font-black text-[var(--ink)]">{t('starter.avatarTitle')}</h2>
+                    <span className="text-[11px] font-bold text-[var(--muted)]" data-avatar-caught={caughtCount}
+                      data-avatar-next={nextAvatarThreshold(caughtCount) ?? ''}>
+                      {t('starter.caughtAvatars', {
+                        count: caughtCount,
+                        next: nextAvatarThreshold(caughtCount) === null
+                          ? t('starter.allAvatarsOpen')
+                          : t('starter.nextAvatarAt', { threshold: nextAvatarThreshold(caughtCount) ?? 0 }),
+                      })}
+                    </span>
+                  </div>
+                  <AvatarGrid caughtCount={caughtCount} selectedId={avatarId} onPick={setAvatarId} />
+                </div>
+              </details>
+              <details>
+                <summary><ItemIcon item="bag" className="size-5" />{t('starter.bagSummary')}</summary>
+                <div className="starting-items">
+                  <b><ItemIcon item="gold" /> {inventory.gold} {t('common.gold')}</b>
+                  {(['pokeball','greatball','potion','superPotion','revive','skillShard'] as const).map(key =>
+                    <span key={key}><ItemIcon item={key} /> {inventory[key]}× {SHOP_CATALOG.find(entry => entry.key === key)?.name}</span>)}
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <section className="starter-facts" data-partner={pickedId}>
             <aside className="starter-path" data-partner-path={routeOf(pickedId)}>
               <h2>{selectedTemplate.name} · Lv.5</h2>
-              <span><strong>{path.name}</strong> · Scout Leo ile konuş</span>
+              <span><strong>{path.name}</strong> · {lang === 'en' ? 'Talk to Scout Leo' : 'Scout Leo ile konuş'}</span>
             </aside>
             <div className="starter-skills">
               <div><b>{t('starter.quests')}</b><p>{path.skill}</p></div>
               <div><b>{t('starter.ability', { name: selectedTemplate.ability.name })}</b><p>{selectedTemplate.ability.description}</p></div>
             </div>
-            <dl>
-              {selectedTemplate.moves.map(move => <div key={move.id} data-starter-move={move.id}>
-                <dt><MoveIcon move={move} size={26} />{move.name}</dt><dd>{move.description}</dd>
-              </div>)}
-              {!!selectedTemplate.evos?.length && <div><dt>{t('starter.evolution')} {selectedTemplate.evoLevel && `· Lv.${selectedTemplate.evoLevel}`}</dt>
-                <dd><EvolutionArt showLine ids={selectedTemplate.evos} /></dd></div>}
-            </dl>
+            <details ref={partnerDetails} className="starter-moves">
+              <summary>{lang === 'en' ? 'Moves and evolution' : 'Hamleler ve evrim'}</summary>
+              <dl>
+                {selectedTemplate.moves.map(move => <div key={move.id} data-starter-move={move.id}>
+                  <dt><MoveIcon move={move} size={26} />{move.name}</dt><dd>{move.description}</dd>
+                </div>)}
+                {!!selectedTemplate.evos?.length && <div><dt>{t('starter.evolution')} {selectedTemplate.evoLevel && `· Lv.${selectedTemplate.evoLevel}`}</dt>
+                  <dd><EvolutionArt showLine ids={selectedTemplate.evos} /></dd></div>}
+              </dl>
+            </details>
           </section>
-
-          <section
-            ref={nameCardRef}
-            aria-labelledby="starter-trainer-name-label"
-            className={`rounded-2xl border-2 p-3 space-y-2 transition-colors ${
-              showNameError
-                ? 'bg-[var(--danger-soft)] border-[var(--danger)]'
-                : nameError === null
-                  ? 'bg-[var(--soft)] border-[var(--success-line)]'
-                  : 'bg-[var(--soft)] border-[var(--rule)]'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <User className="w-4 h-4 text-[var(--accent)]" />
-                <label id="starter-trainer-name-label" htmlFor="starter-trainer-name" className="text-sm font-black text-[var(--ink)]">
-                  {t('starter.trainerNameTitle')}
-                </label>
-                <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--accent)]">
-                  {t('starter.requiredTag')}
-                </span>
-              </div>
-              <span className="inline-flex items-center gap-1 text-[11px] font-extrabold tabular-nums text-[var(--muted)]">
-                {checkingName && <Loader2 size={13} className="animate-spin text-[var(--accent)]" />}
-                {!checkingName && nameError === null && <CheckCircle2 size={14} className="text-[var(--success)]" />}
-                {trimmedName.length}/{TRAINER_NAME_MAX}
-              </span>
-            </div>
-            <input
-              ref={nameInputRef}
-              id="starter-trainer-name"
-              data-trainer-name-input
-              type="text"
-              required
-              minLength={TRAINER_NAME_MIN}
-              maxLength={TRAINER_NAME_MAX}
-              autoComplete="nickname"
-              aria-invalid={showNameError}
-              aria-describedby="starter-trainer-name-help"
-              value={trainerName}
-              onChange={(e) => setTrainerName(e.target.value)}
-              onBlur={() => setNameTouched(true)}
-              className={`w-full rounded-xl border bg-[var(--paper)] px-3 py-2 text-sm font-extrabold text-[var(--ink)] outline-none ${
-                showNameError ? 'border-[var(--danger)] focus:border-[var(--danger)]' : 'border-[var(--rule)] focus:border-[var(--accent)]'
-              }`}
-              placeholder={t('starter.trainerNamePlaceholder')}
-            />
-            {showNameError && nameError ? (
-              <p
-                id="starter-trainer-name-help"
-                role="alert"
-                data-trainer-name-error={nameError}
-                className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--danger)]"
-              >
-                <AlertCircle size={14} className="shrink-0" />
-                <span>{t(NAME_ERROR_KEYS[nameError])}</span>
-              </p>
-            ) : checkingName ? (
-              <p id="starter-trainer-name-help" className="text-[11px] font-semibold text-[var(--muted)]">
-                {t('starter.trainerNameChecking')}
-              </p>
-            ) : (
-              <p id="starter-trainer-name-help" className="text-[11px] font-semibold text-[var(--muted)]">
-                {t('starter.trainerNameHint')}
-              </p>
-            )}
-          </section>
-
-          <details>
-          <summary className="cursor-pointer py-3 text-sm font-bold">{t('starter.avatarSummary', { name: findPokedexTemplate(avatarId)?.name ?? '' })}</summary>
-          <div className="rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-4 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-black text-[var(--ink)]">{t('starter.avatarTitle')}</h2>
-              <span className="text-[11px] font-bold text-[var(--muted)]" data-avatar-caught={caughtCount}
-                data-avatar-next={nextAvatarThreshold(caughtCount) ?? ''}>
-                {t('starter.caughtAvatars', {
-                  count: caughtCount,
-                  next: nextAvatarThreshold(caughtCount) === null
-                    ? t('starter.allAvatarsOpen')
-                    : t('starter.nextAvatarAt', { threshold: nextAvatarThreshold(caughtCount) ?? 0 }),
-                })}
-              </span>
-            </div>
-            <AvatarGrid caughtCount={caughtCount} selectedId={avatarId} onPick={setAvatarId} />
-          </div>
-
-          </details>
-          <details className="text-xs text-[var(--muted)]">
-            <summary className="py-3 cursor-pointer font-bold text-sm">{t('starter.bagSummary')}</summary>
-            <div className="starting-items">
-              <b><ItemIcon item="gold" /> {inventory.gold} {t('common.gold')}</b>
-              {(['pokeball','greatball','potion','superPotion','revive','skillShard'] as const).map(key =>
-                <span key={key}><ItemIcon item={key} /> {inventory[key]}× {SHOP_CATALOG.find(entry => entry.key === key)?.name}</span>)}
-            </div>
-          </details>
         </div>
         </div>
+        {submitError && <p role="alert" className="px-4 py-2 text-xs font-bold text-[var(--danger)]">{submitError}</p>}
         <footer className="shrink-0 border-t border-[var(--rule)] p-2 sm:p-4 flex items-center gap-2">
           <button type="button" className="min-w-11 shrink-0 flex flex-col items-center text-[11px] font-bold"
-            onClick={() => { partnerDetails.current?.focus(); partnerDetails.current?.scrollIntoView({ block: 'nearest' }) }}
-            aria-label={selectedTemplate.name + ' hamlelerini incele'}>
+            onClick={() => {
+              if (!partnerDetails.current) return
+              partnerDetails.current.open = true
+              partnerDetails.current.querySelector('summary')?.focus()
+              partnerDetails.current.scrollIntoView({ block: 'nearest' })
+            }}
+            aria-label={lang === 'en' ? 'Inspect ' + selectedTemplate.name : selectedTemplate.name + ' hamlelerini incele'}>
             <PokemonSprite speciesId={pickedId} name={selectedTemplate.name} side="icon" className="w-9 h-9" />
             {t('starter.inspect')}
           </button>
           <div className="starter-choice" aria-live="polite"><strong>{selectedTemplate.name}</strong><small>{t('starter.genLabel', { gen: chosenGen, name: nameError === null ? trimmedName : t('starter.enterNameShort') })}</small></div>
-          <button aria-label={selectedTemplate.name + ' ile Maceraya Başla'}
+          <button aria-label={lang === 'en' ? 'Start with ' + selectedTemplate.name : selectedTemplate.name + ' ile Maceraya Başla'}
             type="button"
             disabled={submitting}
             data-start-ready={nameError === null && !checkingName ? 'true' : 'false'}
             aria-disabled={nameError !== null || checkingName || submitting}
             onClick={async () => {
               if (submitting) return
+              setSubmitError(undefined)
               const err = validateTrainerName(trainerName, takenTrainerNames)
               if (err || (remoteTakenKey !== null && remoteTakenKey === currentKey)) {
                 setNameTouched(true)
@@ -345,15 +358,22 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
                   setSubmitting(false)
                 }
               }
-              onSelectStarter(
-                selectedTemplate.speciesId,
-                trimmedName,
-                isAvatarUnlocked(avatarId, caughtCount) ? avatarId : selectedTemplate.speciesId,
-              )
+              setSubmitting(true)
+              try {
+                setSubmitError(await onSelectStarter(
+                  selectedTemplate.speciesId,
+                  trimmedName,
+                  isAvatarUnlocked(avatarId, caughtCount) ? avatarId : selectedTemplate.speciesId,
+                ))
+              } catch {
+                setSubmitError(t('cloud.createFailed'))
+              } finally {
+                setSubmitting(false)
+              }
             }}
             className={`starter-start ${nameError !== null || submitting ? 'opacity-70' : ''}`}
           >
-            <Compass size={17}/> {t('starter.start')}
+            <Compass size={17}/> {submitting ? t('common.saving') : t('starter.start')}
           </button>
         </footer>
       </div>

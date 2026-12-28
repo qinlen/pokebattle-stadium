@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 
 const baseUrl = process.env.CHECK_URL ?? 'http://127.0.0.1:4173/'
-const outDir = resolve('docs/devlog-assets/v0.53')
+const outDir = resolve('artifacts/admin-telemetry-check')
 mkdirSync(outDir, { recursive: true })
 
 const chrome = process.env.CHROME_PATH ?? [
@@ -404,7 +404,7 @@ try {
     // Open Admin Panel via verified Admin button
     await page.click('[data-open-admin]')
     await page.waitForSelector('[data-admin-panel="ready"]')
-    await page.waitForSelector('.adm-kpi-grid')
+    await page.waitForSelector('.adm-highlights')
     const overflowDesktop = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     assert.equal(overflowDesktop, 0, 'Admin desktop must have 0 horizontal overflow')
     await page.screenshot({ path: resolve(outDir, 'admin-overview-pastel.png'), fullPage: false })
@@ -417,10 +417,11 @@ try {
     // Players tab + open Deep Player Inspector
     await page.click('[data-admin-tab="players"]')
     await page.waitForSelector('.adm-table')
-    await page.click('button:has-text("İncele")')
-    await page.waitForSelector('text=Oyuncu Röntgeni')
+    await page.locator('[data-inspect-player]').first().click()
+    await page.waitForSelector('[data-player-xray]')
     await page.screenshot({ path: resolve(outDir, 'admin-player-inspector-cyber.png'), fullPage: false })
 
+    await page.keyboard.press('Escape')
     // Walk remaining tabs to guarantee zero runtime errors
     for (const tabId of ['pokemon', 'skills', 'battles', 'economy', 'quests', 'liveops']) {
       await page.click(`[data-admin-tab="${tabId}"]`)
@@ -435,7 +436,8 @@ try {
 
     // Mobile 390x844 check
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.click('[data-admin-tab="overview"]')
+    await page.click('.adm-menu')
+    await page.click('dialog [data-admin-tab="overview"]')
     await page.waitForTimeout(200)
     const overflowMobile = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     assert.equal(overflowMobile, 0, 'Admin mobile must have 0 horizontal overflow')

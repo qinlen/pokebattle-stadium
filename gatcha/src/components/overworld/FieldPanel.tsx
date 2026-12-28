@@ -1,3 +1,4 @@
+import { useEventRates } from '../../services/useLiveBulletin'
 import { PokemonSprite } from '../PokemonSprite'
 import { Altar } from '../AdventureArt'
 import { useState } from 'react'
@@ -14,7 +15,8 @@ import type { Interaction } from './interactions'
 import type { GridPoint } from './pathfinding'
 import { CampKitchen } from './CampKitchen'
 import campPotImg from '../../assets/ui/camp-pot.png'
-import type { ActiveCampBuff, BerryPouch, CampBuffId } from '../../utils/campCooking'
+import { recipeById, type ActiveCampBuff, type BerryPouch, type CampBuffId } from '../../utils/campCooking'
+import { calculateShinyOddsBreakdown, formatShinyOddsSummary } from '../../utils/eventBonuses'
 import type { MysteryEgg } from '../../utils/eggIncubator'
 
 export type FieldDetail =
@@ -39,6 +41,7 @@ interface Props {
   targets: Interaction[]
   berries?: BerryPouch
   campBuff?: ActiveCampBuff | null
+  shinyCharm?: boolean
   onCookCampRecipe?: (recipeId: CampBuffId) => boolean
   gold?: number
   eggs?: MysteryEgg[]
@@ -47,7 +50,16 @@ interface Props {
   onHatchEgg?: (eggId: string) => void
 }
 
-export function FieldPanel({ journal, detail, region, player, period, now, activeIce, usable, balls, lockedGate, onCall, onClose, onGo, targets, berries, campBuff, onCookCampRecipe, gold, eggs, eggsHatched, onAdoptEgg, onHatchEgg }: Props) {
+export function FieldPanel({ journal, detail, region, player, period, now, activeIce, usable, balls, lockedGate, onCall, onClose, onGo, targets, berries, campBuff, shinyCharm = false, onCookCampRecipe, gold, eggs, eggsHatched, onAdoptEgg, onHatchEgg }: Props) {
+  const { shiny } = useEventRates()
+  const shrineShiny = calculateShinyOddsBreakdown({
+    baseDenominator: SHRINE_SHINY_ODDS,
+    modifiers: [
+      { id: 'event', label: 'Etkinlik', multiplier: shiny },
+      { id: 'camp', label: 'Kamp', multiplier: campBuff ? (recipeById(campBuff.recipeId)?.shinyMultiplier ?? 1) : 1 },
+      { id: 'charm', label: 'Shiny Tılsımı', multiplier: shinyCharm ? 2 : 1 },
+    ],
+  })
   const [outcome, setOutcome] = useState<ShrineResult>()
   const unlocked = charged(chargeOf(journal, region.id))
   const camp = targets.find(t => t.kind === 'heal')
@@ -76,7 +88,7 @@ export function FieldPanel({ journal, detail, region, player, period, now, activ
             <p className="route-caption">Yanıt gelirse karşılaşacağın Pokémon’un nadirliği</p>
             <div className="shrine-odds">{(['Uncommon','Rare','Epic','Legendary'] as const).map(tier =>
               <span key={tier}>{tierLabel[tier]} <b>%{shrine[tier]}</b></span>)}</div>
-            <p className="route-caption">Sunak Pokémon'larında Shiny şansı 1/{SHRINE_SHINY_ODDS} ve yüksek IV bonusu daha sık gelir.</p>
+            <p className="route-caption">{formatShinyOddsSummary(shrineShiny, 'tr')}. Sunak Pokémon’larında yüksek IV bonusu daha sık gelir.</p>
             {!!rare.length && <p>{period === 'night' ? 'Bu gece' : 'Gündüz'} sunakta görülebilir</p>}
             {!!rare.length && <div className="shrine-guests">{rare.map(({mon}) =>
               <span key={mon.speciesId}><PokemonSprite speciesId={mon.speciesId} name={mon.name} side="front" className="size-14" />{mon.name}</span>

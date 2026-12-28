@@ -15,6 +15,102 @@ export const LATEST_VISIBLE_UPDATES = 5
 /** Tüm geçmiş sürümler (en yeniden eskiye doğru). */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    "version": "v0.72",
+    "date": "28.12.2026",
+    "title": "Etkinlik geçişleri, sade zafer ekranı, sakin kaçış ve Obsidian Mines görsel cilası",
+    "summary": "Zafer ekranında altın ve Shiny etkinlik gösterimi sadeleştirildi, ana sayfa ve haritada canlı etkinlik geçişi ile Boosted üst menü girişi eklendi, kaçış geçişi ile bildirim yerleşimi iyileştirildi ve Obsidian Crystal Mines atmosferi ile gölgeleri düzeltildi.",
+    "highlights": [
+      "Zafer ekranında toplam altın coin simgesi ve hareketli Boosted oku ile tek kez gösteriliyor; Shiny ×2 ayrıntılı oran karmaşası olmadan netleştirildi.",
+      "Ana sayfada aktif Altın ve Shiny etkinlikleri gerçek kalan süreleriyle hafifçe geçiş yapıyor; hedef kartları sıkıştırılarak duyuru önceliği yükseltildi.",
+      "Haritadaki etkinlik bilgi ekranı yenilendi ve özeti kapatanlar için üst menüye güncel Boosted simge girişi eklendi.",
+      "Savaştan kaçış geçişi daha sakin ve okunaklı hâle getirildi; harita bildirimleri yukarı-aşağı kaymadan sabit yerleşimde ve daha özlü gösteriliyor.",
+      "Obsidian Crystal Mines’ta gece rüzgârı doğal mağara atmosferine uyarlandı, taş ve kristaller çevresindeki köşeli gölge izleri giderildi."
+    ],
+    "category": "fix"
+  },
+  {
+    "version": "v0.71",
+    "date": "28.12.2026",
+    "title": "UX netliği, duyuru kapsamı ve okunurluk iyileştirmeleri",
+    "summary": "Savaşta hızlı top etiketi, hamle kategorisi, misafir kayıt uyarısı, menü açıklamaları ve Büyük Yazı uyumluluğu geliştirildi.",
+    "highlights": [
+      "Hızlı top düğmesi yakalama şansı ve kalan adetle netleştirildi; hamle kartlarında kategori ve PP okunurluğu artırıldı.",
+      "İlk Adımlar etkileşimli hâle getirildi, Görev takipçisine Hikâye/Görev rozeti ve duyurulara kapsam bilgisi eklendi.",
+      "Misafir kaydının yerel ve sıralama dışı olduğu giriş ve harita ekranlarında belirginleştirildi."
+    ],
+    "category": "fix"
+  },
+  {
+    "version": "v0.70",
+    "date": "28.12.2026",
+    "title": "Harita performansı ve katman optimizasyonu",
+    "summary": "Tablet ve mobil cihazlarda daha akıcı keşif için harita su yüzeyi, ışık, NPC bakışı ve zemin çizimleri optimize edildi.",
+    "highlights": [
+      "Harita iskele şamandırası, gece parıltıları ve ekran dışı dekor animasyonları GPU dostu katmanlara alındı.",
+      "Su ve zemin çizimi artımlı ve kirli dikdörtgen tabanlı çalışacak şekilde hızlandırıldı."
+    ],
+    "category": "world"
+  },
+  {
+    "version": "v0.69",
+    "date": "28.12.2026",
+    "title": "Yeni ana sayfa ve canlı etkinlikler",
+    "summary": "Duyuruları ana sayfada ve haritada okuyabilir, Shiny ve altın etkinliklerinin kalan süresini görebilirsin.",
+    "highlights": [
+      "Başlangıç, harita, savaş, çanta ve çağırma ekranları Pastel ve Cyber temalarında yenilendi.",
+      "Etkinlik süresince Shiny şansı veya maceradan kazanılan altın iki ya da dört katına çıkıyor.",
+      "Aynı türden etkinlikler çakışırsa en yüksek çarpan geçerli. Shiny ve altın bonusları aynı anda çalışabilir.",
+      "Erişimi kısıtlanan hesaplarda gerekçe ve varsa bitiş saati gösteriliyor."
+    ],
+    "category": "feature"
+  },
+  {
+    "version": "v0.68",
+    "date": "28.12.2026",
+    "title": "Oyuncu yönetimi ve hesap incelemesi",
+    "summary": "Yetkililer oyuncuların kayıt yuvalarını, takımlarını ve hesap geçmişini aynı panelden inceleyebiliyor.",
+    "highlights": [
+      "Hesap yasaklama ve yasak kaldırma işlemleri eklendi.",
+      "Oyun istatistikleri, etkinlik raporları ve oyuncu araması yenilendi."
+    ],
+    "category": "feature"
+  },
+  {
+    "version": "v0.67",
+    "date": "28.12.2026",
+    "title": "Kayıt çakışmaları ve inceleme düzeltmesi",
+    "summary": "Bağlantı koptuğunda bekleyen ilerleme hesabına ve kayıt yuvasına göre korunuyor.",
+    "highlights": [
+      "Başka cihazda güncellenen bir kaydın üzerine yanlışlıkla yazılması önlendi.",
+      "Sunucuya ulaşıp yanıtı kaybolan kayıtlar yeniden açıldığında tanınıyor.",
+      "Aynı reddedilen kayıt tekrar gönderildiğinde yeni inceleme açılmıyor."
+    ],
+    "category": "fix"
+  },
+  {
+    "version": "v0.66",
+    "date": "28.12.2026",
+    "title": "Yumurta ve takım kaydı düzeltmesi",
+    "summary": "Takım doluyken yumurtadan çıkan Pokémon artık PC’ye gidiyor. İnceleme nedenini kayıt ekranında ve oyunda görebilirsin.",
+    "highlights": [
+      "Eski yerel kayıtlarda dört kişiyi aşan takım üyeleri PC’ye taşınıyor.",
+      "Bulut hesabında yer kalmadığında yumurta, top ve çağırma hakkı korunuyor.",
+      "Yönetim panelinde aktif bayrak ve geçmiş kayıt denemeleri ayrı gösteriliyor."
+    ],
+    "category": "fix"
+  },
+  {
+    "version": "v0.65",
+    "date": "28.12.2026",
+    "title": "Ortak oyun saati ve bulut kaydı",
+    "summary": "Gece ve gündüz tüm oyuncularda aynı anda değişiyor. Haritada İstanbul saati de görünüyor.",
+    "highlights": [
+      "Gündüz ve gece 15'er dakika sürüyor. Oyunu yeniden açmak veya cihaz saatini değiştirmek döngüyü sıfırlamıyor.",
+      "Hesapla başlanan maceralar önce buluta kaydediliyor. Bağlantı geri geldiğinde bekleyen ilerleme yeniden gönderiliyor."
+    ],
+    "category": "fix"
+  },
+  {
     "version": "v0.64",
     "date": "27.12.2026",
     "title": "Giriş Menüsü Rework, Genshin Tarzı Çağrı Geçmişi, Warp Geçişi & Admin v2",

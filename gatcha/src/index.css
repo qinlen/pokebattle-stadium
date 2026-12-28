@@ -357,6 +357,8 @@
   .world-main .region-name { font-size: 16px; }
 }
 .map-lighting { display: contents; }
+.map-lighting[data-night-idle="true"] canvas { display: none; }
+.map-lighting[data-twilight-idle="true"]::after { display: none; }
 .map-lighting canvas, .map-lighting::after {
   z-index: 10;
 }
@@ -417,6 +419,7 @@
   mix-blend-mode: multiply;
   background: var(--map-tint, #ffffff);
 }
+.map-tint-layer[data-tint-idle="true"] { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .map-tint-layer { transition: none; }
 }
@@ -1304,7 +1307,7 @@
   touch-action: none;
 }
 .map-buffer { z-index: -2; pointer-events: none; }
-.map-buffer :is([data-prop],.map-blades,.lodge-flue i,.night-sparks i,.pier-float,.pier-float ellipse,.map-badge) {
+.map-buffer :is([data-prop],.map-blades,.lodge-flue i,.night-sparks i,.pier-bobber,.pier-ripple,.map-badge) {
   animation-play-state: paused !important;
 }
 .map-buffer :is(.map-prop,.map-badge,.pier-preview) { pointer-events: none !important; }
@@ -1374,7 +1377,7 @@
 }
 .field-print::after { position: absolute; bottom: 0; width: 100%; height: 25%; border-radius: 0 0 45% 45%; }
 .terrain-props { pointer-events: none; }
-.terrain-props > div { position: absolute; aspect-ratio: 1; }
+.terrain-props > div { position: absolute; aspect-ratio: 1; contain: layout style; }
 .terrain-props > div::before {
   content: ''; position: absolute; bottom: -3%; left: 7%; width: 86%; height: 21%;
   background: radial-gradient(ellipse closest-side,#182021c9,#20362665 48%,transparent);
@@ -1561,11 +1564,51 @@
 }
 .field-fishing svg, .pier-preview svg { width: 100%; height: 100%; overflow: visible; }
 .field-fishing:is(:hover,:focus-visible) { filter: brightness(1.1); }
+.pier-float {
+  position: absolute;
+  top: 61%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.pier-ripple {
+  position: absolute;
+  left: 0;
+  top: calc(var(--tile) * .04);
+  width: calc(var(--tile) * .2);
+  height: calc(var(--tile) * .068);
+  margin-left: calc(var(--tile) * -.1);
+  margin-top: calc(var(--tile) * -.034);
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .83);
+}
+.pier-bobber {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--tile) * .084);
+  height: calc(var(--tile) * .084);
+  margin-left: calc(var(--tile) * -.042);
+  margin-top: calc(var(--tile) * -.042);
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fffadf 50%, #ff492c 50%);
+  border: 1px solid #974329;
+}
+.pier-bobber::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 95%;
+  width: 1.5px;
+  height: calc(var(--tile) * .08);
+  transform: translateX(-50%);
+  background: #5a3124;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .pier-float { animation: pierTide 2.35s ease-in-out infinite; }
-  .pier-float ellipse { transform-origin: 177px 65px; animation: pierRipple 2.35s ease-out infinite; }
-  @keyframes pierTide { 0%,100% { transform: translateY(1.6px); } 44% { transform: translateY(-2px); } }
-  @keyframes pierRipple { from { scale: .4; } to { opacity: 0; scale: 1.65; } }
+  .pier-bobber { animation: pierTide 2.35s ease-in-out infinite; }
+  .pier-ripple { animation: pierRipple 2.35s ease-out infinite; }
+  @keyframes pierTide { 0%,100% { transform: translate3d(0, 1.6px, 0); } 44% { transform: translate3d(0, -2px, 0); } }
+  @keyframes pierRipple { from { transform: scale(.4); opacity: .85; } to { opacity: 0; transform: scale(1.65); } }
 }
 .field-loot, .field-berry { width: calc(var(--tile) * .83); aspect-ratio: 1; }
 .field-loot { width: calc(var(--tile) * .56); }
@@ -1753,7 +1796,7 @@
   }
 }
 .warp-wave {
-  position: absolute; pointer-events: none; z-index: 94; opacity: 0;
+  position: absolute; pointer-events: none; z-index: 94; opacity: 0; display: none;
   width: min(44cqw, 61cqh); aspect-ratio: 1; translate: -50% -50%;
   /* Renk %22'de tamamlanır, dış saydamlık %85'e kadar sürer. */
   background: radial-gradient(ellipse 11% 11%, #fbffff 9.09091%, #b1ffff9e 63.63636%, currentColor);
@@ -1872,15 +1915,10 @@
   .courier[data-gait=run]::before { opacity: .8; scale: 1.14 .9; }
   .courier[data-gait="idle"] .map-figure { animation: trainerRest 9s ease-in-out infinite; }
   .resident[data-defeated=true] .map-figure::before { animation-direction: reverse; }
-  .resident[data-look] .map-figure::before {
-    animation-name: residentRest, lookAround;
-    animation-duration: var(--idle-period), calc(var(--idle-period) * 2);
-    animation-timing-function: ease-in-out, steps(1,end);
-  }
   .resident[data-look=left] { --profile-side: -1; }
-  @keyframes lookAround {
-    62% { background-position-y: var(--profile); scale: var(--profile-side,1) 1; }
-    76% { background-position-y: inherit; scale: 1; }
+  .resident[data-glancing="true"] .map-figure::before {
+    background-position-y: var(--profile);
+    scale: var(--profile-side,1) 1;
   }
 }
 @keyframes trainerRest {
@@ -1939,6 +1977,7 @@
   left: calc(var(--tile) * var(--root-x));
   top: calc(var(--tile) * var(--root-y));
   width: var(--tile);
+  contain: layout style;
   --bend: 0;
   --press: 0;
 }
@@ -1946,8 +1985,12 @@
   .map-blades { animation: meadowWind 4.6s ease-in-out infinite; animation-delay: var(--wind-delay); }
   .map-field [data-offscreen],
   .map-field [data-offscreen] *,
-  .world-main[data-covered=true] .map-world :is([data-prop], .map-blades, .night-sparks i) {
-    animation-play-state: paused;
+  .map-field [data-offscreen]::before,
+  .map-field [data-offscreen]::after,
+  .map-field [data-offscreen] *::before,
+  .map-field [data-offscreen] *::after,
+  .world-main[data-covered=true] .map-world :is([data-prop], .map-blades, .night-sparks i, .map-shrine::after, .map-shrine .map-scenery::after, .resident .map-figure::before, .map-glint, .pier-bobber, .pier-ripple, .biome-fx-layer i) {
+    animation-play-state: paused !important;
   }
 }
 .map-window[data-overview=false] .map-field [data-offscreen] {
@@ -1984,6 +2027,7 @@
   width: 9%;
   aspect-ratio: 1.6;
   opacity: 0;
+  visibility: hidden;
   border-radius: 100% 0;
   background: linear-gradient(145deg, #faff98 48%, #89bc34 52%);
   box-shadow: 0 1px 1px #2845209c;

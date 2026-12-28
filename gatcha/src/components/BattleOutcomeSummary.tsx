@@ -1,8 +1,9 @@
 import React from 'react'
 import { ArrowRight, Backpack, Sparkles, Trophy, XCircle } from 'lucide-react'
 import type { PokemonInstance } from '../types/battle'
-import type { BattleOutcomeReport } from '../utils/battleOutcome'
+import type { BattleOutcomeReport, BattleOutcomeReward } from '../utils/battleOutcome'
 import { BadgeIcon } from './BadgeIcon'
+import { BoostArrowIcon } from './BoostBadge'
 import { IndividualSummary } from './IndividualSummary'
 import { ItemIcon } from './ItemIcon'
 import { PokemonSprite } from './PokemonSprite'
@@ -26,6 +27,10 @@ function formatSigned(amount: number) {
   return amount < 0 ? `−${abs}` : `+${abs}`
 }
 
+function formatMultiplier(mult: number) {
+  return Number(mult.toFixed(2)).toLocaleString('tr-TR', { maximumFractionDigits: 2 })
+}
+
 export const BattleOutcomeSummary: React.FC<BattleOutcomeSummaryProps> = ({
   report,
   catchMon,
@@ -37,6 +42,43 @@ export const BattleOutcomeSummary: React.FC<BattleOutcomeSummaryProps> = ({
   const Icon = isDefeat ? XCircle : report.outcome === 'catch' ? Sparkles : Trophy
   const hasFooter = report.spentItems.length > 0 || report.notes.length > 0
   const showHeader = isStage ? Boolean(report.subtitle || children) : true
+
+  // Altın ödüllerini (savaş altını + altın kesesi + nöbet altını) tek toplam çipte birleştir.
+  let totalPositiveGold = 0
+  let goldHighlighted = false
+  let goldEventMult = report.goldBreakdown?.hasEventBonus ? report.goldBreakdown.eventMultiplier : 1
+  const nonGoldRewards: BattleOutcomeReward[] = []
+
+  for (const reward of report.rewards) {
+    if (reward.item === 'gold' && (reward.amount ?? 0) > 0) {
+      totalPositiveGold += reward.amount ?? 0
+      if (reward.highlight) goldHighlighted = true
+      if (reward.goldBreakdown?.hasEventBonus && reward.goldBreakdown.eventMultiplier > goldEventMult) {
+        goldEventMult = reward.goldBreakdown.eventMultiplier
+      }
+    } else {
+      nonGoldRewards.push(reward)
+    }
+  }
+
+  const goldBoosted = totalPositiveGold > 0 && goldEventMult > 1
+  const displayRewards: Array<BattleOutcomeReward & { boostedMultiplier?: number }> = []
+  if (totalPositiveGold > 0) {
+    displayRewards.push({
+      id: 'gold-total',
+      item: 'gold',
+      label: 'Altın',
+      amount: totalPositiveGold,
+      highlight: goldBoosted || goldHighlighted,
+      ...(goldBoosted ? { boostedMultiplier: goldEventMult } : {}),
+    })
+  }
+  displayRewards.push(...nonGoldRewards)
+
+  const shinyEventMod = report.shinyOdds?.activeModifiers.find((m) => m.id === 'event')
+  const shinyEventMult = shinyEventMod?.multiplier
+    ?? ((report.shinyOdds?.eventMultiplier ?? 1) > 1 ? report.shinyOdds!.eventMultiplier! : 1)
+  const showShinyEvent = shinyEventMult > 1
 
   return (
     <section
@@ -73,15 +115,16 @@ export const BattleOutcomeSummary: React.FC<BattleOutcomeSummaryProps> = ({
       )}
 
       {/* 3. Ödüller & Ganimet */}
-      {report.rewards.length > 0 && (
+      {(displayRewards.length > 0 || showShinyEvent) && (
         <div className="outcome-rewards" data-outcome-rewards aria-label="Ödüller ve ganimet">
-          {report.rewards.map((reward) => {
+          {displayRewards.map((reward) => {
             const negative = (reward.amount ?? 0) < 0
             return (
               <div
                 key={reward.id}
                 className="outcome-reward-chip"
                 data-highlight={reward.highlight ? 'true' : undefined}
+                data-boosted={reward.boostedMultiplier ? 'true' : undefined}
                 data-negative={negative ? 'true' : undefined}
                 data-reward-item={reward.item ?? reward.badge?.id}
               >
@@ -97,9 +140,35 @@ export const BattleOutcomeSummary: React.FC<BattleOutcomeSummaryProps> = ({
                   </strong>
                   {reward.sublabel && <small>{reward.sublabel}</small>}
                 </span>
+                {reward.boostedMultiplier && (
+                  <span
+                    className="outcome-boost-pill outcome-boost-pill--gold"
+                    data-gold-event-boost={`x${reward.boostedMultiplier}`}
+                    title={`Altın ×${formatMultiplier(reward.boostedMultiplier)} etkinliği aktif`}
+                  >
+                    <BoostArrowIcon className="outcome-boost-arrow" size={13} />
+                    <span>×{formatMultiplier(reward.boostedMultiplier)}</span>
+                  </span>
+                )}
               </div>
             )
           })}
+          {showShinyEvent && (
+            <div
+              className="outcome-reward-chip outcome-shiny-event-chip"
+              data-shiny-event-badge={`x${shinyEventMult}`}
+              title={`Shiny ×${formatMultiplier(shinyEventMult)} etkinliği aktif`}
+            >
+              <ItemIcon item="shiny" className="outcome-reward-icon" />
+              <span className="outcome-reward-text">
+                <strong>Shiny ×{formatMultiplier(shinyEventMult)}</strong>
+              </span>
+              <span className="outcome-boost-pill outcome-boost-pill--shiny">
+                <BoostArrowIcon className="outcome-boost-arrow" size={13} />
+                <span>Etkinlik</span>
+              </span>
+            </div>
+          )}
         </div>
       )}
 

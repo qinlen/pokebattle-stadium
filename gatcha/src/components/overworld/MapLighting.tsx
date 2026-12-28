@@ -103,14 +103,25 @@ export const MapLighting = memo(function MapLighting({ region, tint, unlocked }:
     row.flatMap((tile, x) => tile === 'grass' || tile === 'crystal' || tile === 'ground' ? [{ x, y }] : [])), [region])
   const lightW = (region.width + 2) * 32
   const lightH = region.height * 32
+  const night = tint?.nightAmount ?? 0
+  const twilight = tint?.twilight ?? 0
+  const nightIdle = night <= 0
+  const twilightIdle = twilight <= 0
   return (
-    <div className="map-lighting" aria-hidden="true" ref={ref} style={{
-      '--night': tint?.nightAmount ?? 0, '--twilight': tint?.twilight ?? 0, '--map-tint': tint?.color ?? '#fff',
-    } as CSSProperties}>
+    <div
+      className="map-lighting"
+      aria-hidden="true"
+      ref={ref}
+      data-night-idle={nightIdle ? 'true' : undefined}
+      data-twilight-idle={twilightIdle ? 'true' : undefined}
+      style={{
+        '--night': night, '--twilight': twilight, '--map-tint': tint?.color ?? '#fff',
+      } as CSSProperties}
+    >
       <canvas width={lightW} height={lightH} className="moon-color" />
       <canvas width={lightW} height={lightH} className="moon-shade" />
       <canvas width={lightW} height={lightH} className="moon-bloom" />
-      {habitat.length > 0 && (
+      {habitat.length > 0 && !nightIdle && (
         <span className="night-sparks">
           {Array.from({ length: 42 }, (_, i) => {
             const { x, y } = habitat[Math.floor((i * .618034 % 1) * habitat.length)]

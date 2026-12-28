@@ -1,13 +1,22 @@
+import type { BaseStats } from '../types/battle'
 import type { InventoryState } from '../types/rpg'
-import type { AnnouncementCategory, AnnouncementSeverity } from './liveOps'
+import type { AnnouncementCategory, AnnouncementSeverity, EventKind } from './liveOps'
 import { isCloudConfigured, supabase } from './supabaseClient'
 
+export type StaffRole = 'super_admin' | 'admin' | 'moderator'
+export type AccountRole = StaffRole | 'player'
+export type PlayerFilter = 'all' | 'active7d' | 'flagged' | 'nosave' | 'review' | 'banned' | 'staff'
+export type PlayerSort = 'recent' | 'name' | 'level' | 'playtime' | 'newest'
 export interface AdminAccessResult {
   isAdmin: boolean
+  banned?: boolean
+  ban?: { reason: string; expires_at: string | null }
+  unavailable?: boolean
+  moderation?: boolean
   userId?: string
   email?: string
   username?: string
-  role?: string
+  role?: StaffRole
 }
 
 export interface AdminDailyRow {
@@ -33,6 +42,8 @@ export interface AdminOverviewData {
     totalProfiles: number
     totalSlots: number
     flaggedSlots: number
+    bannedUsers?: number
+    staffUsers?: number
     livePlayers15m?: number
     dau: number
     wau: number
@@ -82,7 +93,12 @@ export interface AdminOverviewData {
 
 export interface AdminPlayerSummary {
   user_id: string
-  email: string
+  email: string | null
+  role?: AccountRole
+  avatar?: string | null
+  is_banned?: boolean
+  banned_until?: string | null
+  recent_at?: string
   username: string
   language: string
   theme: string
@@ -109,6 +125,26 @@ export interface AdminPlayerSummary {
   is_admin: boolean
 }
 
+export interface AdminPokemon {
+  speciesId: string
+  name: string
+  level: number
+  shiny: boolean
+  moves?: string[]
+  types?: string[]
+  hp?: number
+  maxHp?: number
+  xp?: number
+  nextLevelXp?: number
+  ability?: string
+  item?: string
+  stats?: Record<string, number>
+  ivs?: BaseStats
+  skillRanks?: Record<string, number>
+  caughtBall?: string
+  caughtBiome?: string
+}
+
 export interface AdminPlayerDetailSlot {
   slot: number
   revision: number
@@ -132,8 +168,10 @@ export interface AdminPlayerDetailSlot {
   pcCount: number
   masteryCount?: number
   claimedMilestonesCount?: number
-  party: Array<{ speciesId: string; name: string; level: number; shiny: boolean; moves: string[] }>
-  topPc: Array<{ speciesId: string; name: string; level: number; shiny: boolean }>
+  avatar?: string
+  party: AdminPokemon[]
+  topPc: AdminPokemon[]
+  pc?: AdminPokemon[]
 }
 
 export interface AdminPlayerSession {
@@ -174,9 +212,12 @@ export interface AdminGachaLogEntry {
 
 export interface AdminPlayerDetail {
   found: boolean
+  role?: AccountRole
+  ban?: { id: string; reason: string; created_at: string; expires_at: string | null } | null
+  history?: Array<{ id: number; action: string; details: Record<string, unknown>; actor: string | null; created_at: string }>
   user?: {
     user_id: string
-    email: string
+    email?: string
     email_confirmed_at: string | null
     created_at: string
     last_sign_in_at: string | null
@@ -407,6 +448,8 @@ export interface AdminAnnouncementRow {
   body_en: string
   severity: AnnouncementSeverity
   category?: AnnouncementCategory
+  event_kind?: EventKind
+  event_multiplier?: number
   is_active: boolean
   is_pinned?: boolean
   show_countdown?: boolean
@@ -422,47 +465,68 @@ export interface AdminAnnouncementRow {
 export interface AdminSecurityHealthData {
   anticheat: Array<{ id: number; user_id: string; username: string; slot: number; severity: string; code: string; details: Record<string, unknown>; created_at: string }>
   errors: Array<{ id: number; created_at: string; user_id: string | null; guest_id: string | null; is_guest: boolean; slot: number | null; payload: Record<string, unknown> }>
-  audit: Array<{ id: number; actor_user_id: string | null; actor_email: string | null; action: string; allowed: boolean; target_user_id: string | null; details: Record<string, unknown>; created_at: string }>
+  audit: Array<{ id: number; actor_user_id: string | null; actor_email: string | null; actor?: string; target?: string; action: string; allowed: boolean; target_user_id: string | null; details: Record<string, unknown>; created_at: string }>
   announcements: AdminAnnouncementRow[]
   gifts: Array<{ id: string; user_id: string; username: string; slot: number | null; title: string; message: string; rewards: Record<string, number>; created_at: string; claimed_at: string | null; claimed_slot: number | null }>
 }
 
 export async function checkAdminAccess(): Promise<AdminAccessResult> {
-  if (!isCloudConfigured || !supabase) return { isAdmin: false }
+  if (!isCloudConfigured || !supabase) return { isAdmin: false, unavailable: true }
   try {
     const { data, error } = await supabase.rpc('rpc_admin_check_access')
-    if (error || !data || typeof data !== 'object') return { isAdmin: false }
+    if (error || !data || typeof data !== 'object') return { isAdmin: false, unavailable: true }
     const res = data as Record<string, unknown>
-    if (res.is_admin !== true) return { isAdmin: false }
+    if (res.is_admin !== true) return { isAdmin: false, banned: res.banned === true, ban: res.ban as AdminAccessResult['ban'] }
+    if (res.role !== 'super_admin' && res.role !== 'admin' && res.role !== 'moderator') return { isAdmin: false }
     return {
       isAdmin: true,
       userId: String(res.user_id ?? ''),
       email: String(res.email ?? ''),
       username: String(res.username ?? 'admin'),
-      role: String(res.role ?? 'super_admin'),
+      role: res.role,
+      moderation: res.moderation === true,
     }
   } catch {
-    return { isAdmin: false }
+    return { isAdmin: false, unavailable: true }
   }
 }
 
 async function callAdminRpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   if (!isCloudConfigured || !supabase) throw new Error('Bulut servisi bağlı değil.')
   const { data, error } = await supabase.rpc(fn, args)
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(error.code === '42501' ? 'Bu işlem için yetkiniz yok. Oturumunuzu kontrol edin.' : error.message)
   return data as T
 }
 
 export const fetchAdminOverview = (days = 30) =>
   callAdminRpc<AdminOverviewData>('rpc_admin_overview', { p_days: days })
 
-export const fetchAdminPlayers = (search = '', filter = 'all', limit = 50, offset = 0) =>
-  callAdminRpc<{ total: number; players: AdminPlayerSummary[] }>('rpc_admin_players', {
+export const fetchAdminPlayers = (search = '', filter: PlayerFilter = 'all', limit = 50, offset = 0, sort?: PlayerSort) =>
+  callAdminRpc<{ total: number; players: AdminPlayerSummary[] }>(sort ? 'rpc_admin_player_directory' : 'rpc_admin_players', {
     p_search: search,
     p_filter: filter,
     p_limit: limit,
     p_offset: offset,
+    ...(sort && { p_sort: sort }),
   })
+
+export const adminModerate = (params: {
+  userId: string
+  action: 'ban' | 'unban' | 'role' | 'note'
+  reason: string
+  hours?: number | null
+  banId?: string
+  role?: AccountRole
+  previousRole?: AccountRole
+}) => callAdminRpc<{ ok: boolean; error?: string }>('rpc_admin_moderate', {
+  p_user_id: params.userId,
+  p_action: params.action,
+  p_reason: params.reason,
+  p_hours: params.hours ?? null,
+  p_ban_id: params.banId ?? null,
+  p_role: params.role ?? null,
+  p_previous_role: params.previousRole ?? null,
+})
 
 export const fetchAdminPlayerDetail = (userId: string) =>
   callAdminRpc<AdminPlayerDetail>('rpc_admin_player_detail', { p_user_id: userId })
@@ -553,6 +617,8 @@ export const adminUpsertAnnouncement = (params: {
   bodyEn?: string
   severity: AnnouncementSeverity
   category?: AnnouncementCategory
+  eventKind?: EventKind
+  multiplier?: number
   isActive: boolean
   isPinned?: boolean
   showCountdown?: boolean
@@ -560,9 +626,10 @@ export const adminUpsertAnnouncement = (params: {
   showOnTitle?: boolean
   showInGame?: boolean
   startsAt?: string | null
+  durationMinutes?: number
   endsAt?: string | null
 }) =>
-  callAdminRpc<{ ok: boolean; id?: string; error?: string }>('rpc_admin_upsert_announcement', {
+  callAdminRpc<{ ok: boolean; id?: string; error?: string }>('rpc_admin_save_bulletin', {
     p_id: params.id ?? null,
     p_title_tr: params.titleTr,
     p_body_tr: params.bodyTr,
@@ -571,6 +638,7 @@ export const adminUpsertAnnouncement = (params: {
     p_severity: params.severity,
     p_is_active: params.isActive,
     p_starts_at: params.startsAt ?? null,
+    p_duration_minutes: params.durationMinutes ?? null,
     p_ends_at: params.endsAt ?? null,
     p_category: params.category ?? 'general',
     p_is_pinned: params.isPinned ?? false,
@@ -578,6 +646,8 @@ export const adminUpsertAnnouncement = (params: {
     p_preview_before_start: params.previewBeforeStart ?? false,
     p_show_on_title: params.showOnTitle ?? true,
     p_show_in_game: params.showInGame ?? true,
+    p_event_kind: params.eventKind ?? 'none',
+    p_event_multiplier: params.eventKind && params.eventKind !== 'none' ? params.multiplier : 1,
   })
 
 export const adminDeleteAnnouncement = (id: string) =>
@@ -603,7 +673,8 @@ export function rowsToCsv(rows: Array<Record<string, unknown>>): string {
   if (!rows.length) return ''
   const headers = Object.keys(rows[0])
   const esc = (v: unknown) => {
-    const raw = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)
+    let raw = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)
+    if (typeof v === 'string' && /^[\s]*[=+@-]/.test(raw)) raw = "'" + raw
     return /[",\n\r]/.test(raw) ? `"${raw.replace(/"/g, '""')}"` : raw
   }
   return [headers.join(','), ...rows.map((r) => headers.map((h) => esc(r[h])).join(','))].join('\n')

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { canReceive, validRoster } from './roster'
 import { accept, emptyJournal } from './adventure'
 import { campaign } from '../data/campaign'
 import { createPokemonAtLevel, evolvePokemonInstance } from '../data/fullPokedexDb'
@@ -34,6 +35,29 @@ it('görev tercihi olmayan eski kayıtları ve takip tercihi içeren yedekleri a
       expect(restored.inventory).toEqual(save.inventory)
     }
   }
+})
+
+it.each([[5, 2, 3], [6, 298, 300], [5, 300, 301], [3, 301, 300]])(
+  'eski takım (%i) ve PC (%i) kaydını üye kaybetmeden onarır', (team, box, expectedBox) => {
+    const save = baseSave()
+    const all = Array.from({ length: team + box }, (_, i) => ({ ...save.party[0], uid: 'mon-' + i }))
+    const raw = JSON.stringify({ ...save, party: all.slice(0, team), pcBox: all.slice(team), eggsHatched: 1 })
+    const restored = loadSavedRpg(prepareReplacement(raw)!).saved!
+    expect(restored.party).toHaveLength(4)
+    expect(restored.pcBox).toHaveLength(expectedBox)
+    expect(restored.eggsHatched).toBe(1)
+    expect([...restored.party, ...restored.pcBox].map(m => m.uid).sort()).toEqual(all.map(m => m.uid).sort())
+    expect(validRoster(restored.party, restored.pcBox)).toBe(expectedBox <= 300)
+  },
+)
+
+it('boş takım, dolu PC ve tekli/çoklu çağrı sınırlarını korur', () => {
+  expect(validRoster([], [])).toBe(false)
+  expect(validRoster([1, 2, 3, 4, 5], [])).toBe(false)
+  expect(canReceive(4, 300)).toBe(false)
+  expect(canReceive(3, 300)).toBe(true)
+  expect(canReceive(4, 290, 10)).toBe(true)
+  expect(canReceive(3, 292, 10)).toBe(false)
 })
 
 function baseSave(): PersistedRpg {

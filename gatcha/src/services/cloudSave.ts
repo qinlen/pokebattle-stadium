@@ -8,15 +8,17 @@ import {
   type GachaHistoryPage,
 } from '../utils/gachaHistory'
 import type { ServerSummonGrant } from '../utils/gachaPool'
-import { SAVE_SCHEMA_VERSION, type PersistedRpg } from '../utils/saveSchema'
+import { SAVE_KEY, SAVE_SCHEMA_VERSION, type PersistedRpg } from '../utils/saveSchema'
 import { trainerLevelProgress } from '../utils/trainerProfile'
 import { normalizeTrainerName } from '../utils/trainerName'
+import { PARTY_LIMIT, PC_LIMIT, validRoster } from '../utils/roster'
 import { supabase } from './supabaseClient'
 
 export type SaveSlotNumber = 1 | 2 | 3
 export const SAVE_SLOTS: SaveSlotNumber[] = [1, 2, 3]
 export const SAVE_OWNER_KEY = 'pokebattle.save.owner'
 export const ACTIVE_SLOT_KEY = 'pokebattle.save.slot'
+const PENDING_REVISION_KEY = 'pokebattle.save.pending'
 
 export type CloudSyncStatus = 'idle' | 'syncing' | 'saved' | 'offline' | 'conflict' | 'error'
 
@@ -60,7 +62,7 @@ export interface LeaderboardEntry {
 
 export type SaveCloudResult =
   | { ok: true; revision: number; updatedAt: string; isFlagged?: boolean; inventory?: InventoryState; gacha?: GachaState }
-  | { ok: false; conflict: true; remote: CloudSaveSlot | null }
+  | { ok: false; conflict: true; remote: CloudSaveSlot }
   | { ok: false; conflict: false; rejected: true; flagged: boolean; code: string; error: string }
   | { ok: false; conflict: false; rejected?: false; offline: boolean; error: string }
 
@@ -116,6 +118,111 @@ export function writeActiveSlot(slot: SaveSlotNumber): void {
   }
 }
 
+interface PendingWrite {
+  saveId: string
+  revision: number
+  sentIds?: string[]
+}
+
+function pendingWrite(saveId: string | undefined): PendingWrite | null {
+  try {
+    const pending = JSON.parse(localStorage.getItem(PENDING_REVISION_KEY) ?? 'null')
+    return saveId && pending?.saveId === saveId && Number.isInteger(pending.revision) && pending.revision > 0
+      ? pending : null
+  } catch { return null }
+}
+
+// Yanıt kaybolursa bir sonraki yerel yazım önceki denemenin kimliğini korur.
+export function markPendingSave(saveId: string | undefined, revision: number | null, sentId?: string) {
+  try {
+    if (!saveId || !revision) {
+      localStorage.removeItem(PENDING_REVISION_KEY)
+      return
+    }
+    const prev = pendingWrite(saveId)
+    if (prev?.revision === revision && !sentId) return
+    const sentIds = sentId ? [...(prev?.revision === revision ? prev.sentIds ?? [] : []), sentId].slice(-8) : undefined
+    localStorage.setItem(PENDING_REVISION_KEY, JSON.stringify({ saveId, revision, sentIds }))
+  } catch { /* Yerel kayıt ayrı olarak yazılır. */ }
+}
+
+export function pendingRevision(saveId: string | undefined, remote?: CloudSaveSlot): number | null {
+  const pending = pendingWrite(saveId)
+  if (!pending) return null
+  if (remote?.revision === pending.revision + 1 && remote.saveData?.saveId === saveId &&
+      remote.saveData?.cloudWriteId && pending.sentIds?.includes(remote.saveData.cloudWriteId)) {
+    return remote.revision
+  }
+  return pending.revision
+}
+
+export function hasPendingSave() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY)
+    return !!raw && !!pendingRevision(JSON.parse(raw).saveId)
+  } catch { return true }
+}
+
+// Oturum veya slot değişiminde bekleyen yazımı yalnızca sahibi geri açabilsin.
+function pendingKey(id: string, slot: SaveSlotNumber) {
+  return `${PENDING_REVISION_KEY}.${id}.${slot}`
+}
+
+export function switchPendingSave(userId: string | null, slot: SaveSlotNumber) {
+  const owner = readSaveOwner()
+  const current = readActiveSlot()
+  if (owner === userId && current === slot) return true
+  try {
+    const target = userId && localStorage.getItem(pendingKey(userId, slot))
+    if (owner && hasPendingSave()) {
+      const save = localStorage.getItem(SAVE_KEY)
+      const pending = save && pendingWrite(JSON.parse(save).saveId)
+      if (!save || !pending) return false
+      localStorage.setItem(pendingKey(owner, current), JSON.stringify({ save, pending }))
+      if (!target) {
+        localStorage.removeItem(SAVE_KEY)
+        localStorage.removeItem(PENDING_REVISION_KEY)
+        localStorage.removeItem(SAVE_OWNER_KEY)
+      }
+    }
+    if (target && userId) {
+      const { save, pending } = JSON.parse(target)
+      if (!pending?.saveId || JSON.parse(save)?.saveId !== pending.saveId ||
+          !Number.isInteger(pending.revision) || pending.revision < 1) return false
+      const writes = [
+        [SAVE_OWNER_KEY, userId], [ACTIVE_SLOT_KEY, String(slot)],
+        [PENDING_REVISION_KEY, JSON.stringify(pending)], [SAVE_KEY, save as string],
+      ]
+      const previous = writes.map(([key]) => localStorage.getItem(key))
+      let completed = 0
+      try {
+        for (const [key, value] of writes) {
+          localStorage.setItem(key, value)
+          completed++
+        }
+      } catch {
+        // Kota dolduğunda kayıt verisi ile sahibi birbirinden ayrılmasın.
+        while (completed > 0) {
+          const [key] = writes[--completed]
+          const value = previous[completed]
+          if (value === null) localStorage.removeItem(key)
+          else localStorage.setItem(key, value)
+        }
+        return false
+      }
+      localStorage.removeItem(pendingKey(userId, slot))
+    }
+    return true
+  } catch { return false }
+}
+
+export function conflictReason(local: PersistedRpg, remote: PersistedRpg) {
+  if (remote.saveId && local.saveId !== remote.saveId) return 'slot_replaced'
+  if ((remote.playtimeMs ?? 0) > (local.playtimeMs ?? 0) + 10_000) return 'playtime_regression'
+  if ((remote.gacha?.pulls ?? 0) > (local.gacha?.pulls ?? 0)) return 'outdated_pulls'
+  return null
+}
+
 export function extractSaveSummary(payload: PersistedRpg): CloudSaveSummary {
   const caughtCount = Object.values(payload.pokedex ?? {}).filter(status => status === 'caught').length
   const masteryCount = Object.values(payload.mastery ?? {}).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0)
@@ -140,7 +247,7 @@ export function extractSaveSummary(payload: PersistedRpg): CloudSaveSummary {
     badgesCount: payload.badges?.length ?? 0,
     regionId: payload.regionId,
     playtimeMs: payload.playtimeMs ?? 0,
-    partySpecies: (payload.party ?? []).slice(0, 4).map(mon => mon.speciesId),
+    partySpecies: (payload.party ?? []).slice(0, PARTY_LIMIT).map(mon => mon.speciesId),
     avatarSpeciesId: payload.avatarSpeciesId,
   }
 }
@@ -161,7 +268,7 @@ function normalizeSummary(raw: unknown): CloudSaveSummary {
 function isNetworkFailure(error: unknown): boolean {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true
   const msg = String((error as { message?: string })?.message ?? error ?? '').toLowerCase()
-  return msg.includes('failed to fetch') || msg.includes('network') || msg.includes('timeout')
+  return /failed to fetch|load failed|fetch failed|network|timeout|timed out|aborted|internet connection/.test(msg)
 }
 
 export async function listCloudSlots(userId: string): Promise<{ slots: CloudSaveSlot[]; error?: string; offline?: boolean }> {
@@ -243,6 +350,9 @@ async function mapSyncRpcResult(
   }
   if (res.conflict) {
     const remote = await loadCloudSlot(userId, slot)
+    if (!remote?.saveData) {
+      return { ok: false, conflict: false, offline: res.reason !== 'slot_missing', error: res.reason ?? 'slot_unavailable' }
+    }
     return { ok: false, conflict: true, remote }
   }
   if (res.rejected) {
@@ -264,45 +374,73 @@ async function mapSyncRpcResult(
   }
 }
 
+function rosterError(payload: PersistedRpg): SaveCloudResult | null {
+  if (validRoster(payload.party, payload.pcBox)) return null
+  const code = payload.pcBox?.length > PC_LIMIT ? 'pc_capacity' : 'invalid_party'
+  return { ok: false, conflict: false, rejected: true, flagged: false, code, error: code }
+}
+
 export async function saveCloudSlot(
   userId: string,
   slot: SaveSlotNumber,
   payload: PersistedRpg,
   expectedRevision: number | null,
 ): Promise<SaveCloudResult> {
+  const invalid = rosterError(payload)
+  if (invalid) return invalid
   if (!supabase) return { ok: false, conflict: false, offline: true, error: 'Bulut servisi yapılandırılmamış.' }
 
   if (expectedRevision === null) {
     const { data, error } = await supabase.rpc('rpc_create_cloud_slot', {
       p_slot: slot,
       p_save_data: payload,
-    })
-    return mapSyncRpcResult(userId, slot, data, error)
+    }).abortSignal(AbortSignal.timeout?.(15000) ?? new AbortController().signal)
+    const result = await mapSyncRpcResult(userId, slot, data, error)
+    // Yanıt yolda kaybolmuşsa sadece aynı maceranın ilk yazımını onayla.
+    if (!result.ok && payload.saveId && (result.conflict || error || (result.rejected && result.code === 'trainer_name_taken'))) {
+      const slotData = result.conflict ? result.remote : await loadCloudSlot(userId, slot)
+      if (slotData?.revision === 1 && slotData.saveData?.saveId === payload.saveId) {
+        return { ok: true, revision: 1, updatedAt: slotData.updatedAt }
+      }
+    }
+    return result
   }
 
+  // Sekme istek sırasında kapanırsa sonraki açılışta yalnızca bu yazımı tanı.
+  const pendingHere = () => readSaveOwner() === userId && readActiveSlot() === slot &&
+    pendingRevision(payload.saveId) === expectedRevision
+  if (payload.cloudWriteId && pendingHere()) markPendingSave(payload.saveId, expectedRevision, payload.cloudWriteId)
   const { data, error } = await supabase.rpc('rpc_sync_cloud_save', {
     p_slot: slot,
     p_expected_revision: expectedRevision,
     p_save_data: payload,
     p_force: false,
-  })
-  return mapSyncRpcResult(userId, slot, data, error)
+  }).abortSignal(AbortSignal.timeout?.(15000) ?? new AbortController().signal)
+  const result = await mapSyncRpcResult(userId, slot, data, error)
+  if (!result.ok && result.conflict) {
+    const remote = result.remote
+    if (remote.revision === expectedRevision + 1 && remote.saveData?.saveId === payload.saveId) {
+      if (payload.cloudWriteId && remote.saveData?.cloudWriteId === payload.cloudWriteId) {
+        return { ok: true, revision: remote.revision, updatedAt: remote.updatedAt, isFlagged: remote.isFlagged,
+          inventory: remote.saveData.inventory, gacha: remote.saveData.gacha }
+      }
+      if (pendingHere() && pendingRevision(payload.saveId, remote) === remote.revision) {
+        markPendingSave(payload.saveId, remote.revision)
+        return saveCloudSlot(userId, slot, payload, remote.revision)
+      }
+    }
+  }
+  return result
 }
 
+// Kullanıcı seçimini yaptıktan sonra başka cihaz yeniden yazmış olabilir.
 export async function forceSaveCloudSlot(
   userId: string,
   slot: SaveSlotNumber,
   payload: PersistedRpg,
-  baseRevision = 1,
+  baseRevision: number,
 ): Promise<SaveCloudResult> {
-  if (!supabase) return { ok: false, conflict: false, offline: true, error: 'Bulut servisi yapılandırılmamış.' }
-  const { data, error } = await supabase.rpc('rpc_sync_cloud_save', {
-    p_slot: slot,
-    p_expected_revision: Math.max(1, baseRevision),
-    p_save_data: payload,
-    p_force: true,
-  })
-  return mapSyncRpcResult(userId, slot, data, error)
+  return saveCloudSlot(userId, slot, payload, baseRevision)
 }
 
 export async function deleteCloudSlot(userId: string, slot: SaveSlotNumber): Promise<{ ok: boolean; error?: string }> {
@@ -313,6 +451,7 @@ export async function deleteCloudSlot(userId: string, slot: SaveSlotNumber): Pro
     .eq('user_id', userId)
     .eq('slot', slot)
   if (error) return { ok: false, error: error.message }
+  try { localStorage.removeItem(pendingKey(userId, slot)) } catch { /* Depolama kapalı. */ }
   return { ok: true }
 }
 

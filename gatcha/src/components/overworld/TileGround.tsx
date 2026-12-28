@@ -26,8 +26,13 @@ function hash(x: number, y: number) {
 function noise(x: number, y: number) {
   const u = Math.floor(x), v = Math.floor(y)
   const a = x - u, b = y - v
-  return (hash(u,v) * (1-a) + hash(u+1,v) * a) * (1-b)
-    + (hash(u,v+1) * (1-a) + hash(u+1,v+1) * a) * b - .5
+  const ux0 = Math.imul(u, 73856093), ux1 = Math.imul(u + 1, 73856093)
+  const vy0 = Math.imul(v, 19349663), vy1 = Math.imul(v + 1, 19349663)
+  const h00 = (Math.imul((ux0 ^ vy0) ^ ((ux0 ^ vy0) >>> 11), 1597334677) >>> 0)
+  const h10 = (Math.imul((ux1 ^ vy0) ^ ((ux1 ^ vy0) >>> 11), 1597334677) >>> 0)
+  const h01 = (Math.imul((ux0 ^ vy1) ^ ((ux0 ^ vy1) >>> 11), 1597334677) >>> 0)
+  const h11 = (Math.imul((ux1 ^ vy1) ^ ((ux1 ^ vy1) >>> 11), 1597334677) >>> 0)
+  return ((h00 * (1 - a) + h10 * a) * (1 - b) + (h01 * (1 - a) + h11 * a) * b) * (1 / 4294967296) - .5
 }
 
 const road = (s: string) => '.HM=sP^'.includes(s)
@@ -83,6 +88,19 @@ function column(ctx: Context, rand: () => number) {
   ctx.fillRect(22,26-height,4,5)
 }
 
+const scratchImages = new Map<number, ImageData>()
+
+function getScratchImage(ctx: Context, pixels: number, clear: boolean) {
+  let img = scratchImages.get(pixels)
+  if (!img) {
+    img = ctx.createImageData(pixels, pixels)
+    scratchImages.set(pixels, img)
+  } else if (clear) {
+    img.data.fill(0)
+  }
+  return img
+}
+
 // Each stamp has a four-neighbour mask. Contact with the next stamp shapes
 // its road junctions, bank, cliff face and surface material at each edge.
 function paintTile(ctx: Context, region: WorldRegion, x: number, y: number, scale: number) {
@@ -97,47 +115,75 @@ function paintTile(ctx: Context, region: WorldRegion, x: number, y: number, scal
   const rock = tile === 'R'
   const ax = x * size, ay = y * size
   const pixels = size * scale
-  const terrain = ctx.createImageData(pixels,pixels)
-  const data = terrain.data
   const path = road(tile)
   const north = road(n), east = road(e), south = road(s), west = road(w)
   const nw = wet(n), ew = wet(e), sw = wet(s), ww = wet(w)
+  const anyWet = nw || ew || sw || ww || wet(diagonals[0]) || wet(diagonals[1]) || wet(diagonals[2]) || wet(diagonals[3])
+  const terrain = getScratchImage(ctx, pixels, anyWet)
+  const data = terrain.data
+  const inside = tile === 'g'
+  const hasGrassBoundary = inside
+    ? (n !== 'g' || e !== 'g' || s !== 'g' || w !== 'g' || diagonals[0] !== 'g' || diagonals[1] !== 'g' || diagonals[2] !== 'g' || diagonals[3] !== 'g')
+    : (n === 'g' || e === 'g' || s === 'g' || w === 'g' || diagonals[0] === 'g' || diagonals[1] === 'g' || diagonals[2] === 'g' || diagonals[3] === 'g')
   const lowerLeft = s === 'w' && !wet(diagonals[2])
   const lowerRight = s === 'w' && !wet(diagonals[3])
   const shadow = (v: string) => v === 'R' || v === '#'
   const above = shadow(n), left = shadow(w)
+  const invScale = 1 / scale
+  const axScaled = ax * scale, ayScaled = ay * scale
   for (let py = 0; py < pixels; py++) {
-    const j = (py + .5) / scale - .5
+    const j = (py + .5) * invScale - .5
+    const Y = ay + j
+    const sideY = j < 24 ? n : s
+    const nearY = j < 24 ? j : 47 - j
+    const diagRow = j >= 24 ? 2 : 0
+    const dy = nw && sw ? (j < 47 - j ? j : 47 - j) : nw ? j : sw ? 47 - j : 48
+    const rowOff = py * pixels
     for (let px = 0; px < pixels; px++) {
-      const i = (px + .5) / scale - .5
-      const X = ax + i, Y = ay + j
+      const i = (px + .5) * invScale - .5
+      const X = ax + i
       const cluster = noise(X / 19, Y / 13)
       const fleck = noise(X / 4, Y / 3)
-      const grain = hash(ax * scale + px, ay * scale + py) - .5
+      const grain = hash(axScaled + px, ayScaled + py) - .5
       const detail = cluster * 32 + fleck * 21 + grain * 12
-      const wobble = 4.5 * cluster + 2 * fleck + grain / scale
-      const dx = ww && ew ? Math.min(i,47-i) : ww ? i : ew ? 47-i : 48
-      const dy = nw && sw ? Math.min(j,47-j) : nw ? j : sw ? 47-j : 48
-      const sideX = i < 24 ? w : e, sideY = j < 24 ? n : s
-      const nearX = i < 24 ? i : 47-i, nearY = j < 24 ? j : 47-j
-      const diagonal = diagonals[Number(i>=24) + 2*Number(j>=24)]
-      let corner = wet(diagonal) ? Math.hypot(nearX,nearY) : 48
-      let shoreX = dx, shoreY = dy
-      if (nearX < 20 && nearY < 20) {
-        if (diagonal === 'w' && !wet(sideX) && !wet(sideY)) corner = Math.hypot(20+nearX,20+nearY)-20
-        if (!wet(diagonal)) {
-          if (sideX === 'w' && !wet(sideY)) shoreX = Math.hypot(20+nearX,20-nearY)-20
-          if (sideY === 'w' && !wet(sideX)) shoreY = Math.hypot(20+nearY,20-nearX)-20
+      const wobble = 4.5 * cluster + 2 * fleck + grain * invScale
+      const sideX = i < 24 ? w : e
+      const nearX = i < 24 ? i : 47 - i
+      const diagonal = diagonals[(i >= 24 ? 1 : 0) + diagRow]
+      let edge = 48 + wobble
+      if (anyWet) {
+        const dx = ww && ew ? (i < 47 - i ? i : 47 - i) : ww ? i : ew ? 47 - i : 48
+        let corner = wet(diagonal) ? Math.sqrt(nearX * nearX + nearY * nearY) : 48
+        let shoreX = dx, shoreY = dy
+        if (nearX < 20 && nearY < 20) {
+          if (diagonal === 'w' && !wet(sideX) && !wet(sideY)) {
+            const a = 20 + nearX, b = 20 + nearY
+            corner = Math.sqrt(a * a + b * b) - 20
+          }
+          if (!wet(diagonal)) {
+            if (sideX === 'w' && !wet(sideY)) {
+              const a = 20 + nearX, b = 20 - nearY
+              shoreX = Math.sqrt(a * a + b * b) - 20
+            }
+            if (sideY === 'w' && !wet(sideX)) {
+              const a = 20 + nearY, b = 20 - nearX
+              shoreY = Math.sqrt(a * a + b * b) - 20
+            }
+          }
         }
+        edge = Math.min(shoreX, shoreY, (dx + dy - 9) * .72, corner) + wobble
+        if (edge < 0 && (dx < 6 || dy < 6)) continue
       }
-      const edge = Math.min(shoreX, shoreY, (dx+dy-9)*.72, corner) + wobble
-      if (edge < 0 && (dx < 6 || dy < 6)) continue
       let tone = detail
       let color = p.soil
-      const inside = tile === 'g'
-      const boundary = Math.min((sideX === 'g') !== inside ? nearX : 48, (sideY === 'g') !== inside ? nearY : 48,
-        (diagonal === 'g') !== inside ? Math.hypot(nearX,nearY) : 48)
-      const habitat = (inside ? boundary : -boundary) + wobble*3
+      let habitat = (inside ? 48 : -48) + wobble * 3
+      if (hasGrassBoundary) {
+        const bx = (sideX === 'g') !== inside ? nearX : 48
+        const by = (sideY === 'g') !== inside ? nearY : 48
+        const bd = (diagonal === 'g') !== inside ? Math.sqrt(nearX * nearX + nearY * nearY) : 48
+        const boundary = bx < by ? (bx < bd ? bx : bd) : (by < bd ? by : bd)
+        habitat = (inside ? boundary : -boundary) + wobble * 3
+      }
       if (habitat > 1) {
         color = p.verge
         tone += habitat < 7 ? 7 : -4
@@ -146,16 +192,20 @@ function paintTile(ctx: Context, region: WorldRegion, x: number, y: number, scal
       }
       if (coast && edge < 20 + wobble * 3) {
         color = p.trail
-        tone -= Math.max(0, 8 - edge) * 2 + Math.max(0,edge-12)*3
+        tone -= Math.max(0, 8 - edge) * 2 + Math.max(0, edge - 12) * 3
       }
       let worn = 0
       if (path) {
-        const rx = (i < 24 ? west : east) ? 0 : Math.abs(i - 23.5)
-        const ry = (j < 24 ? north : south) ? 0 : Math.abs(j - 23.5)
-        const turn = !rx && !ry && Math.abs(i-23.5) > 14 && Math.abs(j-23.5) > 14
+        const di = i - 23.5, dj = j - 23.5
+        const absDi = di < 0 ? -di : di, absDj = dj < 0 ? -dj : dj
+        const rx = (i < 24 ? west : east) ? 0 : absDi
+        const ry = (j < 24 ? north : south) ? 0 : absDj
+        const turn = !rx && !ry && absDi > 14 && absDj > 14
         const cornerFill = turn && road(diagonal)
-        const dist = cornerFill ? 0 : Math.min(Math.hypot(rx, j - 23.5), Math.hypot(i - 23.5, ry))
-          + wobble * 1.6 - (turn ? Math.max(0, 3 - Math.abs(nearX-nearY)) : 0)
+        const d1 = Math.sqrt(rx * rx + dj * dj)
+        const d2 = Math.sqrt(di * di + ry * ry)
+        const dist = cornerFill ? 0 : (d1 < d2 ? d1 : d2)
+          + wobble * 1.6 - (turn ? Math.max(0, 3 - Math.abs(nearX - nearY)) : 0)
         if (dist < 19) {
           color = p.trail
           tone = detail * .8 + (dist > 16 ? -12 : dist > 13 ? -5 : 3)
@@ -163,7 +213,7 @@ function paintTile(ctx: Context, region: WorldRegion, x: number, y: number, scal
           if (sky) {
             const row = Math.floor((Y + .5) / 12)
             const u = (X + .5 + row * 11) % 24, v = (Y + .5) % 12
-            tone += (hash(Math.floor((X+.5+row*11)/24),row)-.5)*14
+            tone += (hash(Math.floor((X + .5 + row * 11) / 24), row) - .5) * 14
             if (v >= 11 || u >= 23) tone -= 31
             else if (v < 1 || u < 1) tone += 11
           }
@@ -171,40 +221,75 @@ function paintTile(ctx: Context, region: WorldRegion, x: number, y: number, scal
       }
 
       if (rock) {
-        const side = Math.min(w === 'R' ? 48 : i, e === 'R' ? 48 : 47-i)
+        const side = Math.min(w === 'R' ? 48 : i, e === 'R' ? 48 : 47 - i)
         const back = n === 'R' ? 48 : j
-        const front = s === 'R' ? 48 : 47-j
-        const lip = Math.min(side, back, (side+back-10)*.7, (side+front-11)*.7) + wobble
-        const height = front + wobble - Math.max(0, 7-side)
+        const front = s === 'R' ? 48 : 47 - j
+        const lip = Math.min(side, back, (side + back - 10) * .7, (side + front - 11) * .7) + wobble
+        const height = front + wobble - Math.max(0, 7 - side)
         if (lip > 1 && height > 0) {
           const top = height > 20 && lip > 4
           color = top ? p.cap : p.stone
           if (top) {
-            tone += Math.min(lip-4,height-20) < 2 ? 28 : 0
-            if (region.order >= 3) tone += noise(X/9,Y/8)*42
+            tone += Math.min(lip - 4, height - 20) < 2 ? 28 : 0
+            if (region.order >= 3) tone += noise(X / 9, Y / 8) * 42
           } else {
-            const fissure = noise((X+Math.floor(j/9))/6, Math.floor(Y/12)) * 48
+            const fissure = noise((X + Math.floor(j / 9)) / 6, Math.floor(Y / 12)) * 48
             tone += fissure + (height < 4 || lip < 2 ? -47 : height > 17 ? 22 : -10)
             if ((height + 4 * cluster) % 9 < 1.3) tone -= 19
           }
-        } else tone -= 31
+        } else {
+          // Yumuşak taban gölgesi: kaya kenarından karo sınırına doğru sıfıra sönümlenir (köşeli iz bırakmaz).
+          const borderDist = Math.min(side, back, front)
+          const edgeT = Math.max(0, Math.min(1, borderDist / 7))
+          tone -= 26 * edgeT * edgeT * (3 - 2 * edgeT)
+        }
       }
-      if (!rock) {
-        const spread = tile === '#' ? Math.hypot(i-24,j-26) : 64
-        const cast = Math.min(spread, above ? Math.hypot((i-24)*.8,j+12) : 64, left ? Math.hypot(i+17,(j-24)*.8) : 64)
-        tone -= Math.max(0, 25-cast+wobble) * 2.55
+      if (!rock && (tile === '#' || above || left)) {
+        const smooth01 = (v: number) => {
+          const t = Math.max(0, Math.min(1, v))
+          return t * t * (3 - 2 * t)
+        }
+        const organic = .86 + .14 * cluster
+        let castDrop = 0
+        if (tile === '#') {
+          const spread = Math.hypot(i - 24, j - 26)
+          castDrop = Math.max(castDrop, 28 * smooth01((21 - spread) / 14) * organic)
+        }
+        if (above) {
+          const fadeV = smooth01((19 - j + wobble * .45) / 19)
+          const fadeL = shadow(diagonals[0]) ? 1 : smooth01(i / 14)
+          const fadeR = shadow(diagonals[1]) ? 1 : smooth01((47 - i) / 14)
+          castDrop = Math.max(castDrop, 26 * fadeV * fadeL * fadeR * organic)
+        }
+        if (left) {
+          const fadeH = smooth01((16 - i + wobble * .4) / 16)
+          const fadeT = shadow(diagonals[0]) ? 1 : smooth01(j / 14)
+          const fadeB = shadow(diagonals[2]) ? 1 : smooth01((47 - j) / 14)
+          castDrop = Math.max(castDrop, 22 * fadeH * fadeT * fadeB * organic)
+        }
+        if (castDrop > 0) tone -= castDrop
       }
       if (edge < 2 && !coast) {
         color = p.stone
         tone = detail - 43
-      } else if (sw && s !== '=' && 47-j+wobble < (sky ? 15 : 9) -
+      } else if (sw && s !== '=' && 47 - j + wobble < (sky ? 15 : 9) -
         Math.max(0, lowerLeft ? 15 - i : 0, lowerRight ? i - 32 : 0)) {
         color = coast ? p.trail : p.stone
-        tone = coast ? -14 + detail : detail + noise(X/6,Y/18)*45 - 32 + (47-j)*2
+        tone = coast ? -14 + detail : detail + noise(X / 6, Y / 18) * 45 - 32 + (47 - j) * 2
       } else if (edge < 4) tone += 17
       let blend = worn
       if (tile === 'c' && color === p.soil) {
-        blend = Math.min(.84, Math.max(0, 1.21 - Math.hypot(i-24,j-24) / 23 + wobble * .13))
+        // Kristal zemini komşu kristal karolarıyla birleşir, dış sınıra varmadan sıfıra sönümlenir (kare artefakt üretmez).
+        const dxC = Math.min(w === 'c' ? 48 : i, e === 'c' ? 48 : 47 - i)
+        const dyC = Math.min(n === 'c' ? 48 : j, s === 'c' ? 48 : 47 - j)
+        const cornerC = Math.hypot(Math.max(0, 16 - dxC), Math.max(0, 16 - dyC))
+        let inset = Math.min(dxC, dyC, 16 - cornerC)
+        if (sideX === 'c' && sideY === 'c' && diagonal !== 'c') {
+          inset = Math.min(inset, Math.hypot(nearX, nearY))
+        }
+        const edgeT = Math.max(0, Math.min(1, (inset - 1.5) / 11))
+        const smoothEdge = edgeT * edgeT * (3 - 2 * edgeT)
+        blend = 0.62 * smoothEdge * Math.max(0, Math.min(1, 0.78 + wobble * 0.06))
       }
       if (!rock && edge > 4 && tile !== 'c') {
         if (color === p.verge) blend = Math.max(0, .55 - habitat * .054)
@@ -212,11 +297,11 @@ function paintTile(ctx: Context, region: WorldRegion, x: number, y: number, scal
         else if (coast && !path) blend = Math.min(1, Math.max(0, (edge - 7 - wobble * 2) * .081))
       }
       const into = tile === 'c' ? p.stone : color === p.soil ? p.verge : p.soil
-      const k = (py * pixels + px) * 4
+      const k = (rowOff + px) << 2
       data[k] = color[0] + (into[0] - color[0]) * blend + tone
-      data[k+1] = color[1] + (into[1] - color[1]) * blend + tone
-      data[k+2] = color[2] + (into[2] - color[2]) * blend + tone * .65
-      data[k+3] = 255
+      data[k + 1] = color[1] + (into[1] - color[1]) * blend + tone
+      data[k + 2] = color[2] + (into[2] - color[2]) * blend + tone * .65
+      data[k + 3] = 255
     }
   }
   // putImageData tuvalin ötelemesini kullanmaz.
@@ -542,7 +627,7 @@ function shore(ctx: Context, region: WorldRegion, x: number, y: number) {
 
 // Draw the same terrain cells once for the field and the small navigation chart.
 const cache = new WeakMap<WorldRegion, HTMLCanvasElement>()
-let detailed: { region: WorldRegion; layer: HTMLCanvasElement } | undefined
+const detailedCache = new Map<WorldRegion, HTMLCanvasElement>()
 
 function createGround(region: WorldRegion, scale: number) {
   const layer = document.createElement('canvas')
@@ -699,12 +784,14 @@ function groundContact(ctx: Context, region: WorldRegion, x: number, y: number) 
   ctx.restore()
 }
 
-function finishGround(ctx: Context, region: WorldRegion) {
-  region.tiles.forEach((row,y) => row.forEach((tile,x) => {
-    if (tile === 'bridge') paintBridge(ctx, region,x,y)
-    else if (wet(cell(region,x,y))) shore(ctx, region,x,y)
-    else groundContact(ctx, region, x, y)
-  }))
+function finishGroundCell(ctx: Context, region: WorldRegion, x: number, y: number) {
+  const tile = region.tiles[y][x]
+  if (tile === 'bridge') paintBridge(ctx, region, x, y)
+  else if (wet(cell(region, x, y))) shore(ctx, region, x, y)
+  else groundContact(ctx, region, x, y)
+}
+
+function mirrorGroundMargins(ctx: Context, region: WorldRegion) {
   // Kenarları henüz ekrana bağlanmamış katmanda hazırla. Oynanabilir alan değişmez.
   const { width, height } = ctx.canvas
   const margin = width / (region.width + 2)
@@ -714,19 +801,25 @@ function finishGround(ctx: Context, region: WorldRegion) {
   ctx.resetTransform()
 }
 
-let preview: { region: WorldRegion; ctx: Context; index: number } | undefined
+let preview: { region: WorldRegion; ctx: Context; index: number; finishing: number } | undefined
 
 export function prepareGround(region: WorldRegion, deadline = Infinity) {
   if (cache.has(region)) return true
-  if (preview?.region !== region) preview = { region, ctx: createGround(region, 1), index: 0 }
+  if (preview?.region !== region) preview = { region, ctx: createGround(region, 1), index: 0, finishing: 0 }
   const { ctx } = preview
-  while (preview.index < region.width * region.height) {
+  const total = region.width * region.height
+  while (preview.index < total) {
     const i = preview.index++
     paintTile(ctx, region, i % region.width, Math.floor(i / region.width), 1)
     if (deadline !== Infinity && performance.now() >= deadline) return false
   }
-  finishGround(ctx,region)
-  cache.set(region,ctx.canvas)
+  while (preview.finishing < total) {
+    const i = preview.finishing++
+    finishGroundCell(ctx, region, i % region.width, Math.floor(i / region.width))
+    if (deadline !== Infinity && performance.now() >= deadline) return false
+  }
+  mirrorGroundMargins(ctx, region)
+  cache.set(region, ctx.canvas)
   preview = undefined
   return true
 }
@@ -737,31 +830,48 @@ function landscape(region: WorldRegion) {
 }
 
 function drawField(host: HTMLDivElement, region: WorldRegion) {
-  let canvas = detailed?.region === region ? detailed.layer : landscape(region)
+  const cachedDetail = detailedCache.get(region)
+  if (cachedDetail) {
+    detailedCache.delete(region)
+    detailedCache.set(region, cachedDetail)
+  }
+  let canvas = cachedDetail ?? landscape(region)
   host.replaceChildren(canvas)
 
   // Keep the field playable while the higher resolution surface is painted in small batches.
   let frame = 0
   const maxScale = region.width * region.height > 250 ? 2 : 4
+  const total = region.width * region.height
   const observer = new ResizeObserver(([entry]) => {
     cancelAnimationFrame(frame)
     const width = entry.contentRect.width * window.devicePixelRatio
     const scale = Math.min(maxScale, Math.ceil(width / ((region.width + 2) * size) - .1))
     if (scale <= 1 || canvas.width >= (region.width + 2) * size * scale) return
-    const surface = createGround(region,scale)
+    const surface = createGround(region, scale)
     let index = 0
+    let finishing = 0
     const paint = () => {
       const deadline = performance.now() + 3.5
-      while (index < region.width * region.height) {
-        paintTile(surface,region,index % region.width,Math.floor(index / region.width),scale)
+      while (index < total) {
+        paintTile(surface, region, index % region.width, Math.floor(index / region.width), scale)
         index++
         if (performance.now() >= deadline) {
           frame = requestAnimationFrame(paint)
           return
         }
       }
-      finishGround(surface,region)
-      detailed = { region, layer: surface.canvas }
+      while (finishing < total) {
+        finishGroundCell(surface, region, finishing % region.width, Math.floor(finishing / region.width))
+        finishing++
+        if (performance.now() >= deadline) {
+          frame = requestAnimationFrame(paint)
+          return
+        }
+      }
+      mirrorGroundMargins(surface, region)
+      detailedCache.delete(region)
+      detailedCache.set(region, surface.canvas)
+      if (detailedCache.size > 2) detailedCache.delete(detailedCache.keys().next().value!)
       canvas = surface.canvas
       host.replaceChildren(canvas)
     }

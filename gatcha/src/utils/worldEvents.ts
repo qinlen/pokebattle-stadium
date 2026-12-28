@@ -163,11 +163,12 @@ export function rollOutbreakEncounter(
   shinyCharm = false,
   rand = Math.random,
   chain = 0,
+  eventMultiplier = 1,
 ): { pokemon: PokemonInstance; isAlpha: boolean } {
   const tpl = findPokedexTemplate(outbreak.speciesId)
   const bonuses = outbreakChainBonuses(outbreak, chain)
   const isAlpha = rand() < bonuses.alphaChance
-  const shiny = rand() < (bonuses.shinyMultiplier * (shinyCharm ? 2 : 1)) / SHINY_ODDS
+  const shiny = rand() < (eventMultiplier * bonuses.shinyMultiplier * (shinyCharm ? 2 : 1)) / SHINY_ODDS
   const ivs = rollWildIvs(tpl?.baseStats, shiny)
   if (isAlpha) {
     const keys = [...STAT_KEYS]

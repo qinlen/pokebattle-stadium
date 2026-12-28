@@ -1,3 +1,4 @@
+import { useEventRates } from '../../services/useLiveBulletin'
 import { MoveText } from '../MoveIcon'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, ChevronDown, ChevronRight, MessageSquare, Signpost, Swords, X } from 'lucide-react'
@@ -92,6 +93,7 @@ function Conversation({ npc, onClose, onChallenge, defeated, bossAdvice, bossGat
   const lastAction = history.slice().reverse().find(c => c.command?.type === 'finish' || c.command?.type === 'claim' || c.pendingReward)
   const result = lastAction?.command
   const completed = result?.type === 'finish' || result?.type === 'claim' ? questById.get(result.id) : undefined
+  const { gold } = useEventRates()
   const [error, setError] = useState('')
   const body = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => { body.current?.closest('dialog')?.scrollTo(0, 0) }, [current])
@@ -170,7 +172,7 @@ function Conversation({ npc, onClose, onChallenge, defeated, bossAdvice, bossGat
             return <button key={q.id} type="button" className="quest-action" data-quest={handIn ? 'finish' : 'reward'}
               onClick={() => choose(choice)}>
               <span><QuestStatus state={handIn ? 'ready' : 'reward'}/><strong>{choice.question}</strong>
-                <small><ItemIcon item={reward(q).item} /> {reward(q).label}</small></span>
+                <small><ItemIcon item={reward(q, gold).item} /> {reward(q, gold).label}</small></span>
               <ChevronRight size={18} aria-hidden="true"/>
             </button>
           })}

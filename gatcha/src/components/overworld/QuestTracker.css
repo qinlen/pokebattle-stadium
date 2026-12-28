@@ -35,13 +35,29 @@
   align-items: center;
   gap: 5px;
   width: 100%;
-  font-size: 12px;
+  font-size: .75rem;
   font-weight: 650;
 }
-.tracker-focus span:first-child { color: var(--gold); font-size: var(--text-sm); }
+.tracker-focus span:first-child { color: var(--gold); font-size: .8125rem; }
 .tracker-focus[data-state="ready"] span:first-child { color: var(--mint); }
+.tracker-role {
+  flex: none;
+  font-style: normal;
+  font-size: .6875rem;
+  font-weight: 800;
+  line-height: 1.2;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  white-space: nowrap;
+}
+.tracker-role[data-quest-role="preview"] {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
 .tracker-focus strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 850; }
-.tracker-focus b { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+.tracker-focus b { margin-left: auto; font-size: .75rem; font-variant-numeric: tabular-nums; }
 .tracker-notice { margin-top: 4px; border-color: var(--mint); }
 .tracker-notice button { flex: 1; gap: 9px; padding: 5px 10px; }
 .tracker-notice :is(svg,b) { display: block; color: var(--mint); }

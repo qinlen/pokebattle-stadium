@@ -37,11 +37,11 @@ function rain(c: Brush, sky: Sky, w: number, h: number, t: number, scale: number
       const tilt = shear + (p - .5) * .13 + .025 * Math.sin(t * 2.4 + v * tau)
       const px = endX + gap * tilt
       const py = endY - gap
-      if (py < -40 || px < -40 || px > w + 35) continue
       const len = (13 + z * z * 54) * scale
+      if (py < -len || py > h + len || px < -40 || px > w + 35) continue
       mote(c, Mote.rain, px, py, (4 + z * 6.8) * scale, len, (.17 + .47 * depth) * smooth(f * 15), tilt)
     } else {
-      if (endX < -18 || endX > w + 18) continue
+      if (endX < -28 || endX > w + 28 || endY < -50 || endY > h + 50) continue
       const ground = region?.tiles[Math.floor((endY + oy) / tile)]?.[Math.floor((endX + ox) / tile)]
       if (ground === 'wall' || ground === 'heal' || ground === 'shop') continue
       const wet = ground === 'water'
@@ -105,13 +105,28 @@ function landscapeLight(c: Brush, sky: Sky, w: number, h: number, t: number, ox:
     c.globalCompositeOperation = 'source-over'
   }
   if (storm || mine || fire || apex || weather === 'aether') {
-    const fog = fire ? Veil.smoke : mine ? Veil.dust : Veil.mist
-    const wind = storm ? -.87 : mine ? 2.48 : .49
-    const density = mine ? .51 : fire ? .38 : weather === 'aether' ? .059 : .25
-    bands(11.5, 3.34, wind, (x, y, phase) => {
-      const drift = Math.sin(phase + .41 * t)
-      veil(c, fog, x, y, tile * 13, tile * (3.64 + .72 * drift), density * (.84 + .15 * drift), -.12 + .09 * drift)
-    })
+    if (mine) {
+      // Yeraltı kristal madeni: gece yapay turuncu/bej katman yerine çok hafif, serin mağara hava akımı.
+      const dayDust = .15 * (1 - night)
+      const nightMist = .075 * night
+      bands(13.5, 4.6, .36, (x, y, phase) => {
+        const drift = Math.sin(phase + .28 * t)
+        if (dayDust > .006) {
+          veil(c, Veil.dust, x, y, tile * 10.5, tile * (3.2 + .5 * drift), dayDust * (.82 + .16 * drift), -.08 + .05 * drift)
+        }
+        if (nightMist > .006) {
+          veil(c, Veil.mist, x, y, tile * 11.2, tile * (3.4 + .5 * drift), nightMist * (.82 + .16 * drift), -.06 + .04 * drift)
+        }
+      })
+    } else {
+      const fog = fire ? Veil.smoke : Veil.mist
+      const wind = storm ? -.87 : .49
+      const density = fire ? .38 : weather === 'aether' ? .059 : .25
+      bands(11.5, 3.34, wind, (x, y, phase) => {
+        const drift = Math.sin(phase + .41 * t)
+        veil(c, fog, x, y, tile * 13, tile * (3.64 + .72 * drift), density * (.84 + .15 * drift), -.12 + .09 * drift)
+      })
+    }
   }
 }
 
@@ -142,8 +157,8 @@ export function paintSky(c: Brush, sky: Sky, w: number, h: number, t: number, ox
   const scale = Math.max(.69, Math.min(1.5, Math.sqrt(w * h / 760000)))
   const gust = .7 * Math.sin(t * .59) + .24 * Math.sin(t * 2.15)
   c.save()
-  if (region && (storm || mine || ether || fire)) {
-    c.fillStyle = storm ? '#0e365428' : mine ? '#8846111a' : ether ? '#5826970a' : '#a5461818'
+  if (region && (storm || ether || fire)) {
+    c.fillStyle = storm ? '#0e365428' : ether ? '#5826970a' : '#a5461818'
     c.fillRect(0, 0, w, h)
   }
   if (region) landscapeLight(c, sky, w, h, t, ox, oy, tile)
@@ -179,7 +194,7 @@ export function paintSky(c: Brush, sky: Sky, w: number, h: number, t: number, ox
     // Damlalar ve sıçramalar aynı dünya noktasını kullanır.
     rain(c, sky, w, h, t, scale, ox, oy, tile)
   }
-  const count = Math.min(285, Math.round((32 + w * h / 14000) * (mine ? 2.4 : fire ? 1.4 : storm ? .22 : ether && region ? .45 : .93)))
+  const count = Math.min(285, Math.round((32 + w * h / 14000) * (mine ? .62 : fire ? 1.4 : storm ? .22 : ether && region ? .45 : .93)))
   for (let i = 0; i < count; i++) {
     const { u, v, z, p } = seeds[i]
     const k = t * (.65 + z * .89) + p * tau
@@ -187,23 +202,34 @@ export function paintSky(c: Brush, sky: Sky, w: number, h: number, t: number, ox
     const fade = Math.sin(cycle * Math.PI)
     const size = scale * (.48 + 1.26 * z)
     if (mine) {
-      const q = fract(u + t * (.16 + .35 * z) + gust * .044 - ox / (w * 1.2))
-      const x = (q * 1.2 - .1) * w
-      const y = fract(v - oy / h + .068 * Math.sin((x + ox) / 118 + k) + gust * .04) * h
-      const opacity = .85 * fade * (z * .7 + .3)
-      mote(c, i % 5 ? Mote.gold : Mote.copper, x, y, (i % 4 ? 8 : 27) * size, 5 * size, opacity, -.12 + .21 * Math.cos((x + ox) / 118 + k))
+      // Yeraltı madeni: hızlı turuncu yaprak/çizgi yerine yavaş süzülen kristal ve mineral tozları.
+      const driftX = (fract(u + t * (.016 + .028 * z) + gust * .014 - ox / (w * 1.16)) * 1.16 - .08) * w
+      const driftY = (fract(v - t * (.008 + .018 * z) - oy / (h * 1.14) + .022 * Math.sin(k * .75)) * 1.14 - .07) * h
+      if (driftX < -24 || driftX > w + 24 || driftY < -24 || driftY > h + 24) continue
+      const opacity = (.26 + .22 * z) * fade * (1 - night * .18)
+      const isCrystalSpeck = i % 3 === 0 || (night > .45 && i % 2 === 0)
+      if (isCrystalSpeck) {
+        const s = (5.5 + 4.5 * z) * size
+        mote(c, i % 6 === 0 ? Mote.crystal : Mote.ice, driftX, driftY, s, s * (i % 6 === 0 ? 1.25 : 1), opacity, k * .22)
+      } else {
+        const s = (5 + 3.5 * z) * size
+        mote(c, Mote.gold, driftX, driftY, s, s, opacity * (.78 - night * .35))
+      }
       continue
     }
     if (sun && i % 5 === 0 && night < .95) {
       const x = (fract(u + t * (.031 + z * .045) + gust * .045 - ox / (w * 1.21)) * 1.21 - .105) * w
       const y = (fract(v + t * (.06 + z * .055) - oy / (h * 1.1)) * 1.1 - .05) * h + 22 * Math.cos(k)
+      const lx = x + Math.cos(k * 1.8) * 25
+      if (lx < -32 || lx > w + 32 || y < -32 || y > h + 32) continue
       const span = (9 + 6 * z) * size
-      mote(c, i % 3 ? Mote.leaf : Mote.copper, x + Math.cos(k * 1.8) * 25, y,
+      mote(c, i % 3 ? Mote.leaf : Mote.copper, lx, y,
         span, span * (.16 + .83 * Math.abs(Math.sin(2.4 * k))), (1 - night) * (.6 + .35 * z), k * .98 + Math.sin(k * 3) * .6)
       continue
     }
     const x = (fract(u + t * (.006 + .012 * z) + gust * .031 - ox / (w * 1.13)) * 1.13 - .065) * w + (fire ? 15 : 8) * Math.cos(2 * k)
     const y = (fract(v - t * (fire ? .112 + .179 * z : .017 + .042 * z) - oy / (h * 1.16)) * 1.16 - .08) * h
+    if (x < -44 || x > w + 44 || y < -44 || y > h + 44) continue
     if (fire) {
       mote(c, Mote.fire, x, y, size * 22, size * 25, fade * .75)
       mote(c, i % 3 ? Mote.ember : Mote.coal, x, y, size * 7, size * (9 + z * 13), fade, .59 * Math.sin(k * 4))

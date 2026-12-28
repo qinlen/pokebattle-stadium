@@ -255,17 +255,24 @@ export function restoreClaimedMilestones(raw: unknown): string[] {
   return [...new Set(raw.filter((id): id is string => typeof id === 'string' && VALID_MILESTONE_IDS.has(id)))]
 }
 
+export function milestoneReward(base: MilestoneReward, multiplier: number) {
+  if (multiplier === 1) return base
+  const gold = base.gold * multiplier
+  return { ...base, gold, label: base.label.replace(/^[\d.]+ G/, gold.toLocaleString('tr-TR') + ' G') }
+}
+
 export function claimRoadmapMilestone(
   id: string,
   claimed: readonly string[],
   state: RoadmapSnapshot,
   inventory: InventoryState,
+  goldMultiplier = 1,
 ): { claimed: string[]; inventory: InventoryState; reward: MilestoneReward } | null {
   if (claimed.includes(id)) return null
   const milestone = ROADMAP_MILESTONES.find(m => m.id === id)
   if (!milestone) return null
   if (milestone.progress(state) < milestone.target) return null
-  const r = milestone.reward
+  const r = milestoneReward(milestone.reward, goldMultiplier)
   return {
     claimed: [...claimed, id],
     inventory: {

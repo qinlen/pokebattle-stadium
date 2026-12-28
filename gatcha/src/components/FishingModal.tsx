@@ -3,7 +3,6 @@ import { Sparkles, Trophy, Waves, X } from 'lucide-react'
 import type { FishingSpot } from '../data/fieldExtras'
 import {
   evaluateReelPosition,
-  fishingShinyChance,
   fishingTierForChain,
   generateReelZone,
   rollWaitSchedule,
@@ -11,6 +10,13 @@ import {
   type ReelZone,
   type WaitSchedule,
 } from '../utils/fishingChain'
+import {
+  calculateFishingShinyOddsBreakdown,
+  formatShinyCompactRatio,
+  formatShinyModifierTags,
+  formatShinyOddsSummary,
+  formatShinyRatio,
+} from '../utils/eventBonuses'
 import { soundEngine } from '../utils/soundEngine'
 import bobberImg from '../assets/ui/fishing-bobber.png'
 import reelImg from '../assets/ui/fishing-reel.png'
@@ -23,7 +29,9 @@ interface FishingModalProps {
   regionId: string
   chain: number
   bestChain: number
+  shinyEventMultiplier?: number
   campShinyMultiplier?: number
+  hasShinyCharm?: boolean
   onHooked: (spot: FishingSpot, grade: ReelGrade, nextChain: number) => void
   onChainBroken: () => void
   onClose: () => void
@@ -43,7 +51,9 @@ export const FishingModal: React.FC<FishingModalProps> = ({
   regionId,
   chain,
   bestChain,
+  shinyEventMultiplier = 1,
   campShinyMultiplier = 1,
+  hasShinyCharm = false,
   onHooked,
   onChainBroken,
   onClose,
@@ -207,8 +217,31 @@ export const FishingModal: React.FC<FishingModalProps> = ({
     return () => window.removeEventListener('keydown', onKey)
   }, [handleAction, onClose])
 
-  const totalShinyMult = tier.shinyMultiplier * Math.max(1, campShinyMultiplier)
-  const shinyDenom = Math.round(1 / fishingShinyChance(chain, 'good', campShinyMultiplier))
+  const nextChain = chain + 1
+  const nextTier = fishingTierForChain(nextChain)
+  const shinyBreakdown = calculateFishingShinyOddsBreakdown({
+    nextChain,
+    grade: 'good',
+    eventMultiplier: shinyEventMultiplier,
+    campShinyMultiplier,
+    hasShinyCharm,
+  })!
+  const perfectBreakdown = calculateFishingShinyOddsBreakdown({
+    nextChain,
+    grade: 'perfect',
+    eventMultiplier: shinyEventMultiplier,
+    campShinyMultiplier,
+    hasShinyCharm,
+  })!
+  const hasEventFactor = (shinyBreakdown.eventMultiplier ?? 1) > 1
+  const contextModifiers = shinyBreakdown.activeModifiers.filter(m => m.id !== 'event')
+  const contextModSummary = contextModifiers.length > 0
+    ? formatShinyModifierTags({ ...shinyBreakdown, activeModifiers: contextModifiers }, 'tr')
+    : ''
+  const shinyRatioLabel = shinyBreakdown.isBoosted
+    ? `${formatShinyRatio(shinyBreakdown.baseDenominator, 'tr')} → ${formatShinyRatio(shinyBreakdown.effectiveDenominator, 'tr')}`
+    : formatShinyRatio(shinyBreakdown.effectiveDenominator, 'tr')
+  const shinyTooltip = `Sonraki başarılı çekiş (Zincir ×${nextChain}): ${formatShinyOddsSummary(shinyBreakdown, 'tr')}. Mükemmel çekiş: ${formatShinyCompactRatio(perfectBreakdown, 'tr')}.`
 
   return (
     <div className="fishing-backdrop" role="dialog" aria-modal="true" aria-labelledby="fishing-title" data-fishing-modal>
@@ -231,13 +264,48 @@ export const FishingModal: React.FC<FishingModalProps> = ({
             <span>Av Zinciri</span>
             <strong>×{chain} · {tier.label}</strong>
           </div>
-          <div className="fishing-pill" title={`Mevcut Shiny olasılığı: 1/${shinyDenom} (Mükemmel çekişle ×1.5)`}>
+          <div className="fishing-pill" data-fishing-shiny-pill title={shinyTooltip}>
             <span><Sparkles size={12} /> Shiny Şansı</span>
-            <strong>×{totalShinyMult} <small className="opacity-70 font-semibold">(1/{shinyDenom})</small></strong>
+            <strong>
+              {shinyRatioLabel}
+              {hasEventFactor && (
+                <small className="fishing-event-tag">Etkinlik ×{shinyBreakdown.eventMultiplier}</small>
+              )}
+            </strong>
           </div>
           <div className="fishing-pill">
             <span><Trophy size={12} /> En İyi</span>
             <strong>×{Math.max(bestChain, chain)}</strong>
+          </div>
+        </div>
+
+        <div className="fishing-shiny-panel" data-fishing-shiny-panel>
+          <div className="fishing-shiny-head">
+            <span className="fishing-shiny-scope">
+              Sonraki çekiş (Zincir ×{nextChain} · {nextTier.label})
+            </span>
+            {hasEventFactor && (
+              <span className="fishing-shiny-event-badge">
+                Etkinlik ×{shinyBreakdown.eventMultiplier}
+              </span>
+            )}
+          </div>
+          <div className="fishing-shiny-rates">
+            <div className="fishing-shiny-rate" data-fishing-rate="good">
+              <span>Normal çekiş</span>
+              <strong>{formatShinyCompactRatio(shinyBreakdown, 'tr')}</strong>
+            </div>
+            <div className="fishing-shiny-rate" data-fishing-rate="perfect">
+              <span>Mükemmel çekiş</span>
+              <strong>{formatShinyCompactRatio(perfectBreakdown, 'tr')}</strong>
+            </div>
+          </div>
+          <div className="fishing-shiny-meta">
+            <span>Çift zar (vahşi + olta){contextModSummary ? ` · ${contextModSummary}` : ''}</span>
+            {(shinyBreakdown.capped || perfectBreakdown.capped) && (
+              <span>Olta zarı üst sınırı 1/64</span>
+            )}
+            <span>Şansa bağlı · garanti değil</span>
           </div>
         </div>
 

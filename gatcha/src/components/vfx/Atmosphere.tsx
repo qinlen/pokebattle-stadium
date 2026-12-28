@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import type { MapStride } from '../overworld/useOverworldMovement'
 import { prefersReducedMotion, watchReducedMotion } from '../../utils/accessibility'
-import { particlesReady, smooth } from './materials'
+import { particlesReady, setBrushBase, smooth } from './materials'
 import { paintSky, type Sky } from './weather'
 import { rainFlashes } from './lightning'
 
@@ -88,7 +88,7 @@ export function Atmosphere(props: Props) {
       const scale = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2600000 / (w * h)))
       canvas.width = Math.round(w * scale)
       canvas.height = Math.round(h * scale)
-      ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0)
+      setBrushBase(ctx, canvas.width / w, canvas.height / h, 0, 0)
       start()
     })
     bounds.observe(canvas)

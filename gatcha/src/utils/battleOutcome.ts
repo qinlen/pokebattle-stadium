@@ -3,6 +3,14 @@ import { itemDisplayName } from './summonShards'
 import type { PokemonInstance } from '../types/battle'
 import type { InventoryState, RpgEncounterContext } from '../types/rpg'
 import { GOLD_DROP_AMOUNT, GOLD_DROP_LABEL, isGoldDrop, type InventoryDrop, type Spent, type WildDrop } from './battleReceipt'
+import {
+  aggregateGoldBreakdowns,
+  calculateGoldEventBreakdown,
+  deriveGoldBreakdownFromTotal,
+  formatGoldBreakdownSublabel,
+  type GoldEventBreakdown,
+  type ShinyOddsBreakdown,
+} from './eventBonuses'
 
 export type BattleOutcomeKind = 'victory' | 'catch' | 'defeat'
 export type BattleOutcomeRewardItem = 'gold' | 'skillShard' | 'evoCrystal' | 'masterball' | InventoryDrop
@@ -15,6 +23,7 @@ export interface BattleOutcomeReward {
   amount?: number
   sublabel?: string
   highlight?: boolean
+  goldBreakdown?: GoldEventBreakdown
 }
 
 export interface BattleOutcomePartyEntry {
@@ -49,6 +58,8 @@ export interface BattleOutcomeReport {
   party: BattleOutcomePartyEntry[]
   spentItems: BattleOutcomeSpentItem[]
   notes: string[]
+  goldBreakdown?: GoldEventBreakdown
+  shinyOdds?: ShinyOddsBreakdown
 }
 
 export interface BattleOutcomePartyResult {
@@ -66,7 +77,10 @@ export interface BuildBattleVictoryOutcomeParams {
   title?: string
   subtitle?: string
   gold: number
+  goldBreakdown?: GoldEventBreakdown
   drop?: WildDrop | null
+  goldMultiplier?: number
+  shinyOdds?: ShinyOddsBreakdown | null
   initialStock: InventoryState
   spent: Spent
   partyResults: BattleOutcomePartyResult[]
@@ -77,6 +91,8 @@ export interface BuildBattleVictoryOutcomeParams {
     totalRounds: number
     finished: boolean
     gold: number
+    baseGold?: number
+    goldMultiplier?: number
     skillShard: number
     evoCrystal: number
   } | null
@@ -146,18 +162,38 @@ export function buildBattleVictoryOutcome(params: BuildBattleVictoryOutcomeParam
   } = params
 
   const rewards: BattleOutcomeReward[] = []
+  const goldParts: GoldEventBreakdown[] = []
+  const goldMult = params.goldMultiplier ?? 1
+
   if (gold > 0) {
-    rewards.push({ id: 'gold', item: 'gold', label: 'Altın', amount: gold })
+    const mainBreakdown = params.goldBreakdown ?? deriveGoldBreakdownFromTotal(gold, goldMult)
+    const sublabel = formatGoldBreakdownSublabel(mainBreakdown)
+    goldParts.push(mainBreakdown)
+    rewards.push({
+      id: 'gold',
+      item: 'gold',
+      label: 'Altın',
+      amount: gold,
+      ...(sublabel ? { sublabel } : {}),
+      ...(mainBreakdown.hasEventBonus || mainBreakdown.otherBonusTotal > 0 ? { goldBreakdown: mainBreakdown } : {}),
+    })
   }
   if (drop) {
     if (isGoldDrop(drop)) {
+      const dropBreakdown = calculateGoldEventBreakdown({
+        baseGold: GOLD_DROP_AMOUNT[drop],
+        eventMultiplier: goldMult,
+      })
+      const dropDetails = formatGoldBreakdownSublabel(dropBreakdown)
+      goldParts.push(dropBreakdown)
       rewards.push({
         id: `drop-${drop}`,
         item: 'gold',
         label: GOLD_DROP_LABEL[drop],
-        amount: GOLD_DROP_AMOUNT[drop],
-        sublabel: 'Bonus Ganimet',
+        amount: dropBreakdown.total,
+        sublabel: dropDetails ? `Bonus Ganimet · ${dropDetails}` : 'Bonus Ganimet',
         highlight: true,
+        ...(dropBreakdown.hasEventBonus ? { goldBreakdown: dropBreakdown } : {}),
       })
     } else {
       const spentDrop = spent[drop] ?? 0
@@ -195,7 +231,20 @@ export function buildBattleVictoryOutcome(params: BuildBattleVictoryOutcomeParam
   }
   if (watchReward) {
     if (watchReward.gold > 0) {
-      rewards.push({ id: 'watch-gold', item: 'gold', label: 'Nöbet Altını', amount: watchReward.gold })
+      const watchMult = watchReward.goldMultiplier ?? goldMult
+      const watchBreakdown = watchReward.baseGold !== undefined
+        ? calculateGoldEventBreakdown({ baseGold: watchReward.baseGold, eventMultiplier: watchMult })
+        : deriveGoldBreakdownFromTotal(watchReward.gold, watchMult)
+      const watchSub = formatGoldBreakdownSublabel(watchBreakdown)
+      goldParts.push(watchBreakdown)
+      rewards.push({
+        id: 'watch-gold',
+        item: 'gold',
+        label: 'Nöbet Altını',
+        amount: watchReward.gold,
+        ...(watchSub ? { sublabel: watchSub } : {}),
+        ...(watchBreakdown.hasEventBonus ? { goldBreakdown: watchBreakdown } : {}),
+      })
     }
     if (watchReward.skillShard > 0) {
       rewards.push({ id: 'watch-shard', item: 'skillShard', label: 'Beceri Parçası', amount: watchReward.skillShard })
@@ -264,6 +313,10 @@ export function buildBattleVictoryOutcome(params: BuildBattleVictoryOutcomeParam
     )
   }
 
+  const totalGoldBreakdown = goldParts.length > 0 ? aggregateGoldBreakdowns(goldParts) : null
+  const includeGoldBreakdown = totalGoldBreakdown && totalGoldBreakdown.total > 0
+    && (totalGoldBreakdown.hasEventBonus || totalGoldBreakdown.otherBonusTotal > 0)
+
   return {
     outcome: caught ? 'catch' : 'victory',
     title: title ?? (caught ? 'Yakalandı!' : 'Zafer!'),
@@ -272,6 +325,8 @@ export function buildBattleVictoryOutcome(params: BuildBattleVictoryOutcomeParam
     party,
     spentItems: buildSpentItems(initialStock, spent, drop),
     notes: combinedNotes,
+    ...(includeGoldBreakdown ? { goldBreakdown: totalGoldBreakdown } : {}),
+    ...(params.shinyOdds ? { shinyOdds: params.shinyOdds } : {}),
   }
 }
 
@@ -350,13 +405,28 @@ export function appendWatchOutcome(
     totalRounds: number
     finished: boolean
     gold: number
+    baseGold?: number
+    goldMultiplier?: number
     skillShard: number
     evoCrystal: number
   },
 ): BattleOutcomeReport {
   const extraRewards: BattleOutcomeReward[] = []
+  let watchGoldBreakdown: GoldEventBreakdown | null = null
   if (watchReward.gold > 0) {
-    extraRewards.push({ id: 'watch-gold', item: 'gold', label: 'Nöbet Altını', amount: watchReward.gold })
+    const mult = watchReward.goldMultiplier ?? report.goldBreakdown?.eventMultiplier ?? 1
+    watchGoldBreakdown = watchReward.baseGold !== undefined
+      ? calculateGoldEventBreakdown({ baseGold: watchReward.baseGold, eventMultiplier: mult })
+      : deriveGoldBreakdownFromTotal(watchReward.gold, mult)
+    const watchSub = formatGoldBreakdownSublabel(watchGoldBreakdown)
+    extraRewards.push({
+      id: 'watch-gold',
+      item: 'gold',
+      label: 'Nöbet Altını',
+      amount: watchReward.gold,
+      ...(watchSub ? { sublabel: watchSub } : {}),
+      ...(watchGoldBreakdown.hasEventBonus ? { goldBreakdown: watchGoldBreakdown } : {}),
+    })
   }
   if (watchReward.skillShard > 0) {
     extraRewards.push({ id: 'watch-shard', item: 'skillShard', label: 'Beceri Parçası', amount: watchReward.skillShard })
@@ -367,9 +437,19 @@ export function appendWatchOutcome(
   const watchNote = watchReward.finished
     ? `Fener Nöbeti tamamlandı (${watchReward.totalRounds}/${watchReward.totalRounds})`
     : `Fener Nöbeti ${watchReward.round + 1}/${watchReward.totalRounds}`
+
+  const existingGoldParts: GoldEventBreakdown[] = report.rewards
+    .filter(r => r.item === 'gold' && (r.amount ?? 0) > 0)
+    .map(r => r.goldBreakdown ?? deriveGoldBreakdownFromTotal(r.amount ?? 0, 1))
+  if (watchGoldBreakdown) existingGoldParts.push(watchGoldBreakdown)
+  const nextGoldBreakdown = existingGoldParts.length > 0 ? aggregateGoldBreakdowns(existingGoldParts) : null
+  const includeGoldBreakdown = nextGoldBreakdown && nextGoldBreakdown.total > 0
+    && (nextGoldBreakdown.hasEventBonus || nextGoldBreakdown.otherBonusTotal > 0)
+
   return {
     ...report,
     rewards: [...report.rewards, ...extraRewards],
     notes: [...report.notes, watchNote],
+    ...(includeGoldBreakdown ? { goldBreakdown: nextGoldBreakdown } : {}),
   }
 }

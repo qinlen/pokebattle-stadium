@@ -474,9 +474,15 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
                     data-move-cat={move.category}
                     title={move.category === 'Physical' ? 'Fiziksel saldırı (ATK vs DEF)' : move.category === 'Special' ? 'Özel saldırı (SPA vs SPD)' : 'Durum / destek hamlesi'}
                   >
-                    {move.category === 'Physical' ? <><Swords size={10} aria-hidden="true" />{t('battle.phy')}</> : move.category === 'Special' ? <><Sparkles size={10} aria-hidden="true" />{t('battle.spe')}</> : <><Shield size={10} aria-hidden="true" />{t('battle.sta')}</>}
+                    {move.category === 'Physical' ? (
+                      <><Swords size={11} aria-hidden="true" /><span className="cat-full">{t('battle.phyFull')}</span><span className="cat-short">{t('battle.phy')}</span></>
+                    ) : move.category === 'Special' ? (
+                      <><Sparkles size={11} aria-hidden="true" /><span className="cat-full">{t('battle.speFull')}</span><span className="cat-short">{t('battle.spe')}</span></>
+                    ) : (
+                      <><Shield size={11} aria-hidden="true" /><span className="cat-full">{t('battle.staFull')}</span><span className="cat-short">{t('battle.sta')}</span></>
+                    )}
                   </span>
-                  {move.id !== 'struggle' && <span className="move-pp" data-low={move.pp <= 3} title="Kalan kullanım hakkı">PP {move.pp}/{move.maxPp}</span>}
+                  {move.id !== 'struggle' && <span className="move-pp" data-low={move.pp <= 3} title={t('battle.ppHint')}>PP {move.pp}/{move.maxPp}</span>}
                   {accuracy && <span className="skill-accuracy" title={t('battle.accuracy')}>◎{pct(Math.round(preview.accuracy))}</span>}
                   {(shieldBreak > 0 || (showPreview && preview.opensSecondShield)) && (
                     <span className="move-shield" data-shield-break={shieldBreak}
@@ -523,15 +529,20 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
             disabled={disabled}
             data-quick-ball={quickBall.ball}
             onClick={onQuickThrowBall}
-            aria-label={`${t('battle.quickChance', { p: quickBall.chance })} [C]`}
-            title={`${t('battle.quickChance', { p: quickBall.chance })} · ${t('battle.stock', { n: quickBall.count })} [C]`}
-            className={`dock-quick-ball h-10 rounded-xl px-2.5 bg-gradient-to-r from-rose-500 to-amber-500 hover:brightness-105 text-white border border-rose-300 font-extrabold text-xs flex items-center justify-center gap-1 shadow-xs transition-all ${
+            aria-label={`${t('battle.quickChance', { p: quickBall.chance })} · ${t('battle.stock', { n: quickBall.count })} · ${t('battle.oneTurnCost')} [C]`}
+            title={`${t('battle.quickChance', { p: quickBall.chance })} · ${t('battle.stock', { n: quickBall.count })} · ${t('battle.oneTurnCost')} [C]`}
+            className={`dock-quick-ball h-10 rounded-xl px-2.5 bg-gradient-to-r from-rose-500 to-amber-500 hover:brightness-105 text-white border border-rose-300 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-xs transition-all ${
               disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
             }`}
           >
             <ItemIcon item={quickBall.ball} className="size-5 shrink-0" />
-            <span className="tabular-nums">{pct(quickBall.chance)}</span>
-            <span className="opacity-85 tabular-nums">×{quickBall.count}</span>
+            <span className="quick-ball-label">{t('battle.quickCatch')}</span>
+            <span className="quick-ball-chance tabular-nums">{pct(quickBall.chance)}</span>
+            <span className="quick-ball-sep" aria-hidden="true">·</span>
+            <span className="quick-ball-count tabular-nums">
+              {quickBall.count}
+              <em className="quick-ball-unit"> {t('battle.ballUnit')}</em>
+            </span>
             <kbd className="px-1 py-0.5 rounded bg-black/25 text-[10px] font-mono">C</kbd>
           </button>
         ) : null}

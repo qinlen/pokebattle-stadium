@@ -1538,3 +1538,115 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 ![Admin Paneli v2 · Zamanlı & Süreli Duyuru Stüdyosu — Pastel (v0.64)](devlog-assets/v0.64/admin-announcement-studio-pastel.png)
 
 ![Admin Paneli v2 · Mobil 390×844 (v0.64)](devlog-assets/v0.64/admin-v2-mobile.png)
+
+## v0.65 — Ortak oyun saati ve bulut kaydı (28.12.2026)
+
+- **Neydi → Ne oldu** — Her girişte 06.00'a dönen sayaç, sunucunun UTC zamanına bağlandı. 15 dakika gündüz ve 15 dakika gece tüm oyuncular için aynı anda ilerliyor. Haritada İstanbul saati (UTC+3) de görünüyor.
+- **Bulut kaydı** — İlk yazım onaylanmadan hesaplı macera başlamıyor. Kesilen yazımlar yeniden deneniyor. Kayıt reddi ile bağlantı hatası ayrı gösteriliyor. Önceki sürümde buluta hiç ulaşmamış bir macera için aynı cihazdaki geçerli başlangıç yedeği ve ilerleme sırayla sunucuya gönderiliyor. Sunucunun mevcut doğrulama kuralları korunuyor.
+- **Doğrulama** — v0.64 paketinde 65 saniyelik ilerlemeyle `starter_playtime_invalid` hatası tekrarlandı. v0.65 ile aynı ilerleme kurtarıldı. Chromium tablet ve masaüstü oturumlarında bağlantı kesintisi, kayıp yanıt, yeniden açma ve saat değişikliği denendi. Hesap testlerinde yerel PostgreSQL üzerinde projenin yedi SQL geçişi ve benzetilmiş kimlik servisi kullanıldı. 89 test, TypeScript, ESLint ve üretim derlemesi geçti.
+- **Yayın** — [v0.65-481ae62a](https://qinlen.github.io/) canlıda doğrulandı. İstanbul saati 09.30'da gece gündüze geçti. Tarayıcı hatası görülmedi.
+- **Görseller** — [Tablet · Pastel](devlog-assets/v0.65/tablet.png) · [Masaüstü · Cyber](devlog-assets/v0.65/desktop.png) · [Başarılı kayıt](devlog-assets/v0.65/saved.png) · [Yerel kaydı kurtarma](devlog-assets/v0.65/recovery.png) · [Canlı gündüz geçişi](devlog-assets/v0.65/live.png)
+
+## v0.66 — Takım sınırı ve inceleme nedenleri (28.12.2026)
+
+- **Neydi → Ne oldu** — Dolu takımda yumurta açılınca beşinci Pokémon oluşabiliyor, bulut kaydı `invalid_party` nedeniyle reddediliyordu. Artık yeni üye PC’ye gidiyor. Eski yerel kayıtta dördü aşan üyeler korunuyor. Yer kalmadığında işlemden önce uyarı gösteriliyor.
+- **İnceleme** — Oyuncu, kayıt yuvasında ve oyun içinde inceleme nedenini görebiliyor. Yönetim paneli aktif bayrak ile geçmiş olayları ayrı gösteriyor. Eski olaylarda reddedilen takımın boyutu tutulmadığı için yalnızca bilinen bilgiler gösteriliyor.
+- **Doğrulama** — Üç ve dört üyeli takım, dolu PC, taşan yerel kayıt, yeniden açma ve yönetici onayı denendi. [v0.66-33be496a](https://github.com/qinlen/qinlen.github.io/commit/822dbf25ce877d6f91a295629009109d25aec516) yayımlandı.
+- **Görseller** — [Yumurtadan PC’ye](devlog-assets/v0.66/egg-after.png) · [Yuva · Pastel](devlog-assets/v0.66/slot-pastel.png) · [Yuva · Cyber](devlog-assets/v0.66/slot-cyber.png) · [Bildirim · Pastel](devlog-assets/v0.66/notice-pastel.png) · [Bildirim · Cyber](devlog-assets/v0.66/notice-cyber.png) · [Yönetim · Pastel](devlog-assets/v0.66/admin-pastel.png) · [Yönetim · Cyber](devlog-assets/v0.66/admin-cyber.png)
+
+## v0.67 — Bulut kaydı ve tekrarlanan işaretlemeler (28.12.2026)
+
+- **Neydi → Ne oldu** — Kayıp yanıtlar gereksiz çakışma çıkarıyor, eski cihaz güncel kaydın üzerine yazabiliyordu. Sunucu macera kimliğini ve kayıt sürümünü kontrol ediyor. Cihaz, sunucuya ulaşmış yazımı tanıyor. Eşitlenmemiş kayıt hesap ve yuva bazında saklanıyor. Çıkış yalnızca kullanılan oturumu kapatıyor.
+- **Kayıt güvenliği** — Bulut hesabında yeni oyun önce mevcut ilerlemeyi eşitleyip yuvaları açıyor. Sunucunun onayladığı çanta ve çağırma sonuçları birlikte yerel kayda alınıyor. Çakışmada iki kopyayı da değiştirmeden menüye dönülebiliyor.
+- **İnceleme** — Aynı kayıt sürümündeki aynı hatalı veri yeniden reddediliyor, ancak yeni olay oluşturmuyor ve kaldırılan bayrağı geri getirmiyor. Farklı geçersiz değişiklikler incelenmeye devam ediyor. Yeni olaylarda takım ve PC boyutu veya küre değişimi görülebiliyor.
+- **Doğrulama** — 118 test, TypeScript, ESLint ve üretim derlemesi geçti. Chromium’da tablet görünümü, iki sekme ve iki cihaz, ağ kesintisi, kayıp yanıt, hesap değişimi, küre birleştirme, çağırma, kayıt kurtarma ve bayrak kaldırma denendi. Hesap testleri yerel PostgreSQL ve benzetilmiş kimlik servisiyle çalıştı. Yayımlanan istemcide tekrar gönderme ve kesintiden sonra çakışma çözümü de sınandı.
+- **Yayın** — [v0.67-e9c2dc55](https://github.com/qinlen/qinlen.github.io/commit/f84893937d9bd5891e5b05bc3b33e0162b847142) [oyun sayfasında](https://qinlen.github.io/) doğrulandı. 0008 ve 0009 birlikte uygulandı. Canlı kayıt işlevi testteki sürümle eşleşti ve erişim izinleri korundu.
+- **Görseller** — [Çakışma · Pastel](devlog-assets/v0.67/conflict-pastel.png) · [Çakışma · Cyber](devlog-assets/v0.67/conflict-cyber.png) · [Küre incelemesi · Pastel](devlog-assets/v0.67/admin-pastel.png) · [Küre incelemesi · Cyber](devlog-assets/v0.67/admin-cyber.png)
+
+## v0.68 — PokéBattle yönetim paneli ve hesap moderasyonu (28.12.2026)
+
+- **Neydi → Ne oldu** — Oyuncu incelemesi kayıt yuvası bayraklarıyla sınırlıydı. Artık 12 sayfada oyuncu ve eğitmen aranabiliyor, takım ve PC kutusu incelenebiliyor. Yetkililer gerekçeli yasak koyabiliyor, yasağı kaldırabiliyor ve ekip notu bırakabiliyor.
+- **Ortak tasarım** — [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/accessibility) temel alındı. Ana kontroller 44 px, sayfa başlıkları 22–30 px, gövde yazısı 15 px. Klavye odağı görünür. Grafikler çizgi biçimiyle ayrılıyor ve tablo olarak da okunabiliyor. [Fluent 2](https://fluent2.microsoft.design/layout) ve [Atlassian](https://atlassian.design/foundations/spacing/) doğrultusunda tek boşluk ölçeği 4, 8, 12, 16, 20, 24 ve 32 px.
+- **Yerleşim** — [Material 3](https://m3.material.io/foundations/layout/canonical-layouts), [Carbon](https://carbondesignsystem.com/components/data-table/usage/) ve [Ant Design](https://ant.design/docs/spec/data-display/) ilkeleri panelin yerleşimine uyarlandı. 1200 px ve altında menü açılır, 840 px ve altında özet dört sütundan ikiye iner ve oyuncu satırları kartlara dönüşür. Tablolar başlıklarını, filtrelerini ve sayfalamayı korur.
+- **Yetkiler** — Moderatör en çok 7 günlük yasak koyabilir ve bu sınır içindeki yasakları kaldırabilir. Yönetici ayrıca 30 günlük veya süresiz yasak, hediye ve duyuru işlemlerini yönetir. Yetki değişikliği ve eski telemetri temizliği üst yöneticiye aittir. Hesap yasağı çevrimiçi oyunu kapsar. Yuva incelemesi ayrı tutulur.
+- **Canlı veritabanı** — Önceki işlevler yedeklendi. Geçiş ve geri alma ayrı PostgreSQL ortamında sınandı. `0010_admin_moderation.sql` canlı Supabase projesine uygulandı. 35 işlev, 7 erişim kuralı ve anonim erişimin reddi doğrulandı. Canlı oyuncuların rolleri ve kayıtları değiştirilmedi.
+- **Doğrulama** — Üretim derlemesi, TypeScript, ESLint ve ilgili 20 test geçti. 320–1920 px arasında 11 genişlikte sayfalar ve iletişim kutuları kontrol edildi. Yetki sınırları, yasak süresi, açık oturum, son satırın kaldırılması, kayıt bütünlüğü, duyuru zamanlaması ve dışa aktarma ayrı test hesaplarıyla denendi.
+- **Genel bakış** — Tarayıcı görüntülerindeki toplu sayılar canlı oyundan, oturum ise yerel test ortamından alındı. [Pastel](devlog-assets/v0.68/genel-bakis-pastel.png) · [Cyber](devlog-assets/v0.68/genel-bakis-cyber.png) · [Tablet](devlog-assets/v0.68/tablet.png) · [Telefon](devlog-assets/v0.68/mobil-cyber.png)
+- **Test hesapları** — [Oyuncular](devlog-assets/v0.68/oyuncular.png) · [Karakter inceleme](devlog-assets/v0.68/oyuncu-inceleme.png) · [Pokémon ayrıntıları](devlog-assets/v0.68/pokemon-detay.png) · [Yasak onayı](devlog-assets/v0.68/yasak-onayi.png) · [Mobil moderasyon](devlog-assets/v0.68/mobil-moderasyon.png)
+
+## v0.69 — Yeni arayüz ve canlı etkinlikler yayını (28.12.2026)
+
+- **Neydi → Ne oldu** — Canlıdaki `2x Shiny Yakalama Etkinliği Başlıyor!` duyurusu yalnızca metin duyurusu (`event_kind='none'`, `event_multiplier=1`) olarak duruyordu. Yeni arayüz ve canlı etkinlik altyapısı (`v0.69-4ef989f8`) canlı oyun sitesinde yayımlandı ve mevcut metin ile başlangıç/bitiş tarihleri korunarak **Shiny ×2** bonusu bu duyuruya bağlandı.
+- **Canlı etkinlik durumu** — Supabase (`pnviwvtxjaywboyfodxl`) üzerinde `0011_live_events.sql` geçişi ve RPC izinleri doğrulandı. `3f40d758-e02a-4baf-8056-d20eeeec87b0` duyurusuna yalnızca `event_kind='shiny'` ve `event_multiplier=2` bağlandı (`starts_at: 2026-12-28T13:19:45.636Z`, `ends_at: 2026-12-31T21:00:00Z`, içerik özeti değişmedi). Mevcut **Altın ×2** duyurusu (`a6f5738c-97a4-4164-b561-540df6c70124`, `14:48:20Z`–`15:48:20Z`) tüm ayarları ve süresiyle birebir korundu. `private.event_rate('shiny') = 2` ve `private.event_rate('gold') = 2` eşzamanlı aktif.
+- **Yayın ve doğrulama** — [v0.69-4ef989f8](https://github.com/qinlen/qinlen.github.io/commit/2a45cbb2cfc626d0dd036b5288a954a8dac7510e) (`codeHash: bd8b3bc232448206`) [canlı sitede](https://qinlen.github.io/) doğrulandı; önceki sürüm (`v0.67`) varlıkları (`index-CeDKVlwr.js`, HTTP 200) korundu. Canlı tarayıcı testinde (Pastel, Cyber, Mobil 390×844 ve harita içi) `0` konsol/sayfa hatası, `0 px` taşma, iki aktif duyuru kartı ve harita Sürü Akını'nda `×6 Shiny` çarpanı doğrulandı.
+- **Görseller** — [Giriş · Pastel](devlog-assets/v0.69/live-title-pastel.png) · [Giriş · Cyber](devlog-assets/v0.69/live-title-cyber.png) · [Giriş · Duyurular](devlog-assets/v0.69/live-title-events-expanded.png) · [Giriş · Mobil](devlog-assets/v0.69/live-title-mobile.png) · [Harita · Altın ×2](devlog-assets/v0.69/live-ingame-gold.png) · [Harita · Shiny ×2](devlog-assets/v0.69/live-ingame-shiny.png)
+
+## v0.70 — Harita performansı ve katman optimizasyonu (28.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* Harita görünümünde durgun halde bile `MapPier` SVG şamandıra animasyonu saniyede ~81 tam yerleşim (`Layout`), `TrainerNpc` `lookAround` animasyonu (`background-position-y`) her karede ana iş parçacığında boyama (`Paint`), gündüzleri `opacity: 0` olarak kalan gece ışık/kıvılcım ve `.map-rustle` katmanları 323 compositor katmanı (~207 MB GPU yüzeyi), `MapWater` her karede `2112×2112` (17 MB) tam tuval temizleme/çizim, `MapGate` piksel başına kapanış çağrısı ve `TileGround` senkron `finishGround` donma piki oluşturuyordu; ayrıca `Daylight`/`MapScreen`/`OverworldMapView` zamanlayıcıları her saniye tüm uygulamayı ve haritayı yeniden render ediyordu.
+  - *Ne oldu:* Görünür efekt, animasyon, çözünürlük, oynanış ve mekaniklerden ödün vermeden: şamandıra GPU-composited HTML katmanına alındı (`Layout` ~81/s → 1–2/s); NPC etrafa bakış animasyonu periyodik `data-glancing` özniteliğine taşındı (`Paint` 239,7 → 8,0 ms); gündüz gizli gece/parıltı/dalga katmanları ve ekran dışı animasyonlar durduruldu (compositor katmanları `verdant-meadow`'da 323 → 176, `azure-coast`'ta 271 → 152, `crimson-caldera`'da 312 → 153); `MapWater` sıvı sınırlayıcı kutusuna, kirli dikdörtgen temizlemeye ve su bloğu elemesine geçirildi; `materials.ts` doğrudan `setTransform` ve `weather.ts` ekran dışı yağmur/parçacık elemesi eklendi; `MapGate` satır içi girdap + önceden çizilmiş ışık dokusuyla hızlandırıldı; `TileGround` artımlı `finishGround` ve hızlı piksel döngüsüne alındı; `DaylightClock` yerel 1 sn saatle ayrıştırılıp `MapScreen`/`OverworldMapView`/`MapStage` gereksiz yeniden render ve kare içi DOM yazımları azaltıldı.
+- **Önemli notlar:**
+  - Masaüstü Chromium vekil ölçümü (`1100×720`, `DPR=2`, `hasTouch: true`, Ryzen 5 5600 / RTX 3060, `1×` ve `4×` CPU kısıtlama): `1×` yürüyüşte `57,8 → 119,3 FPS` (`>16,7 ms` kare oranı `%59,2 → %1,9`), gece yoğun yağmur yürüyüşünde `63,9 → 117,3 FPS`, `4×` vekilinde tüm senaryolarda `%26,8`–`%109,5` artış görüldü. Bu sayılar yalnızca masaüstü/emülasyon vekilidir; Huawei MatePad 11.5 cihazında gerçek doğrulama gerektirir.
+  - Doğrulama: `npm run check` (`tsc --noEmit`, `eslint .`, 81 test dosyası / 903 test), `npm run build`, `node scripts/validateLayouts.mjs` (6/6) ve tarayıcı hareket/çarpışma/etkileşim/saat regresyon testi hatasız geçti. Mevcut kayıt şeması ve çalışma ağacındaki diğer değişiklikler korundu.
+- **Görseller:**
+
+![Verdant Meadow · Gündüz (Pastel) — v0.70](devlog-assets/v0.70/meadow-day-pastel.png)
+
+![Verdant Meadow · Gündüz (Cyber) — v0.70](devlog-assets/v0.70/meadow-day-cyber.png)
+
+![Azure Coral Coast · Gece & Yağmur (Cyber) — v0.70](devlog-assets/v0.70/coast-night-cyber.png)
+
+![Crimson Magma Caldera · Gece & Lav/İskele (Cyber) — v0.70](devlog-assets/v0.70/caldera-night-cyber.png)
+
+## v0.71 — UX netliği, duyuru kapsamı, menü açıklamaları ve okunurluk iyileştirmeleri (28.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* (1) Savaşta hızlı top düğmesi yalnız `%.. ×adet` gösteriyordu; (2) misafir kaydının yerel ve sıralama dışı olduğu yalnız düğme altındaki küçük/soluk notta duruyordu; (3) durum rozetlerinde doğrudan açıklama ipucu yoktu ve hamle kartındaki kategori (`Fiz`/`Özl`/`Drm`, `9.5px`) ile `PP` (`11px`) yazıları küçük ve sabit pikseldi; (4) menüde `PC Kutusu`, `Apex Kulesi` (`BP`) ve `İpuçları` gibi terimlerin kısa açıklaması yoktu; (5) giriş kapağındaki duyuru çağrısı kalan süreyi ve detay yönlendirmesini, haritadaki duyuru şeridi ise kapsamı/detay etiketini ve kapatınca geri açma yolunu net göstermiyordu; (6) `İlk Adımlar` pasifti ve üstteki `QuestTracker` ile rol ilişkisi belirtilmiyordu; (7) birçok ikincil metin sabit `px` olduğu için `Büyük yazı` (`19px` kök) ayarından etkilenmiyordu.
+  - *Ne oldu:* Hızlı top düğmesi masaüstünde `Yakala %.. · N adet [C]` biçimine (dar ekranda kompakt kalarak) geçirildi ve `1 tur harcar` ipucu eklendi; misafir düğmesine `Yerel · Sıralama dışı` rozeti, altına yüksek kontrastlı bilgi kutusu ve harita üst çubuğuna belirgin `Misafir` rozeti eklendi; durum rozetlerine yetenek duyarlı (`guts` dahil) açıklama `title`’ı, hamle kartlarına masaüstünde tam kategori etiketi (`Fiziksel`/`Özel`/`Durum`) ve büyütülmüş `PP` okunurluğu getirildi; menü ve `PC Kutusu` başlığına kısa Türkçe/İngilizce alt açıklamalar eklendi; kapak hero duyuru çağrısı kalan süre + `+N duyuru` + `Detayları gör` ile güçlendirildi, kapak ve harita duyuru detaylarına `announcementScopeLabel` kapsam etiketi ve menüye `Aktif Duyurular` geri açma satırı eklendi; `İlk Adımlar` etkileşimli adımlara + `Sıradaki` vurgusuna, `QuestTracker` ise `Hikâye` / `Görev` rol rozetine kavuşturuldu; kritik ikincil metinler `rem` tabanına taşınarak `Büyük yazı` moduyla uyumlu hâle getirildi.
+- **Önemli notlar:**
+  - Mevcut oyun mekanikleri, Gold/Shiny ödül ve olasılık hesapları, etkinlik işlevleri, MatePad harita performans optimizasyonları (`v0.70`) ve kayıt şeması korundu.
+  - Doğrulama: `npm run check` (`tsc --noEmit`, `eslint .`, 81 test dosyası / 904 test), `npm run build` ve yerel Chromium (Playwright) akış kontrolleri (giriş/misafir, duyurular, harita, menü, PC Kutusu, vahşi savaş turu; Pastel + Cyber; Normal + Büyük yazı; 1440×900, 1366×768 ve 390×844) `0` hata ve `0 px` yatay taşmayla geçti. Gerçek kullanıcı testi bu turda yapılmadı; iyileştirmeler teknik/görsel doğrulamaya dayanır.
+- **Görseller:**
+
+![Giriş Ekranı · Misafir Uyarısı & Duyuru Çağrısı (Pastel) — v0.71](devlog-assets/v0.71/title-pastel.png)
+
+![Giriş Ekranı · Misafir Uyarısı & Duyuru Çağrısı (Cyber) — v0.71](devlog-assets/v0.71/title-cyber.png)
+
+![Harita · Duyuru Kapsamı, İlk Adımlar & Görev Rolü (Pastel) — v0.71](devlog-assets/v0.71/map-pastel.png)
+
+![Harita · Menü Alt Açıklamaları & Aktif Duyurular (Pastel) — v0.71](devlog-assets/v0.71/menu-pastel.png)
+
+![Harita · Cyber + Büyük Yazı (19px) — v0.71](devlog-assets/v0.71/map-cyber-large.png)
+
+![Savaş · Hızlı Top, Tam Kategori & PP Okunurluğu (Pastel) — v0.71](devlog-assets/v0.71/battle-pastel.png)
+
+![Savaş · Cyber + Büyük Yazı (19px) — v0.71](devlog-assets/v0.71/battle-cyber-large.png)
+
+## v0.72 — Etkinlik geçişleri, sade zafer ekranı, sakin kaçış ve Obsidian Mines görsel cilası (28.12.2026)
+
+- **Neydi → Ne oldu:**
+  - *Neydi:* (1) Zafer ekranında altın ödülü hem çipte kırılımlı alt metinle hem altta "Altın ×2 · Toplama dahil" şeridiyle tekrarlanıyor, Shiny etkinliği ise `1/4096 → 1/2048 (%0,049)` gibi ayrıntılı olasılık metniyle gösteriliyordu; (2) ana sayfa hero duyuru çağrısı tüm bonusları tek etikette birleştirip yalnızca tek bir kalan süre gösteriyordu, 3 hedef kartı sürekli tam paragraf göstererek duyuruları aşağı itiyordu; (3) haritadaki etkinlik bilgi ekranı yalın bir metin kutusuydu ve özeti kapatan oyuncu için üst menüde doğrudan güncel boost simgesi yoktu; (4) savaştan kaçışta `paintFlee` büyük mavi `Veil.mist` dalgaları ve 104 uçuşan parçacık çiziyor, haritada `.interact-hint` belirip kayboldukça `.field-status` yukarı-aşağı 54 px zıplıyor ve dönüş/eşya mesajları uzuyordu; (5) Obsidian Crystal Mines’ta `weather.ts` gece bile hızlı ve opak turuncu/bej `Veil.dust` katmanı ve yaprak/çizgi parçacıkları çiziyor, `TileGround.tsx` ise `putImageData` 48×48 karo sınırında kesilen `tile === 'c'` blend yarıçapı, `rock` `else tone -= 31` eteği ve komşu köşede sönümlenmeyen `above`/`left` gölgeleri yüzünden taş ve kristaller çevresinde kare/dikdörtgen koyu artefaktlar üretiyordu.
+  - *Ne oldu:* (1) `BattleOutcomeSummary.tsx` toplam altını coin görseli (`ItemIcon`) ile tek kez gösterir hâle getirildi; etkinlikle güçlendirilmişse yanında hareketli SVG çift ok (`BoostArrowIcon`) + `×2`/`×4` rozeti yer alır, "Toplama dahil" tekrarı ve ayrıntılı `1/2048` oranı kaldırılarak temiz `Shiny ×2` etkinlik rozeti bırakıldı, etkinlik yokken yalın görünüm korundu. (2) `TitleScreen.tsx` aktif Altın ve Shiny etkinlikleri arasında hafif geçiş yapan (üzerine gelince/odaklanınca duraklayan, `prefers-reduced-motion` uyumlu) ve her etkinliğin kendi gerçek kalan süresini Detaylar’a tıklamadan gösteren etkinlik alanına kavuştu; tek, sıfır ve süresi dolan etkinlik durumları ele alındı. 3 hedef kartı (`Pokédex`, `Altı rozet`, `Pokémon çağır`) erişilebilir `<details>` yapısıyla sıkıştırılarak yararlı bilgi silinmeden duyuru önceliği yükseltildi. (3) `LiveOpsBar.tsx` harita etkinlik bilgi paneli çoklu etkinlik sekmeleri, ilerleme çubuğu ve kapsam etiketiyle yenilendi; `OverworldMapView.tsx` üst menüsüne güncel aktif boosta göre (`gold`, `shiny`, `both` veya genel duyuru) dinamik ikonlu Boosted giriş düğmesi eklendi. (4) `flee.ts` kısa kenar vinyeti, hafif adım tozu ve ince yatay çekilme çizgileriyle sakinleştirildi (`560 ms`); `Exploration.css` içinde `.field-status` sabit alt çapaya (`bottom: 58px`, joystick ile `152px`) alınarak `.interact-hint` gelip gittiğinde 0 px kayma sağlandı ve `compactBattleReceipt` ile dönüş/eşya bildirimleri özlü hâle getirildi. (5) `weather.ts` içinde maden rüzgârı gece serin/hafif mağara hava akımı ve yavaş kristal tozlarına dönüştürüldü (~%70 daha az parçacık); `TileGround.tsx` içinde `c` kristal zemini, `R` kaya taban eteği ve `above`/`left` gölgeleri komşu farkındalıklı yumuşak `smoothstep` geçişiyle karo sınırında sıfıra indirildi.
+- **Önemli notlar:**
+  - Ödül hesapları, Shiny RNG, kayıt şeması ve önceki v0.65–v0.71 (bulut kayıt, moderasyon, canlı etkinlikler, MatePad performans, UX netliği) çalışmaları aynen korundu.
+  - Doğrulama: `npm run check` (`tsc --noEmit`, `eslint .`, 81 test dosyası / 904 test), `npm run build`, `node scripts/validateLayouts.mjs` (6/6) ve üretim derlemesi üzerinde Playwright doğrulaması (ana sayfa çoklu/tek/sıfır/süresi dolan etkinlik & mobil, harita etkinlik paneli & kapatıp üst menü Boosted simgesinden yeniden açma, etkinlikli/etkinliksiz zafer, kaçış geçişi & 0 px zıplamasız toast, Obsidian Crystal Mines gündüz/gece/tablet 1024×768, Pastel + Cyber) `0` sayfa hatası ve `0 px` yatay taşmayla geçti.
+- **Görseller:**
+
+![Ana Sayfa · Çoklu Etkinlik Geçişi & Sıkıştırılmış Hedef Kartları (Pastel) — v0.72](devlog-assets/v0.72/title-events-pastel.png)
+
+![Ana Sayfa · Çoklu Etkinlik Geçişi & Sıkıştırılmış Hedef Kartları (Cyber) — v0.72](devlog-assets/v0.72/title-events-cyber.png)
+
+![Harita · Yenilenmiş Etkinlik Bilgi Ekranı & Üst Menü Boosted Girişi (Pastel) — v0.72](devlog-assets/v0.72/map-event-panel-pastel.png)
+
+![Zafer Ekranı · Tek Toplam Altın + Boosted Oku & Sade Shiny ×2 (Pastel) — v0.72](devlog-assets/v0.72/victory-events-pastel.png)
+
+![Zafer Ekranı · Etkinliksiz Yalın Durum (Cyber) — v0.72](devlog-assets/v0.72/victory-plain-cyber.png)
+
+![Harita · Sakin Kaçış Geçişi (Pastel) — v0.72](devlog-assets/v0.72/flee-transition-pastel.png)
+
+![Harita · Sabit Yerleşimli Özlü Bildirim & Etkileşim İpucu (Pastel) — v0.72](devlog-assets/v0.72/map-toast-stable.png)
+
+![Obsidian Crystal Mines · Gündüz, Yumuşak Kaya/Kristal Gölgeleri (Pastel) — v0.72](devlog-assets/v0.72/mines-day-pastel.png)
+
+![Obsidian Crystal Mines · Gece & Tablet 1024×768 Doğal Mağara Atmosferi (Cyber) — v0.72](devlog-assets/v0.72/mines-night-tablet.png)

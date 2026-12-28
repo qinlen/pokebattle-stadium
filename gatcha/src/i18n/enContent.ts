@@ -109,5 +109,5 @@ export const CLOUD_STATUS_KEY: Record<CloudSyncStatus, TranslationKey> = {
   saved: 'common.saved',
   offline: 'common.offline',
   conflict: 'common.conflict',
-  error: 'common.offline',
+  error: 'cloud.saveFailed',
 }

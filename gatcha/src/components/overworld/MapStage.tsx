@@ -184,6 +184,18 @@ const follow = (pos: number, count: number, unit: 'cqw' | 'cqh') =>
 const camera = (region: WorldRegion, { x, y }: GridPoint) =>
   `translate3d(${follow(x, region.width, 'cqw')}, ${follow(y, region.height, 'cqh')}, 0)`
 
+function cameraPx(region: WorldRegion, { x, y }: GridPoint, vw: number, vh: number) {
+  if (vw <= 0 || vh <= 0) return camera(region, { x, y })
+  const tile = Math.max(vw / 12, vh / 9, 58)
+  const mapW = tile * region.width
+  const mapH = tile * region.height
+  const minX = Math.min(0, vw - mapW - tile * .95)
+  const tx = Math.max(minX, Math.min(0, vw * .5 - ((x + .5) / region.width) * mapW))
+  const minY = Math.min(0, vh - mapH)
+  const ty = Math.max(minY, Math.min(0, vh * .5 - ((y + .5) / region.height) * mapH))
+  return `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0)`
+}
+
 const inactive: React.RefObject<MapStride> = { current: null }
 
 function useVisibleTiles(region: WorldRegion, playerPos: GridPoint, overview: boolean) {
@@ -211,7 +223,7 @@ function centerWave(wave: HTMLElement, target: HTMLElement) {
   wave.style.top = rect.top + rect.height * .48 - viewport.top + 'px'
 }
 
-export const MapStage: React.FC<MapStageProps> = ({
+export const MapStage: React.FC<MapStageProps> = React.memo(({
   covered,
   region,
   period,
@@ -250,6 +262,7 @@ export const MapStage: React.FC<MapStageProps> = ({
   const gather = lang === 'en' ? 'Harvest' : 'Topla'
   const collect = lang === 'en' ? 'Collect' : 'Al'
   const stageRef = useRef<HTMLDivElement>(null)
+  const viewportSize = useRef({ w: 0, h: 0 })
   const waveRef = useRef<HTMLSpanElement>(null)
   const waveAnimation = useRef<Animation | null>(null)
   const heroRef = useRef<HTMLDivElement>(null)
@@ -313,15 +326,21 @@ export const MapStage: React.FC<MapStageProps> = ({
     return () => window.removeEventListener('keydown', onKey)
   }, [isDebugEnabled])
 
+  const nightActive = (tint?.nightAmount ?? 0) > 0
+
   useEffect(() => {
-    const stage = stageRef.current
-    if (!stage) return
-    const observer = new IntersectionObserver(entries => {
-      for (const entry of entries) entry.target.toggleAttribute('data-offscreen', !entry.isIntersecting)
-    }, { root: stage.parentElement, rootMargin: '120px' })
-    stage.parentElement!.querySelectorAll('.terrain-props > div, .map-blades, .lodge-flue').forEach(node => observer.observe(node))
-    return () => observer.disconnect()
-  }, [region, visible, buffer, prepared])
+    const win = stageRef.current?.parentElement
+    if (!win) return
+    const syncSize = () => {
+      viewportSize.current.w = win.clientWidth
+      viewportSize.current.h = win.clientHeight
+      stride.current.draw?.()
+    }
+    syncSize()
+    const ro = new ResizeObserver(syncSize)
+    ro.observe(win)
+    return () => ro.disconnect()
+  }, [region.id, stride])
 
   useLayoutEffect(() => {
     if (!contact || prefersReducedMotion()) return
@@ -388,6 +407,18 @@ export const MapStage: React.FC<MapStageProps> = ({
 
   const [ambientActors, setAmbientActors] = useState<AmbientActor[]>([])
   const ambientSpecies = useMemo(() => ambientSpeciesFor(region, period), [region, period])
+
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage) return
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) entry.target.toggleAttribute('data-offscreen', !entry.isIntersecting)
+    }, { root: stage.parentElement, rootMargin: '48px' })
+    stage.parentElement!
+      .querySelectorAll('.terrain-props > div, .map-blades, .lodge-flue, .map-shrine, .map-creature:not(.partner), .resident, .map-glint, .field-fishing, .field-berry, .field-loot, .night-sparks i')
+      .forEach(node => observer.observe(node))
+    return () => observer.disconnect()
+  }, [region, visible, buffer, prepared, nightActive, ambientActors.length])
 
   // Seed initial ambient wild Pokémon when region changes
   useEffect(() => {
@@ -610,7 +641,10 @@ export const MapStage: React.FC<MapStageProps> = ({
     const warp = stage.querySelector<HTMLElement>('.map-gate')
     const offset = gatePos ? gateAt(region, gatePos.x, gatePos.y).offset : 0
     const back = stage.querySelector<HTMLElement>('.field-back-portal')
-    if (reduced) waveAnimation.current?.cancel()
+    if (reduced) {
+      waveAnimation.current?.cancel()
+      if (waveRef.current) waveRef.current.style.display = ''
+    }
     const energize = (el: HTMLElement | null, point: GridPoint | undefined, actor: GridPoint) => {
       if (!el || !point) return 0
       const distance = Math.hypot(point.x - actor.x, point.y - actor.y)
@@ -626,14 +660,18 @@ export const MapStage: React.FC<MapStageProps> = ({
       if (Math.max(Math.abs(point.x - actor.x), Math.abs(point.y - actor.y)) < .66 &&
           wave && waveAnimation.current?.playState !== 'running' &&
           distance < Math.hypot(point.x - previous.x, point.y - previous.y)) {
+        wave.style.display = 'block'
         centerWave(wave, el)
         wave.style.color = el === warp ? gateLight[region.order - 1] : '#4bfcd1'
-        waveAnimation.current = wave.animate([
+        const anim = wave.animate([
           { transform: 'scale(.08,.65)', opacity: 0 },
           { transform: 'scale(.31,.91)', opacity: .88, offset: .19 },
           { transform: 'scale(1,.64)', opacity: .46, offset: .55 },
           { transform: 'scale(1.63,.39)', opacity: 0 },
         ], { duration: 540, easing: 'ease-out' })
+        anim.onfinish = () => { wave.style.display = '' }
+        anim.oncancel = () => { wave.style.display = '' }
+        waveAnimation.current = anim
       }
       const value = power.toFixed(2)
       if (el.style.getPropertyValue('--pull') !== value) el.style.setProperty('--pull', value)
@@ -644,18 +682,35 @@ export const MapStage: React.FC<MapStageProps> = ({
     let last = performance.now()
     let previous = motion.position
     let lastFrame = -1
+    let lastHeroZ = ''
+    let lastHeroPull = ''
+    let lastLean = ''
+    let lastPartnerZ = ''
+    let lastFace = ''
+    let lastHop = ''
+    let lastBank = ''
+    let lastDrift = ''
     const draw = () => {
       const { position, travelled } = motion
       const { x, y } = position
       const entry = energize(warp, gatePos, position)
       const pull = Math.max(entry, energize(back, backPortal, position))
-      if (pull) hero.style.setProperty('--pull', pull.toFixed(2))
-      else if (hero.style.getPropertyValue('--pull')) hero.style.removeProperty('--pull')
+      const pullVal = pull ? pull.toFixed(2) : ''
+      if (pullVal !== lastHeroPull) {
+        lastHeroPull = pullVal
+        if (pullVal) hero.style.setProperty('--pull', pullVal)
+        else hero.style.removeProperty('--pull')
+      }
       hero.style.transform = translate(x + offset * entry, footY(region, position))
-      hero.style.zIndex = String(31 + Math.floor(y + .5) * 2)
+      const heroZ = String(31 + Math.floor(y + .5) * 2)
+      if (heroZ !== lastHeroZ) {
+        lastHeroZ = heroZ
+        hero.style.zIndex = heroZ
+      }
       if (motion.pin) motion.pin.style.transform = translate(x, y)
       if (!overview) {
-        stage.style.transform = camera(region, position)
+        const { w: vw, h: vh } = viewportSize.current
+        stage.style.transform = cameraPx(region, position, vw, vh)
         if (motion.moving) motion.updateAtmosphere?.()
       }
       const now = performance.now()
@@ -683,8 +738,11 @@ export const MapStage: React.FC<MapStageProps> = ({
       if (!active || distance) {
         const dx = distance ? lateral / distance : 0
         const dy = distance ? vertical / distance : 0
-        const lean = active ? dx * (isRunning ? 5 : 2) : 0
-        hero.style.setProperty('--lean', lean + 'deg')
+        const lean = active ? (dx * (isRunning ? 5 : 2)).toFixed(2) + 'deg' : '0deg'
+        if (lean !== lastLean) {
+          lastLean = lean
+          hero.style.setProperty('--lean', lean)
+        }
         if (contact && terrain) {
           soundEngine.playFootstep(terrain)
           if (!reduced && printsRef.current) {
@@ -727,22 +785,44 @@ export const MapStage: React.FC<MapStageProps> = ({
       motion.updateCanopy?.()
       if (partner) {
         partner.style.transform = translate(followPoint.x, footY(region, followPoint))
-        partner.style.zIndex = String(30 + Math.round(followPoint.y) * 2)
+        const partnerZ = String(30 + Math.round(followPoint.y) * 2)
+        if (partnerZ !== lastPartnerZ) {
+          lastPartnerZ = partnerZ
+          partner.style.zIndex = partnerZ
+        }
         const walking = motion.moving || target - behind > .01
         const dx = walking ? b.x - a.x : x - followPoint.x
         const dy = walking ? b.y - a.y : y - followPoint.y
         const back = dy < -Math.abs(dx) * .85
         const view = back ? 'back' : 'front'
         if (partner.dataset.view !== view) partner.dataset.view = view
-        if (Math.abs(dx) > .001) partner.style.setProperty('--face', (dx > 0) !== back ? '-1' : '1')
+        if (Math.abs(dx) > .001) {
+          const face = (dx > 0) !== back ? '-1' : '1'
+          if (face !== lastFace) {
+            lastFace = face
+            partner.style.setProperty('--face', face)
+          }
+        }
         const phase = behind * Math.PI * (gait === 'bound' ? 1.6 : 2.3)
         const beat = walking && !reduced ? Math.sin(phase) : 0
         const jump = gait === 'bound' ? Math.max(0, beat) * (isRunning ? 25 : 17)
           : gait === 'trot' ? Math.abs(beat) * (isRunning ? 9 : 5) : 0
-        partner.style.setProperty('--hop', -jump + '%')
+        const hopVal = (-jump).toFixed(1) + '%'
+        if (hopVal !== lastHop) {
+          lastHop = hopVal
+          partner.style.setProperty('--hop', hopVal)
+        }
         const bank = gait === 'fly' ? Math.max(-8, Math.min(8, -dx * 45)) : beat * (gait === 'glide' ? 7 : 3)
-        partner.style.setProperty('--bank', (walking ? bank : 0) + 'deg')
-        partner.style.setProperty('--drift', (gait === 'glide' ? beat * 8 : 0) + '%')
+        const bankVal = (walking ? bank : 0).toFixed(1) + 'deg'
+        if (bankVal !== lastBank) {
+          lastBank = bankVal
+          partner.style.setProperty('--bank', bankVal)
+        }
+        const driftVal = (gait === 'glide' ? beat * 8 : 0).toFixed(1) + '%'
+        if (driftVal !== lastDrift) {
+          lastDrift = driftVal
+          partner.style.setProperty('--drift', driftVal)
+        }
         if (!motion.moving && target - behind > .001 && !settling) {
           settling = requestAnimationFrame(() => { settling = 0; draw() })
         }
@@ -1083,6 +1163,7 @@ export const MapStage: React.FC<MapStageProps> = ({
         aria-hidden="true"
         data-map-tint={tint?.color ?? '#ffffff'}
         data-map-tint-opacity={tint?.opacity ?? 0}
+        data-tint-idle={((tint?.opacity ?? 0) * (tint?.twilight ?? 0)) <= 0 ? 'true' : undefined}
         style={{ backgroundColor: tint?.color, opacity: (tint?.opacity ?? 0) * (tint?.twilight ?? 0) }}
       />
       {regionBanner && (
@@ -1097,4 +1178,4 @@ export const MapStage: React.FC<MapStageProps> = ({
       <div className="pointer-events-none absolute inset-0 z-[100]">{children}</div>
     </div>
   )
-}
+})

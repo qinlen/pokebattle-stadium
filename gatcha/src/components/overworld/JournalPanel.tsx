@@ -1,3 +1,4 @@
+import { useEventRates } from '../../services/useLiveBulletin'
 import { Altar } from '../AdventureArt'
 import { ItemIcon } from '../ItemIcon'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -10,7 +11,7 @@ import { QuestStatus } from './QuestStatus'
 import { activeSides, charged, chargeOf, goalProgress, goalsOf, nextScene, quests, questStatus, reward, SHRINE_TILES, SHRINE_WINS,
   SIDE_LIMIT, type Journal, type JournalCommand, type Quest } from '../../utils/adventure'
 import {
-  ROADMAP_MILESTONES,
+  ROADMAP_MILESTONES, milestoneReward,
   regionRoadmapSteps,
   trainerRankFor,
   type RoadmapSnapshot,
@@ -59,6 +60,7 @@ export function JournalPanel({
   onClose: () => void
 }) {
   const pages = useRef<HTMLDivElement>(null)
+  const { gold } = useEventRates()
   const [tab, setTab] = useState(() => {
     if (!focusId) return 0
     if (journal.entries[focusId]?.finished) return 1
@@ -94,7 +96,7 @@ export function JournalPanel({
   ] as const
   const activeKey = tabs[tab]?.key ?? 'quests'
   const act = (q: Quest, type: 'claim' | 'decline') => {
-    setNotice(onJournal({ type, id: q.id }) ? type === 'claim' ? 'Ödül alındı · ' + q.title + ' · ' + reward(q).label : 'Yan görev bırakıldı.' : 'İşlem kaydedilemedi.')
+    setNotice(onJournal({ type, id: q.id }) ? type === 'claim' ? 'Ödül alındı · ' + q.title + ' · ' + reward(q, gold).label : 'Yan görev bırakıldı.' : 'İşlem kaydedilemedi.')
     setCancelId('')
   }
   const track = (id?: string | null) => {
@@ -122,7 +124,7 @@ export function JournalPanel({
     const category = main ? 'Ana görev' : personal ? 'Yoldaş' : 'Yan görev'
     const archetype = !main && !personal ? questArchetype(q.goals) : null
     const pinned = journal.tracked === q.id
-    const prize = reward(q)
+    const prize = reward(q, gold)
     const where = <small><MapPin size={13}/> {person.name} · {r.name}</small>
     if (activeKey === 'archive' && entry) return <details className="quest-page" key={q.id}>
       <summary>{q.title} <QuestStatus state={entry.claimed ? 'claimed' : 'reward'}/></summary>
@@ -289,7 +291,7 @@ export function JournalPanel({
                       </div>
                       <progress max={ms.target} value={Math.min(currentVal, ms.target)} aria-label={ms.title} />
                       <div className="roadmap-milestone-foot">
-                        <small>{ms.reward.label}</small>
+                        <small>{milestoneReward(ms.reward, gold).label}</small>
                         {claimed ? (
                           <span className="roadmap-done-tag"><Check size={13} /> Alındı</span>
                         ) : readyToClaim && onClaimMilestone ? (
@@ -298,7 +300,7 @@ export function JournalPanel({
                             className="quest-primary"
                             data-milestone-claim={ms.id}
                             onClick={() => {
-                              setNotice(onClaimMilestone(ms.id) ? `Ödül alındı · ${ms.title} · ${ms.reward.label}` : 'Ödül alınamadı.')
+                              setNotice(onClaimMilestone(ms.id) ? `Ödül alındı · ${ms.title} · ${milestoneReward(ms.reward, gold).label}` : 'Ödül alınamadı.')
                             }}
                           >
                             Ödülü al
@@ -330,7 +332,7 @@ export function JournalPanel({
           <h4>{region.name}</h4>
           {journal.entries[mission.id]?.finished
             ? <article className="quest-page"><QuestStatus state={journal.entries[mission.id].claimed ? 'claimed' : 'reward'}/><h3>{mission.title}</h3><p>{mission.closing}</p>
-              {!journal.entries[mission.id].claimed && <button className="quest-primary" onClick={() => act(mission,'claim')}>Ödülü al · <ItemIcon item={reward(mission).item} /> {reward(mission).label}</button>}
+              {!journal.entries[mission.id].claimed && <button className="quest-primary" onClick={() => act(mission,'claim')}>Ödülü al · <ItemIcon item={reward(mission, gold).item} /> {reward(mission, gold).label}</button>}
               <button className="quest-primary" onClick={() => onGo(mission)}>Kestirmeye git</button></article>
             : card(mission)}
           {companion.completed.length > 0 && <h4>Birlikte yaşadıklarımız</h4>}

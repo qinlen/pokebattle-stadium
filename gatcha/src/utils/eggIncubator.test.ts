@@ -42,6 +42,13 @@ describe('eggIncubator', () => {
     expect(highIvs).toBeGreaterThanOrEqual(3)
   })
 
+  it('Shiny etkinliğini yumurtanın mevcut şansına uygular', () => {
+    const egg = createMysteryEgg('verdant-meadow', 'Test', 1000, () => 0.2)
+    const roll = (rate: number) => hatchMysteryEgg(egg, 'verdant-meadow', 'night', false, () => 5 / 4096, rate).pokemon
+    expect(roll(2).shiny).toBe(false)
+    expect(roll(4).shiny).toBe(true)
+  })
+
   it('restores saved eggs safely and filters malformed entries', () => {
     const valid = createMysteryEgg('crimson-caldera', 'Test', 1000, () => 0.2)
     const restored = restoreEggs([valid, { id: 'bad', variant: 'unknown' }, null])

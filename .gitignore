@@ -8,5 +8,6 @@ dist/
 .env.*.local
 gatcha/.env.local
 gatcha/.env.*.local
+gatcha/supabase/.temp/
 gatcha/public/sprites/partner/
 gatcha/docs/devlog-assets/

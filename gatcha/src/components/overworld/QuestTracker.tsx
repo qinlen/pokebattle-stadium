@@ -58,8 +58,10 @@ export function QuestTracker({ journal, player, destination, tracker, onJournal,
   const foldLabel = t(folded ? 'map.unfoldQuest' : 'map.foldQuest')
   const pinLabel = t(pinned ? 'map.unpinQuest' : 'map.pinQuest')
   const Icon = current?.state === 'reward' ? Gift : current?.state === 'ready' ? CircleCheck : ScrollText
+  const roleKind = tracker.target ? 'active' : 'preview'
+  const roleLabel = t(tracker.target ? 'map.questRoleActive' : 'map.questRoleStory')
 
-  return <section className="quest-tracker" aria-label={t('map.tracker')} data-folded={folded}>
+  return <section className="quest-tracker" aria-label={t('map.tracker')} data-folded={folded} data-quest-kind={roleKind}>
     <div className="tracker-strip">
       <div className="tracker-tools">
         <button type="button" aria-label={foldLabel} title={foldLabel} aria-expanded={!folded} onClick={() => setFolded(!folded)}>
@@ -71,8 +73,13 @@ export function QuestTracker({ journal, player, destination, tracker, onJournal,
         </button>}
       </div>
       {current && <button type="button" className="tracker-focus" data-tracked={current.q.id} data-state={current.state}
-        title={titleOf(current.q) + ' · ' + current.action + ' · ' + t('map.openJournal')} onClick={() => onOpen(current.q.id)}>
-        <span><Icon/><strong>{titleOf(current.q)}</strong>{current.progress && <b>{current.progress}</b>}</span>
+        title={roleLabel + ' · ' + titleOf(current.q) + ' · ' + current.action + ' · ' + t('map.openJournal')} onClick={() => onOpen(current.q.id)}>
+        <span>
+          <Icon/>
+          <em className="tracker-role" data-quest-role={roleKind}>{roleLabel}</em>
+          <strong>{titleOf(current.q)}</strong>
+          {current.progress && <b>{current.progress}</b>}
+        </span>
         {!folded && <span>{current.action}</span>}
       </button>}
       {!folded && tracker.target && <div className="tracker-tools">

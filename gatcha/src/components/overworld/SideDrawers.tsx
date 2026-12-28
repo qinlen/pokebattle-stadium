@@ -1,3 +1,4 @@
+import { useEventRates } from '../../services/useLiveBulletin'
 import { useI18n } from '../../i18n'
 import { MoveText } from '../MoveIcon'
 import { RegionBadge } from '../AdventureArt'
@@ -189,7 +190,9 @@ export const PartyPanelContent: React.FC<PartyPanelContentProps> = ({
         )
       })}
     </div>
-    <button type="button" className="party-storage" onClick={onStorage}><Warehouse size={17} /> PC Kutusu</button>
+    <button type="button" className="party-storage" onClick={onStorage} title="Yedek Pokémon deposu">
+      <Warehouse size={17} /> PC Kutusu <small className="opacity-75 font-semibold">· Yedek depo</small>
+    </button>
     {onSavePreset && onApplyPreset && onDeletePreset && (
       <section className="rounded-xl border border-[var(--rule)] bg-[var(--soft)] p-2.5 space-y-2" data-team-presets>
         <div className="flex items-center justify-between text-xs font-extrabold text-[var(--ink)]">
@@ -421,6 +424,7 @@ const RegionTrainersTab: React.FC<{
   mastery?: MasteryRecord
   onChallengeNpc: (npc: MapNpc) => void
 }> = ({ region, party, rematchHints, stories, defeatedNpcIds, badges, mastery, onChallengeNpc }) => {
+  const { gold } = useEventRates()
   const boss = region.npcs.find(npc => npc.role === 'boss')
   const bossGate = bossChallengeGate(region, defeatedNpcIds, badges)
   const normals = region.npcs.filter(npc => npc.role !== 'boss')
@@ -474,7 +478,7 @@ const RegionTrainersTab: React.FC<{
                   {bossGate.unlocked ? 'Yanına git' : 'Eğitmene git'}
                 </button>
                 <span className="region-gold-tag">
-                  <ItemIcon item="gold" /> {rewards.rewardGold} G
+                  <ItemIcon item="gold" /> {rewards.rewardGold * gold} G
                 </span>
               </div>
             </div>
@@ -590,7 +594,7 @@ const RegionTrainersTab: React.FC<{
                         Yanına git
                       </button>
                       <span className="region-gold-tag">
-                        <ItemIcon item="gold" /> {rewards.rewardGold} G
+                        <ItemIcon item="gold" /> {rewards.rewardGold * gold} G
                       </span>
                     </div>
                   </div>
@@ -610,6 +614,7 @@ const RegionTrainersTab: React.FC<{
 }
 
 const RegionWildTab = React.memo(({ region, period }: { region: WorldRegion; period: EncounterPeriod }) => {
+  const { shiny } = useEventRates()
   const [preview, setPreview] = React.useState<EncounterPeriod | null>(null)
   const shown = preview ?? period
   const table = encountersFor(region, shown)
@@ -650,7 +655,7 @@ const RegionWildTab = React.memo(({ region, period }: { region: WorldRegion; per
       <div className="region-shiny-banner">
         <ItemIcon item="shiny" />
         <span>
-          <b>Shiny</b> 1/{SHINY_ODDS} (sunakta 1/{SHRINE_SHINY_ODDS}) · En az {SHINY_PERFECT_COUNT} stat 31 IV, diğerleri {SHINY_MIN_IV}+
+          <b>Shiny</b> 1/{SHINY_ODDS / shiny} (sunakta 1/{SHRINE_SHINY_ODDS / shiny}) · En az {SHINY_PERFECT_COUNT} stat 31 IV, diğerleri {SHINY_MIN_IV}+
           {shown !== period ? ` · Önizleme (${PHASE_LABEL[shown]})` : ''}
         </span>
       </div>
@@ -708,6 +713,7 @@ const RegionLootTab = React.memo(({ region, lead, leadMult }: {
   lead?: PokemonInstance
   leadMult: number
 }) => {
+  const { gold } = useEventRates()
   const [dropMode, setDropMode] = React.useState<BattleDropContext>('wild')
   const maxWildLv = region.levelRange[1]
   const activeMeta = DROP_MODES.find(m => m.ctx === dropMode) ?? DROP_MODES[0]
@@ -776,7 +782,7 @@ const RegionLootTab = React.memo(({ region, lead, leadMult }: {
                 </div>
                 <span className="region-loot-name">
                   {dropItemTitle(item)}
-                  {isGoldDrop(item) && <small>+{GOLD_DROP_AMOUNT[item]} G</small>}
+                  {isGoldDrop(item) && <small>+{GOLD_DROP_AMOUNT[item] * gold} G</small>}
                 </span>
                 <span className="region-loot-chance">{formatDropPercent(chance)}</span>
                 <div className="region-loot-bar">

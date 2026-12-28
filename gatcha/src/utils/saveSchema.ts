@@ -18,6 +18,7 @@ import { normalizeGachaState, type GachaState } from './gacha'
 import { restoreGachaHistory, type GachaHistoryEntry } from './gachaHistory'
 import { isExplorationMap, type ExplorationMap } from './exploration'
 import { restoreProgression } from './progression'
+import { repairRoster } from './roster'
 import { restoreMastery, type MasteryRecord } from './mastery'
 import { restoreWatch, type WatchState } from './watch'
 import { restoreBerryPouch, restoreCampBuff, type ActiveCampBuff, type BerryPouch } from './campCooking'
@@ -68,7 +69,7 @@ export interface PersistedRpg {
   wildProgress?: 'start' | 'seen' | 'caught'
   seasons?: RegionSeasons
   schemaVersion?: number
-  cycleMs?: number
+  cloudWriteId?: string
   lastCamp?: { regionId: string; x: number; y: number }
   trainerName: string
   avatarSpeciesId?: string
@@ -234,7 +235,7 @@ export function loadSavedRpg(rawInput?: string): { saved: PersistedRpg | null; b
     const eventSteps = Number.isInteger(migrated.eventSteps)
       ? Math.max(0, Math.min(EVENT_STEP_THRESHOLD, migrated.eventSteps!)) : 0
     return {
-      saved: { ...migrated, party, pcBox, wildMemory, naturalEvent, eventSteps },
+      saved: { ...migrated, ...repairRoster(party, pcBox), wildMemory, naturalEvent, eventSteps },
       blocked: party.length !== migrated.party.length || pcBox.length !== (migrated.pcBox?.length ?? 0),
     }
   } catch {

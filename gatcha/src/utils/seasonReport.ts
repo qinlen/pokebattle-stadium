@@ -77,6 +77,7 @@ export interface BuildSeasonReportParams {
   spent: Spent
   masteryLabels: string[]
   drop?: WildDrop | null
+  goldMultiplier?: number
 }
 
 function calcPpUsed(before: PokemonInstance | undefined, after: PokemonInstance | undefined) {
@@ -121,7 +122,7 @@ export function buildSeasonReport(params: BuildSeasonReportParams): SeasonReport
   }
   if (drop) {
     if (isGoldDrop(drop)) {
-      rewards.push({ item: 'gold', label: GOLD_DROP_LABEL[drop], amount: GOLD_DROP_AMOUNT[drop] })
+      rewards.push({ item: 'gold', label: GOLD_DROP_LABEL[drop], amount: GOLD_DROP_AMOUNT[drop] * (params.goldMultiplier ?? 1) })
     } else {
       rewards.push({ item: drop, label: itemDisplayName(drop), amount: 1 })
     }

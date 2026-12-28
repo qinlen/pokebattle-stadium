@@ -177,11 +177,12 @@ export function hatchMysteryEgg(
   period: EncounterPeriod,
   shinyCharm = false,
   rand = Math.random,
+  shinyMultiplier = 1,
 ): { pokemon: PokemonInstance; origin: OriginHatchBonus } {
   const origin = hatchOriginBonus(regionId, period)
   const tpl = findPokedexTemplate(egg.speciesId)
   // Yumurtadan çıkan Pokémon 2× Shiny şansına (+ Shiny Charm ile ekstra ×2) ve en az 3 yüksek IV'ye sahip olur
-  const shinyOdds = (shinyCharm ? 4 : 2) / SHINY_ODDS
+  const shinyOdds = shinyMultiplier * (shinyCharm ? 4 : 2) / SHINY_ODDS
   const shiny = rand() < shinyOdds
   const ivs = rollWildIvs(tpl?.baseStats, shiny)
   const keys = [...STAT_KEYS]

@@ -28,7 +28,7 @@ import { useI18n } from '../i18n'
 import { damageRange, getStageMultiplier, statNames } from '../utils/moveRules'
 import { TYPE_STYLES } from '../data/typeChart'
 import { ShinyBadge } from './PokemonSprite'
-import { chanceLabel, SHINY_ODDS, tierLabel } from '../data/encounters'
+import { chanceLabel, tierLabel } from '../data/encounters'
 import { xpNeededForLevel } from '../data/fullPokedexDb'
 import { megaFormLabel } from '../utils/battleEngine'
 
@@ -302,8 +302,8 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
         )}
         <div className="health-details">
           <strong className="tabular-nums">{mon.currentHp}/{mon.maxHp} HP</strong>
-          {!mon.fainted && mon.status !== 'none' && <StatusBadge kind={mon.status} onInspect={inspect} />}
-          {!mon.fainted && mon.seeded && <StatusBadge kind="seed" onInspect={inspect} />}
+          {!mon.fainted && mon.status !== 'none' && <StatusBadge kind={mon.status} abilityId={mon.ability.id} onInspect={inspect} />}
+          {!mon.fainted && mon.seeded && <StatusBadge kind="seed" abilityId={mon.ability.id} onInspect={inspect} />}
           {foe && hoveredPreview && hoveredPreview.maxDamage > 0 && (
             <span className="hp-estimate" title="Tahmini hasar · Kritik vuruş hariç">−{damageRange(hoveredPreview)}</span>
           )}
@@ -344,7 +344,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
             })}
           {foe && mon.encounterTier && mon.encounterChance !== undefined && (mon.shiny || ['Rare', 'Epic', 'Legendary'].includes(mon.encounterTier)) && (
             <span className="encounter-info" title={`Türün görülme oranı ${chanceLabel(mon.encounterChance)}`}>
-              {mon.shiny ? `Shiny 1/${SHINY_ODDS}` : `${tierLabel[mon.encounterTier]} · ${chanceLabel(mon.encounterChance)}`}
+              {mon.shiny ? '✦ Shiny' : `${tierLabel[mon.encounterTier]} · ${chanceLabel(mon.encounterChance)}`}
             </span>
           )}
           {tacticalMode && (

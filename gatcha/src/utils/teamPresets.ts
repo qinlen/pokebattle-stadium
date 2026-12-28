@@ -1,4 +1,5 @@
 import type { PokemonInstance } from '../types/battle'
+import { PARTY_LIMIT } from './roster'
 
 export const TEAM_PRESET_LIMIT = 3
 
@@ -19,7 +20,7 @@ export function restoreTeamPresets(raw: unknown, maxSlots = TEAM_PRESET_LIMIT): 
     if (typeof entry.id !== 'string' || !entry.id.trim() || seenIds.has(entry.id)) continue
     if (typeof entry.name !== 'string' || !entry.name.trim()) continue
     if (!Array.isArray(entry.uids)) continue
-    const uids = [...new Set(entry.uids.filter((u): u is string => typeof u === 'string' && u.length > 0))].slice(0, 4)
+    const uids = [...new Set(entry.uids.filter((u): u is string => typeof u === 'string' && u.length > 0))].slice(0, PARTY_LIMIT)
     if (!uids.length) continue
     seenIds.add(entry.id)
     result.push({ id: entry.id.trim().slice(0, 64), name: entry.name.trim().slice(0, 28), uids })
@@ -30,7 +31,7 @@ export function restoreTeamPresets(raw: unknown, maxSlots = TEAM_PRESET_LIMIT): 
 
 export function createTeamPreset(name: string, party: PokemonInstance[], id?: string): TeamPreset | null {
   const trimmed = name.trim().slice(0, 28)
-  const uids = [...new Set(party.map((m) => m.uid).filter(Boolean))].slice(0, 4)
+  const uids = [...new Set(party.map((m) => m.uid).filter(Boolean))].slice(0, PARTY_LIMIT)
   if (!trimmed || !uids.length) return null
   return {
     id: id ?? `preset-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -55,7 +56,7 @@ export function applyTeamPreset(
   let missingCount = 0
 
   for (const uid of preset.uids) {
-    if (nextParty.length >= 4) break
+    if (nextParty.length >= PARTY_LIMIT) break
     const mon = byUid.get(uid)
     if (mon && !chosen.has(mon.uid)) {
       nextParty.push(mon)

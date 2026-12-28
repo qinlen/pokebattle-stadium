@@ -4,13 +4,16 @@ import './StatusBadge.css'
 
 type Condition = Exclude<StatusCondition, 'none'> | 'seed'
 
-export function StatusBadge({ kind, onInspect }: { kind: Condition; onInspect?: () => void }) {
+export function StatusBadge({ kind, abilityId, onInspect }: { kind: Condition; abilityId?: string; onInspect?: () => void }) {
   const { t } = useI18n()
   const name = t(`condition.${kind}`)
+  const infoKey = kind === 'BRN' && abilityId === 'guts' ? 'guts' : kind
+  const info = t(`condition.info.${infoKey}`)
+  const tooltip = onInspect ? `${name}: ${info} · ${t('condition.clickDetails')}` : `${name}: ${info}`
   const label = <><i aria-hidden="true" />{name}</>
   return onInspect
-    ? <button type="button" className="status-badge" data-ailment={kind} onClick={onInspect} aria-haspopup="dialog">{label}</button>
-    : <span className="status-badge" data-ailment={kind}>{label}</span>
+    ? <button type="button" className="status-badge" data-ailment={kind} title={tooltip} aria-label={tooltip} onClick={onInspect} aria-haspopup="dialog">{label}</button>
+    : <span className="status-badge" data-ailment={kind} title={tooltip}>{label}</span>
 }
 
 export function StatusDetails({ mon }: { mon: PokemonInstance }) {

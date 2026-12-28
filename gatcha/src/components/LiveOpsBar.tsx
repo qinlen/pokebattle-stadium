@@ -1,21 +1,30 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Clock, Gift, Megaphone, Pin, Sparkles, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, ChevronDown, Clock, Gift, Megaphone, Sparkles, X } from 'lucide-react'
 import type { AppLanguage } from '../services/authService'
 import {
   announcementCategoryLabel,
+  announcementScopeLabel,
+  eventLabel,
   formatAnnouncementTimingLabel,
   getAnnouncementPhase,
   type GameAnnouncement,
   type PlayerGift,
 } from '../services/liveOps'
 
+import { useEventRates } from '../services/useLiveBulletin'
+import { AnnouncementText } from './AnnouncementText'
+import { BoostArrowIcon } from './BoostBadge'
+import { ItemIcon } from './ItemIcon'
+
 interface LiveOpsBarProps {
+  themeMode: string
   announcements: GameAnnouncement[]
   gifts: PlayerGift[]
   language: AppLanguage
   canClaimSlot: boolean
   activeSlot: number
   hideAnnouncements?: boolean
+  reopenSignal?: number
   onClaimGift: (giftId: string) => Promise<string | null>
 }
 
@@ -55,12 +64,14 @@ function formatRewardLabel(key: string, amount: number, lang: AppLanguage): stri
 }
 
 export function LiveOpsBar({
+  themeMode,
   announcements,
   gifts,
   language,
   canClaimSlot,
   activeSlot,
   hideAnnouncements = false,
+  reopenSignal = 0,
   onClaimGift,
 }: LiveOpsBarProps) {
   const [dismissed, setDismissed] = useState<string[]>(() => readDismissed())
@@ -68,17 +79,54 @@ export function LiveOpsBar({
   const [claimingId, setClaimingId] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
   const [activeIdx, setActiveIdx] = useState(0)
-  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [expanded, setExpanded] = useState(false)
+  const { shiny, gold, offset } = useEventRates()
+  const [nowMs, setNowMs] = useState(0)
+  const prevReopenRef = useRef(reopenSignal)
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 30_000)
-    return () => window.clearInterval(id)
-  }, [])
+    if (!reopenSignal || reopenSignal === prevReopenRef.current) return
+    prevReopenRef.current = reopenSignal
+    const hadDismissed = dismissed.length > 0
+    if (hadDismissed) {
+      setDismissed([])
+      setActiveIdx(0)
+      setExpanded(true)
+      try {
+        sessionStorage.removeItem(DISMISS_KEY)
+      } catch {
+        // ignore
+      }
+    } else {
+      setExpanded((prev) => !prev)
+    }
+  }, [reopenSignal, dismissed.length])
+
+  useEffect(() => {
+    let boundary = 0
+    const tick = () => {
+      const current = performance.now() + offset
+      setNowMs(current)
+      const nextBoundary = announcements
+        .flatMap((a) => [Date.parse(a.startsAt), Date.parse(a.endsAt ?? '')])
+        .filter((ms) => Number.isFinite(ms) && ms > current)
+      window.clearTimeout(boundary)
+      if (nextBoundary.length > 0) {
+        boundary = window.setTimeout(tick, Math.min(60_000, Math.min(...nextBoundary) - current + 50))
+      }
+    }
+    tick()
+    const id = window.setInterval(tick, 15_000)
+    return () => {
+      window.clearInterval(id)
+      window.clearTimeout(boundary)
+    }
+  }, [offset, shiny, gold, announcements])
 
   const visibleAnnouncements = useMemo(() => {
     if (hideAnnouncements) return []
     return announcements.filter((a) => {
-      if (dismissed.includes(a.id)) return false
+      if (dismissed.includes(a.id + (a.updatedAt ?? ''))) return false
       if (!a.showInGame) return false
       const phase = getAnnouncementPhase(a, nowMs)
       if (phase === 'expired') return false
@@ -87,14 +135,15 @@ export function LiveOpsBar({
     })
   }, [announcements, dismissed, hideAnnouncements, nowMs])
 
-  const pendingGifts = gifts.filter((g) => !g.claimedAt)
+  const pendingGifts = hideAnnouncements ? [] : gifts.filter((g) => !g.claimedAt)
   const safeIdx = visibleAnnouncements.length > 0 ? activeIdx % visibleAnnouncements.length : 0
   const topAnn = visibleAnnouncements[safeIdx] ?? null
 
   if (!topAnn && pendingGifts.length === 0 && !inboxOpen) return null
 
   const dismissAnn = (id: string) => {
-    const next = [...dismissed, id]
+    const next = [...dismissed, id].slice(-50)
+    setExpanded(false)
     setDismissed(next)
     setActiveIdx(0)
     try {
@@ -104,108 +153,160 @@ export function LiveOpsBar({
     }
   }
 
-  const sevStyle: Record<GameAnnouncement['severity'], { bg: string; border: string; text: string; bar: string }> = {
-    info: { bg: '#0c4a6e', border: '#38bdf8', text: '#f0f9ff', bar: '#38bdf8' },
-    event: { bg: '#451a03', border: '#f59e0b', text: '#fffbeb', bar: '#fbbf24' },
-    warning: { bg: '#7c2d12', border: '#fb923c', text: '#fff7ed', bar: '#fb923c' },
-    maintenance: { bg: '#4c0519', border: '#fb7185', text: '#fff1f2', bar: '#fb7185' },
-  }
-
   const timing = topAnn ? formatAnnouncementTimingLabel(topAnn, nowMs, language) : null
+  const en = language === 'en'
+  const topTitle = topAnn ? (en && topAnn.titleEn ? topAnn.titleEn : topAnn.titleTr) : ''
+  const topEventBadge = topAnn ? eventLabel(topAnn.eventKind, topAnn.multiplier, language) : ''
+  const topScope = topAnn ? announcementScopeLabel(topAnn, language) : ''
+  const topIsBoost = Boolean(
+    topAnn
+    && (topAnn.eventKind === 'gold' || topAnn.eventKind === 'shiny')
+    && (topAnn.multiplier ?? 1) > 1
+    && timing?.phase === 'active',
+  )
+  const topKind = topIsBoost ? (topAnn?.eventKind as 'gold' | 'shiny') : 'none'
 
   return (
-    <>
-      <div className="pointer-events-none fixed left-1/2 top-[62px] z-[25] flex w-[min(94vw,680px)] -translate-x-1/2 flex-col gap-1.5">
+    <div className="pb-live" data-theme={themeMode}>
+      <div className="pb-notices">
         {topAnn && timing && (
-          <div
-            role="status"
+          <section
+            className="pb-notice"
             data-liveops-announcement={topAnn.id}
-            style={{
-              backgroundColor: sevStyle[topAnn.severity].bg,
-              borderColor: sevStyle[topAnn.severity].border,
-              color: sevStyle[topAnn.severity].text,
-            }}
-            className="pointer-events-auto overflow-hidden rounded-xl border-2 shadow-xl"
+            data-event-kind={topKind}
+            data-severity={topAnn.severity}
           >
-            <div className="flex items-start gap-2.5 px-3.5 py-2 text-xs">
-              <Megaphone className="mt-0.5 h-4 w-4 shrink-0 opacity-90" />
-              <div className="min-w-0 flex-1">
-                <div className="mb-0.5 flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-md bg-white/15 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide">
-                    {announcementCategoryLabel(topAnn.category, language)}
-                  </span>
-                  {topAnn.isPinned && (
-                    <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-200">
-                      <Pin className="h-2.5 w-2.5" />
-                      {language === 'en' ? 'Pinned' : 'Sabit'}
-                    </span>
-                  )}
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${
-                      timing.phase === 'upcoming' ? 'bg-sky-300/20 text-sky-100' : 'bg-black/25 text-white/95'
-                    }`}
-                  >
-                    <Clock className="h-2.5 w-2.5" />
-                    {timing.label}
-                  </span>
-                </div>
-                <strong className="block truncate font-extrabold">
-                  {language === 'en' && topAnn.titleEn ? topAnn.titleEn : topAnn.titleTr}
-                </strong>
-                <span className="block text-[11px] leading-snug opacity-90">
-                  {language === 'en' && topAnn.bodyEn ? topAnn.bodyEn : topAnn.bodyTr}
-                </span>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1">
-                {visibleAnnouncements.length > 1 && (
-                  <div className="flex items-center gap-0.5 rounded-lg bg-black/20 px-1 py-0.5 text-[10px] font-extrabold">
-                    <button
-                      type="button"
-                      onClick={() => setActiveIdx((i) => (i - 1 + visibleAnnouncements.length) % visibleAnnouncements.length)}
-                      aria-label={language === 'en' ? 'Previous announcement' : 'Önceki duyuru'}
-                      className="rounded p-0.5 hover:bg-white/15"
-                    >
-                      <ChevronLeft className="h-3 w-3" />
-                    </button>
-                    <span>
-                      {safeIdx + 1}/{visibleAnnouncements.length}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setActiveIdx((i) => (i + 1) % visibleAnnouncements.length)}
-                      aria-label={language === 'en' ? 'Next announcement' : 'Sonraki duyuru'}
-                      className="rounded p-0.5 hover:bg-white/15"
-                    >
-                      <ChevronRight className="h-3 w-3" />
-                    </button>
-                  </div>
+            <div className="pb-notice-head">
+              <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+                {topIsBoost ? (
+                  <ItemIcon item={topKind as 'gold' | 'shiny'} className="pb-notice-art" />
+                ) : (
+                  <Megaphone size={17} />
                 )}
-                <button
-                  type="button"
-                  onClick={() => dismissAnn(topAnn.id)}
-                  aria-label={language === 'en' ? 'Dismiss announcement' : 'Duyuruyu kapat'}
-                  className="rounded-md p-1 opacity-75 hover:bg-white/15 hover:opacity-100"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
+                {topEventBadge && (
+                  <em className={`pb-notice-badge pb-notice-badge--${topKind}`}>
+                    {topIsBoost && <BoostArrowIcon size={11} />}
+                    {topEventBadge}
+                  </em>
+                )}
+                <span>
+                  {timing.phase === 'upcoming' && <span className="pb-upcoming">{en ? 'Soon · ' : 'Yakında · '}</span>}
+                  {topTitle || topEventBadge}
+                </span>
+                <small className="pb-notice-time">
+                  <Clock size={12} aria-hidden="true" /> {timing.label}
+                </small>
+                <span className="pb-notice-toggle">{expanded ? (en ? 'Hide' : 'Gizle') : (en ? 'Details' : 'Detay')}</span>
+                <ChevronDown size={16} />
+              </button>
+              {visibleAnnouncements.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setActiveIdx((safeIdx + visibleAnnouncements.length - 1) % visibleAnnouncements.length)}
+                    aria-label={en ? 'Previous announcement' : 'Önceki duyuru'}
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  <small className="pb-notice-count">{safeIdx + 1}/{visibleAnnouncements.length}</small>
+                  <button
+                    type="button"
+                    onClick={() => setActiveIdx((safeIdx + 1) % visibleAnnouncements.length)}
+                    aria-label={en ? 'Next announcement' : 'Sonraki duyuru'}
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => dismissAnn(topAnn.id + (topAnn.updatedAt ?? ''))}
+                aria-label={en ? 'Dismiss announcement' : 'Duyuruyu kapat'}
+              >
+                <X size={16} />
+              </button>
             </div>
 
-            {timing.progress !== null && (
-              <div className="h-1 w-full bg-black/30">
-                <div
-                  className="h-full transition-all duration-500"
-                  style={{
-                    width: `${Math.round(timing.progress * 100)}%`,
-                    backgroundColor: sevStyle[topAnn.severity].bar,
-                  }}
-                />
+            {expanded && (
+              <div className="pb-notice-body" data-liveops-panel>
+                {visibleAnnouncements.length > 1 && (
+                  <div className="pb-notice-tabs" role="group" aria-label={en ? 'Active events' : 'Aktif etkinlikler'}>
+                    {visibleAnnouncements.map((ann, idx) => {
+                      const annTiming = formatAnnouncementTimingLabel(ann, nowMs, language)
+                      const annIsBoost = (ann.eventKind === 'gold' || ann.eventKind === 'shiny')
+                        && (ann.multiplier ?? 1) > 1
+                        && annTiming.phase === 'active'
+                      const annLabel = eventLabel(ann.eventKind, ann.multiplier, language)
+                        || (en && ann.titleEn ? ann.titleEn : ann.titleTr)
+                        || announcementCategoryLabel(ann.category, language)
+                      return (
+                        <button
+                          key={ann.id}
+                          type="button"
+                          aria-pressed={idx === safeIdx}
+                          data-liveops-tab={ann.id}
+                          className={`pb-notice-tab ${idx === safeIdx ? 'is-active' : ''}`}
+                          onClick={() => setActiveIdx(idx)}
+                        >
+                          {annIsBoost && <ItemIcon item={ann.eventKind as 'gold' | 'shiny'} className="pb-notice-tab-art" />}
+                          <span>{annLabel}</span>
+                          <small>{annTiming.label}</small>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+
+                <div className={`pb-notice-hero pb-notice-hero--${topKind}`}>
+                  <div className="pb-notice-hero-icon" aria-hidden="true">
+                    {topIsBoost ? (
+                      <ItemIcon item={topKind as 'gold' | 'shiny'} className="pb-notice-hero-art" />
+                    ) : (
+                      <Megaphone size={22} />
+                    )}
+                  </div>
+                  <div className="pb-notice-hero-copy">
+                    <div className="pb-notice-hero-meta">
+                      <span className={`pb-notice-badge pb-notice-badge--${topKind}`}>
+                        {topIsBoost && <BoostArrowIcon size={11} />}
+                        {topEventBadge || announcementCategoryLabel(topAnn.category, language)}
+                      </span>
+                      <span className="pb-notice-hero-timer" data-liveops-timer>
+                        <Clock size={12} aria-hidden="true" /> {timing.label}
+                      </span>
+                    </div>
+                    <strong>{topTitle || topEventBadge}</strong>
+                    {timing.progress !== null && (
+                      <div className="pb-notice-progress" aria-hidden="true">
+                        <div style={{ width: `${Math.round(timing.progress * 100)}%` }} />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <span className="pb-notice-scope" data-liveops-scope>{topScope}</span>
+                <div className="pb-notice-copy">
+                  <AnnouncementText text={en && topAnn.bodyEn ? topAnn.bodyEn : topAnn.bodyTr} />
+                </div>
+
+                <div className="pb-notice-foot">
+                  <small>
+                    {en
+                      ? 'Reopen anytime from the top bar boost icon or Menu.'
+                      : 'Kapatırsan üst menüdeki etkinlik simgesinden yeniden açabilirsin.'}
+                  </small>
+                  <button
+                    type="button"
+                    className="pb-notice-close-btn"
+                    onClick={() => setExpanded(false)}
+                  >
+                    {en ? 'Collapse' : 'Daralt'}
+                  </button>
+                </div>
               </div>
             )}
-          </div>
+          </section>
         )}
-
         {pendingGifts.length > 0 && (
           <div className="pointer-events-auto flex justify-end">
             <button
@@ -320,6 +421,6 @@ export function LiveOpsBar({
           </div>
         </div>
       )}
-    </>
+    </div>
   )
 }

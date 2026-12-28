@@ -10,6 +10,13 @@ export const fract = (x: number) => x - Math.floor(x)
 export const smooth = (x: number) => { const t = clamp01(x); return t * t * (3 - 2 * t) }
 export type Brush = CanvasRenderingContext2D
 
+const baseTransforms = new WeakMap<Brush, [number, number, number, number]>()
+
+export function setBrushBase(c: Brush, sx: number, sy: number, tx: number, ty: number) {
+  c.setTransform(sx, 0, 0, sy, tx, ty)
+  baseTransforms.set(c, [sx, sy, tx, ty])
+}
+
 function atlas(url: string) {
   if (typeof Image === 'undefined') return
   const image = new Image()
@@ -40,11 +47,20 @@ function stamp(c: Brush, img: HTMLImageElement | undefined, size: number, cols: 
   const sx = size * (cell % cols) + 1
   const sy = size * Math.floor(cell / cols) + 1
   if (angle) {
-    c.save()
-    c.translate(x, y)
-    c.rotate(angle)
-    c.drawImage(img, sx, sy, size - 2, size - 2, -w / 2, -h / 2, w, h)
-    c.restore()
+    const base = baseTransforms.get(c)
+    if (base) {
+      const [bsx, bsy, btx, bty] = base
+      const cos = Math.cos(angle), sin = Math.sin(angle)
+      c.setTransform(bsx * cos, bsy * sin, -bsx * sin, bsy * cos, bsx * x + btx, bsy * y + bty)
+      c.drawImage(img, sx, sy, size - 2, size - 2, -w / 2, -h / 2, w, h)
+      c.setTransform(bsx, 0, 0, bsy, btx, bty)
+    } else {
+      c.translate(x, y)
+      c.rotate(angle)
+      c.drawImage(img, sx, sy, size - 2, size - 2, -w / 2, -h / 2, w, h)
+      c.rotate(-angle)
+      c.translate(-x, -y)
+    }
   } else c.drawImage(img, sx, sy, size - 2, size - 2, x - w / 2, y - h / 2, w, h)
   c.globalAlpha = a
 }
