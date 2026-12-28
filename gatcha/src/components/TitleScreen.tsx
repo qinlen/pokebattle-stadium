@@ -41,18 +41,18 @@ import { getRememberMe, isCloudConfigured } from '../services/supabaseClient'
 import {
   announcementCategoryLabel,
   announcementScopeLabel,
-  eventLabel,
+  eventLabel, localizedNotice,
   formatAnnouncementTimingLabel,
   getAnnouncementPhase,
   type GameAnnouncement,
 } from '../services/liveOps'
 import {
-  CHANGELOG_ENTRIES,
+  CHANGELOG_ENTRIES as originals,
   LATEST_VISIBLE_UPDATES,
-  findChangelogByVersion,
   type ChangelogCategory,
   type ChangelogEntry,
 } from '../data/changelog'
+import { bundledNotes, englishNotes, fetchNotes } from '../services/releaseNotes'
 import { WORLD_REGIONS } from '../data/worldMaps'
 import { PokemonSprite } from './PokemonSprite'
 import { useI18n } from '../i18n'
@@ -194,10 +194,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const [chosenTab, setBulletinTab] = useState<'announcements' | 'updates'>()
   const bulletinTab = chosenTab ?? (visibleAnnouncements.length ? 'announcements' : 'updates')
 
+  const [notes,setNotes] = useState(bundledNotes)
+  useEffect(() => {
+    if (language !== 'en') return
+    let alive = true
+    void fetchNotes().then(rows => { if (alive) setNotes(rows) }).catch(() => {})
+    return () => { alive = false }
+  }, [language])
+  const CHANGELOG_ENTRIES = useMemo(() => language === 'en' ? englishNotes(notes) : originals, [language,notes])
   // Updates: show ONLY latest 5 initially, plus full version selector & archive modal
   const latestFiveUpdates = useMemo(
     () => CHANGELOG_ENTRIES.slice(0, LATEST_VISIBLE_UPDATES),
-    [],
+    [CHANGELOG_ENTRIES],
   )
   const [selectedVersion, setSelectedVersion] = useState<string>('')
   const [expandedVersion, setExpandedVersion] = useState<string>('')
@@ -208,8 +216,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
   const pinnedOldEntry: ChangelogEntry | null = useMemo(() => {
     if (!selectedVersion) return null
-    return findChangelogByVersion(selectedVersion) ?? null
-  }, [selectedVersion])
+    return CHANGELOG_ENTRIES.find(e => e.version === selectedVersion) ?? null
+  }, [selectedVersion, CHANGELOG_ENTRIES])
 
   const filteredArchive = useMemo(() => {
     const q = archiveQuery.trim().toLowerCase()
@@ -223,11 +231,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         || entry.highlights.some((h) => h.toLowerCase().includes(q))
       )
     })
-  }, [archiveQuery, archiveCat])
+  }, [archiveQuery, archiveCat, CHANGELOG_ENTRIES])
 
   const activeArchiveEntry = useMemo(
-    () => findChangelogByVersion(archiveSelected) ?? filteredArchive[0] ?? CHANGELOG_ENTRIES[0],
-    [archiveSelected, filteredArchive],
+    () => CHANGELOG_ENTRIES.find(e => e.version === archiveSelected) ?? filteredArchive[0] ?? CHANGELOG_ENTRIES[0],
+    [archiveSelected, filteredArchive, CHANGELOG_ENTRIES],
   )
 
   useEffect(() => {
@@ -312,6 +320,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     const boosted = (['gold', 'shiny'] as const)
       .map((kind) => activeByKind.get(kind))
       .filter((item): item is GameAnnouncement => Boolean(item))
+    boosted.push(...visibleAnnouncements.filter(a => ['species', 'rarity', 'exp'].includes(a.eventKind ?? '') && getAnnouncementPhase(a, nowMs) === 'active'))
     if (boosted.length > 0) return boosted
     return visibleAnnouncements.slice(0, 3)
   }, [visibleAnnouncements, nowMs])
@@ -332,7 +341,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const activeFeatured = featuredItems[safeFeaturedIdx] ?? null
   const activeFeaturedTiming = activeFeatured ? formatAnnouncementTimingLabel(activeFeatured, nowMs, language) : null
   const activeFeaturedTitle = activeFeatured
-    ? (language === 'en' && activeFeatured.titleEn ? activeFeatured.titleEn : activeFeatured.titleTr)
+    ? localizedNotice(activeFeatured, language).title
     : ''
   const activeFeaturedBadge = activeFeatured
     ? eventLabel(activeFeatured.eventKind, activeFeatured.multiplier, language)
@@ -461,7 +470,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                         {activeFeaturedIsBoost && (
                           <span className={`title-boost-tag title-boost-tag--${activeFeatured.eventKind}`}>
                             <BoostArrowIcon size={12} />
-                            <span>Boosted</span>
+                            <span>{language === 'en' ? 'Boosted' : 'Bonus'}</span>
                           </span>
                         )}
                       </span>
@@ -492,7 +501,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                         const isKind = item.eventKind === 'gold' || item.eventKind === 'shiny'
                         const shortLabel = isKind
                           ? eventLabel(item.eventKind, item.multiplier, language)
-                          : ((language === 'en' && item.titleEn ? item.titleEn : item.titleTr) || t('title.announcementsTab'))
+                          : ((localizedNotice(item, language).title) || t('title.announcementsTab'))
                         return (
                           <button
                             key={item.id}
@@ -996,8 +1005,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               ) : (
                 visibleAnnouncements.map((ann) => {
                   const timing = formatAnnouncementTimingLabel(ann, nowMs, language)
-                  const titleText = language === 'en' && ann.titleEn ? ann.titleEn : ann.titleTr
-                  const bodyText = language === 'en' && ann.bodyEn ? ann.bodyEn : ann.bodyTr
+                  const { title: titleText, body: bodyText } = localizedNotice(ann, language)
                   return (
                     <article
                       key={ann.id}
@@ -1044,6 +1052,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             </div>
           ) : (
             <div className="title-updates-wrap" data-title-updates>
+              {visibleAnnouncements.filter(a => a.category === 'update').map(a => {
+                const content = localizedNotice(a,language)
+                return <article key={a.id} className="title-ann-item title-ann-item--info" style={{ gridTemplateColumns: 'minmax(0,1fr)', gridTemplateRows:'auto auto' }}>
+                  <h3 className="title-ann-title">{content.title}</h3>
+                  <p className="title-ann-body"><AnnouncementText text={content.body}/></p>
+                </article>
+              })}
               {/* Version jump bar */}
               <div className="title-version-bar">
                 <label className="title-version-jump">

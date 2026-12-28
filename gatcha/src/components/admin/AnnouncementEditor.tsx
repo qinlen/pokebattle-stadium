@@ -1,14 +1,6 @@
 import { useId, useRef } from 'react'
 import { Bold, List } from 'lucide-react'
-import type { EventKind } from '../../services/liveOps'
-
-export function eventCopy(kind: EventKind, rate: number) {
-  if (kind === 'none') return ['', '']
-  if (kind === 'shiny') return ['Shiny etkinliği ×' + rate,
-    'Shiny Pokémon bulma şansı **' + rate + ' katına** çıkıyor!\nVahşi karşılaşmalar, balıkçılık, sürüler, yumurtalar ve çağırmalarda geçerli.']
-  return ['Altın etkinliği ×' + rate,
-    'Macera ödüllerinden **' + rate + ' kat** altın kazan!\nSavaşlar, görevler ve yol haritası ödüllerinde geçerli.']
-}
+export { eventCopy } from '../../services/translation'
 
 export function AnnouncementEditor({ value, onChange, english = false }: {
   value: string; onChange: (v: string) => void; english?: boolean
@@ -38,7 +30,7 @@ export function AnnouncementEditor({ value, onChange, english = false }: {
     })
   }
   return <div className="adm-field">
-    <label htmlFor={id}>{english ? 'İngilizce açıklama (isteğe bağlı)' : 'Türkçe açıklama'}</label>
+    <label htmlFor={id}>{english ? 'İngilizce açıklama' : 'Türkçe açıklama'}</label>
     <div className="adm-editor">
       <div className="adm-controls">
         <button className="adm-btn" type="button" onClick={() => format('bold')}><Bold size={15} /> Kalın</button>

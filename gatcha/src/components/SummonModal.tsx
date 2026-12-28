@@ -14,13 +14,13 @@ import {
   GACHA_ORB_COST,
   gachaCost,
   gachaGoldPrice,
-  rarityOdds,
+  adjustedPool, rarityOdds,
   rarityStyle,
   threadFill,
   type GachaState,
 } from '../utils/gacha'
 import { CRYSTAL_SHINY_ODDS, ORB_SHINY_ODDS, SHINY_ODDS } from '../data/encounters'
-import { speciesTier, type SummonPull, type SummonResult } from '../utils/gachaPool'
+import { buildGachaPool, speciesTier, type SummonPull, type SummonResult } from '../utils/gachaPool'
 import { canReceive, PARTY_LIMIT } from '../utils/roster'
 import { SUMMON_SHARDS_PER_ORB, canCraftSummonOrb, maxCraftableOrbs } from '../utils/summonShards'
 import { SummonReveal, SummonSummary } from './SummonReveal'
@@ -77,7 +77,7 @@ export const SummonModal: React.FC<SummonModalProps> = ({
   onPinType,
   onClose,
 }) => {
-  const { shiny } = useEventRates()
+  const { shiny, boosts } = useEventRates()
   const { lang, t, typeName, formatNumber } = useI18n()
   const { available, pending, next, failed } = dailySummon
   const [banner, setBanner] = useState<'daily' | 'gold' | 'crystal' | 'orb'>(() => available || !next ? 'daily' : 'gold')
@@ -116,9 +116,9 @@ export const SummonModal: React.FC<SummonModalProps> = ({
     : payment === 'crystal'
       ? `${amount * GACHA_CRYSTAL_COST} ${t('summon.unitCrystal')}`
       : `${formatNumber(gachaGoldPrice(amount))} ${t('summon.unitGold')}`
-  const odds = rarityOdds(payment)
-  const legendaryChance = odds.find(row => row.rarity === 'Legendary')?.percent ?? 0
-  const epicChance = odds.find(row => row.rarity === 'Epic')?.percent ?? 0
+  const odds = rarityOdds(payment, adjustedPool(buildGachaPool(), boosts))
+  const legendaryChance = odds.find(row => row.rarity === 'Legendary')?.percent.toFixed(2).replace(/\.00$/, '') ?? 0
+  const epicChance = odds.find(row => row.rarity === 'Epic')?.percent.toFixed(2).replace(/\.00$/, '') ?? 0
   const shinyOdds = (orb ? ORB_SHINY_ODDS : payment === 'crystal' ? CRYSTAL_SHINY_ODDS : SHINY_ODDS) / shiny
   const craftable = maxCraftableOrbs(summonShards)
   const shardFill = Math.min(100, Math.round((summonShards / SUMMON_SHARDS_PER_ORB) * 100))

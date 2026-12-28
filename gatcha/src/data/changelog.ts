@@ -15,6 +15,18 @@ export const LATEST_VISIBLE_UPDATES = 5
 /** Tüm geçmiş sürümler (en yeniden eskiye doğru). */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: 'v0.77', date: '29.12.2026', category: 'feature',
+    title: 'Duyuru ve güncelleme çevirileri',
+    summary: 'İngilizce duyurular ve sürüm notları artık yönetici cihazında çevrilebiliyor.',
+    highlights: [],
+  },
+  {
+    version: 'v0.76', date: '29.12.2026', category: 'feature',
+    title: 'Savaş EXP’si ve çağırma etkinlikleri',
+    summary: 'Etkinlik saatlerini ve hangi Pokémon’ların çağırma şansının arttığını duyurularda görebilirsin.',
+    highlights: ['Çağırma oranları etkinliklere göre güncellenir.', 'Yeni sürüm hazır olduğunda oyun seni güncellemeye yönlendirir.'],
+  },
+  {
     "version": "v0.75",
     "date": "28.12.2026",
     "title": "Tam ekran ve haritada akıcılık",

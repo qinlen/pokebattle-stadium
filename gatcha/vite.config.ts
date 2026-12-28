@@ -48,6 +48,9 @@ function assetManifestPlugin(): Plugin {
     configResolved(config) {
       base = config.base || './'
     },
+    transformIndexHtml() {
+      return [{ tag: 'meta', attrs: { name: 'game-build', content: SOURCE_CODE_HASH }, injectTo: 'head' }]
+    },
     generateBundle(_options, bundle) {
       const assets: Array<{ url: string; size: number; kind: 'video' | 'image' | 'code' }> = []
       const hash = createHash('sha256')

@@ -1,3 +1,4 @@
+import { canSignIn } from './gameAccess'
 import type { Session, User } from '@supabase/supabase-js'
 import type { ThemeMode } from '../types/battle'
 import { isCloudConfigured, setRememberMe, supabase } from './supabaseClient'
@@ -178,6 +179,7 @@ export async function signUpWithEmail(params: {
     return { user: null, session: null, profile: null, error: 'Şifre en az 6 karakter olmalıdır.' }
   }
 
+  if (!await canSignIn()) return { user:null, session:null, profile:null, error:'Sürümü kontrol edip yeniden deneyin.' }
   setRememberMe(params.remember)
   const { data, error } = await supabase.auth.signUp({
     email: params.email.trim(),
@@ -208,6 +210,7 @@ export async function signInWithEmail(params: {
   if (!isCloudConfigured || !supabase) {
     return { user: null, session: null, profile: null, error: 'Bulut servisi şu an yapılandırılmamış.' }
   }
+  if (!await canSignIn()) return { user:null, session:null, profile:null, error:'Sürümü kontrol edip yeniden deneyin.' }
   setRememberMe(params.remember)
   const { data, error } = await supabase.auth.signInWithPassword({
     email: params.email.trim(),

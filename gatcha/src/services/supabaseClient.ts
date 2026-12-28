@@ -1,3 +1,4 @@
+import { APP_VERSION, RUNNING_CODE_HASH } from '../utils/appVersion'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
 export const REMEMBER_ME_KEY = 'pokebattle.auth.remember'
@@ -64,6 +65,14 @@ export const isCloudConfigured = Boolean(supabaseUrl && supabaseKey)
 
 export const supabase: SupabaseClient | null = isCloudConfigured
   ? createClient(supabaseUrl, supabaseKey, {
+      global: {
+        headers: { 'x-game-version': APP_VERSION, 'x-game-hash': RUNNING_CODE_HASH },
+        fetch: async (url, options) => {
+          const response = await fetch(url,options)
+          if (response.status === 426 && typeof window !== 'undefined') window.dispatchEvent(new Event('game-outdated'))
+          return response
+        },
+      },
       auth: {
         storage: authStorage,
         persistSession: true,

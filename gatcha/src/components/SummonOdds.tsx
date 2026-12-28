@@ -6,7 +6,7 @@ import { ChartNoAxesColumn, ChevronRight, Search, X } from 'lucide-react'
 import type { EncounterTier } from '../types/battle'
 import { findPokedexTemplate } from '../data/fullPokedexDb'
 import { CRYSTAL_SHINY_ODDS, ORB_SHINY_ODDS, SHINY_ODDS } from '../data/encounters'
-import { speciesShare, guaranteedPool, rarityOdds, rarityStyle, GACHA_PITY_LIMIT, type GachaCost, type GachaState } from '../utils/gacha'
+import { adjustedPool, speciesShare, guaranteedPool, rarityOdds, rarityStyle, GACHA_PITY_LIMIT, type GachaCost, type GachaState } from '../utils/gacha'
 import { buildGachaPool } from '../utils/gachaPool'
 import { summonIvBandsFor, summonIvChance } from '../utils/pokemonStats'
 import {
@@ -34,7 +34,7 @@ function searchKey(value: string) {
 }
 
 export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: GachaCost['kind'] }) {
-  const { shiny } = useEventRates()
+  const { shiny, boosts } = useEventRates()
   const { lang, t, typeName } = useI18n()
   const [ivTier, setIvTier] = useState<EncounterTier>('Legendary')
   const [openTiers, setOpenTiers] = useState<Partial<Record<EncounterTier, boolean>>>({})
@@ -47,11 +47,11 @@ export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: Gac
   const paidReady = gacha.pity + 1 >= GACHA_PITY_LIMIT
   const trialReady = (gacha.trialPity ?? 0) + 1 >= GACHA_PITY_LIMIT
   const guarantee = trial && trialReady !== paidReady ? trialReady : paidReady
-  const pool = useMemo(() => buildGachaPool(), [])
+  const pool = useMemo(() => adjustedPool(buildGachaPool(), boosts), [boosts])
   const guaranteed = useMemo(() => guaranteedPool(pool, gacha), [pool, gacha])
 
   const groups = useMemo(() => {
-    const raw = rarityOdds(payment).map(row => {
+    const raw = rarityOdds(payment, pool).map(row => {
       const entries = (guarantee ? guaranteed : pool).filter(p => row.percent > 0 && p.rarity === row.rarity)
       return { ...row, entries: entries.sort((a, b) => a.summonWeight - b.summonWeight || a.name.localeCompare(b.name, 'tr')) }
     })

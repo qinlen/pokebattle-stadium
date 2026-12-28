@@ -130,7 +130,7 @@ const AMBIENCE_BY_REGION: Record<string, AmbienceKind> = {
 
 export interface ActiveEventSummaryItem {
   id: string
-  kind: 'gold' | 'shiny'
+  kind: 'gold' | 'shiny' | 'exp' | 'species' | 'rarity'
   multiplier: number
   label: string
   remainingLabel: string
@@ -1087,7 +1087,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
           {activeAnnouncementsCount > 0 && onReopenAnnouncements && (() => {
             const goldEvt = activeEventItems.find((e) => e.kind === 'gold')
             const shinyEvt = activeEventItems.find((e) => e.kind === 'shiny')
-            const hasBoost = Boolean(goldEvt || shinyEvt)
+            const hasBoost = activeEventItems.length > 0
             const boostMode = goldEvt && shinyEvt ? 'both' : goldEvt ? 'gold' : shinyEvt ? 'shiny' : 'notice'
             const boostTooltip = hasBoost
               ? activeEventItems.map((e) => `${e.label} (${e.remainingLabel})`).join(' · ')
@@ -1095,13 +1095,8 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
               : (lang === 'en'
                 ? `${activeAnnouncementsCount} active announcement${activeAnnouncementsCount > 1 ? 's' : ''}`
                 : `${activeAnnouncementsCount} aktif duyuru`)
-            const singleMult = goldEvt && !shinyEvt
-              ? `×${goldEvt.multiplier}`
-              : shinyEvt && !goldEvt
-                ? `×${shinyEvt.multiplier}`
-                : goldEvt && shinyEvt && goldEvt.multiplier === shinyEvt.multiplier
-                  ? `×${goldEvt.multiplier}`
-                  : ''
+            const singleMult = activeEventItems.every(e => e.multiplier === activeEventItems[0].multiplier) && hasBoost
+              ? '×' + activeEventItems[0].multiplier : ''
             return (
               <button
                 type="button"
@@ -1115,6 +1110,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                 {hasBoost ? (
                   <>
                     <span className="nav-boost-icons" aria-hidden="true">
+                      {!goldEvt && !shinyEvt && <Megaphone size={17} />}
                       {goldEvt && <ItemIcon item="gold" className="nav-boost-art" />}
                       {shinyEvt && <ItemIcon item="shiny" className="nav-boost-art" />}
                     </span>

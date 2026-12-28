@@ -1,4 +1,9 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { buildGachaPool } from '../../utils/gachaPool'
+import { rarityOdds } from '../../utils/gacha'
+import { serverNow, syncServerTime } from '../../services/serverClock'
+import { useTranslationProgress } from '../../services/deviceTranslator'
+import { useLocalTranslation, emptyTranslation, labels, sourceChanged, translateNotice } from '../../services/translation'
 import { AnnouncementText } from '../AnnouncementText'
 import { AnnouncementEditor, eventCopy } from './AnnouncementEditor'
 import { ItemIcon } from '../ItemIcon'
@@ -10,12 +15,14 @@ import {
   type AdminAnnouncementRow,
 } from '../../services/adminService'
 import {
-  announcementCategoryLabel, eventLabel, type EventKind,
+  announcementCategoryLabel, eventLabel, validMultiplier, type EventKind, type Translation,
   formatAnnouncementTimingLabel,
   getAnnouncementPhase,
   type AnnouncementCategory,
   type AnnouncementSeverity,
 } from '../../services/liveOps'
+
+const clock = () => serverNow() ?? Date.now()
 
 function toLocalInputValue(iso: string | null | undefined): string {
   if (!iso) return ''
@@ -28,7 +35,7 @@ function toLocalInputValue(iso: string | null | undefined): string {
 function localInputToIso(val: string): string | null {
   if (!val.trim()) return null
   const d = new Date(val + '+03:00')
-  if (Number.isNaN(d.getTime())) return null
+  if (Number.isNaN(d.getTime()) || toLocalInputValue(d.toISOString()) !== val) return null
   return d.toISOString()
 }
 
@@ -53,10 +60,12 @@ export function AdminAnnouncementStudio({
   onSaved,
   onToast,
 }: AdminAnnouncementStudioProps) {
+  useEffect(() => { void syncServerTime(true) }, [])
   const editor = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   const [remove, setRemove] = useState<AdminAnnouncementRow | null>(null)
-  const [editingId, setEditingId] = useState<string | null>(null)
+  const [edited, setEdited] = useState<AdminAnnouncementRow | null>(null)
+  const editingId = edited?.id ?? null
   const [titleTr, setTitleTr] = useState('')
   const [bodyTr, setBodyTr] = useState('')
   const [titleEn, setTitleEn] = useState('')
@@ -77,23 +86,48 @@ export function AdminAnnouncementStudio({
   const [showInGame, setShowInGame] = useState(true)
   const [busy, setBusy] = useState(false)
 
+  const [targets, setTargets] = useState<string[]>([])
+  const [translation, setTranslation] = useState<Translation>(emptyTranslation)
+  const download = useTranslationProgress()
+  const [translationError, setTranslationError] = useState('')
+  const changeSource = (field: keyof Translation, text: string) => {
+    if (text === (field === 'title' ? titleTr : bodyTr)) return
+    const stale = sourceChanged(translation[field])
+    setTranslation(prev => ({ ...prev, [field]: stale }))
+    if (field === 'title') { setTitleTr(text); if (stale === 'missing') setTitleEn('') }
+    else { setBodyTr(text); if (stale === 'missing') setBodyEn('') }
+    setTranslationError('')
+  }
+  const manual = (field: keyof Translation, text: string) => {
+    if (field === 'title') setTitleEn(text)
+    else setBodyEn(text)
+    setTranslationError('')
+    setTranslation(prev => ({ ...prev, [field]: text.trim() ? 'manual' : 'missing' }))
+  }
   const [eventKind, setEventKind] = useState<EventKind>('none')
   const [multiplier, setMultiplier] = useState(2)
   const changeEvent = (kind: EventKind, rate: number) => {
+    if (eventKind !== kind) {
+      setTargets([])
+      if (!validMultiplier(kind, rate)) rate = 2
+    }
     const [prevTitle, prevBody] = eventCopy(eventKind, multiplier)
     const [title, body] = eventCopy(kind, rate)
-    if (!titleTr.trim() || titleTr === prevTitle) setTitleTr(title)
-    if (!bodyTr.trim() || bodyTr === prevBody) setBodyTr(body)
+    if (!titleTr.trim() || titleTr === prevTitle) changeSource('title', title)
+    if (!bodyTr.trim() || bodyTr === prevBody) changeSource('body', body)
     if (kind !== 'none') { setCategory('event'); setSeverity('event') }
     setEventKind(kind)
     setMultiplier(rate)
   }
 
   const resetForm = () => {
+    setTargets([])
+    setTranslation(emptyTranslation)
+    setTranslationError('')
     setEventKind('none')
     setMultiplier(2)
     setError('')
-    setEditingId(null)
+    setEdited(null)
     setTitleTr('')
     setBodyTr('')
     setTitleEn('')
@@ -114,9 +148,12 @@ export function AdminAnnouncementStudio({
   const loadForEdit = (row: AdminAnnouncementRow) => {
     setError('')
     editor.current?.focus()
-    setEditingId(row.id)
+    setEdited(row)
     setEventKind(row.event_kind ?? 'none')
-    setMultiplier(row.event_multiplier === 4 ? 4 : 2)
+    setTargets(row.event_targets ?? [])
+    setTranslation(row.translation ?? emptyTranslation)
+    setTranslationError('')
+    setMultiplier(row.event_kind !== 'none' ? row.event_multiplier ?? 2 : 2)
     setTitleTr(row.title_tr)
     setBodyTr(row.body_tr)
     setTitleEn(row.title_en)
@@ -139,7 +176,6 @@ export function AdminAnnouncementStudio({
     setShowInGame(row.show_in_game !== false)
   }
 
-  const edited = announcements.find(row => row.id === editingId)
   const resolveWindow = useCallback((now: number) => {
     const keepStart = scheduleMode === 'scheduled' && edited && startsAtLocal === toLocalInputValue(edited.starts_at)
     const startIso = keepStart ? edited.starts_at : scheduleMode === 'scheduled'
@@ -155,19 +191,35 @@ export function AdminAnnouncementStudio({
     }
     return { startIso, endIso, keepStart }
   }, [edited, scheduleMode, startsAtLocal, durationPreset, endsAtLocal])
-  const resolvedWindow = useMemo(() => resolveWindow(Date.now()), [resolveWindow])
+  const resolvedWindow = useMemo(() => resolveWindow(clock()), [resolveWindow])
 
   const previewTiming = useMemo(
     () => formatAnnouncementTimingLabel(
       { startsAt: resolvedWindow.startIso, endsAt: resolvedWindow.endIso, showCountdown },
-      Date.now(),
+      clock(),
       'tr',
     ),
     [resolvedWindow, showCountdown],
   )
 
+  const translateDraft = async () => {
+    setBusy(true)
+    try {
+      const result = await translateNotice([titleTr.trim(),bodyTr.trim()], [titleEn,bodyEn], translation, eventKind, multiplier)
+      setTitleEn(result.values[0])
+      setBodyEn(result.values[1])
+      setTranslation(result.state)
+      setTranslationError(result.error)
+      return result
+    } finally { setBusy(false) }
+  }
+  const targeted = eventKind === 'species' || eventKind === 'rarity'
+  const choices = useMemo(() => eventKind === 'species' ? buildGachaPool().map(m => [m.speciesId,m.name]).sort((a,b) => a[1].localeCompare(b[1]))
+    : rarityOdds().map(m => [m.rarity,m.label]), [eventKind])
   const handleSubmit = async () => {
     setError('')
+    if (eventKind !== 'none' && !validMultiplier(eventKind,multiplier)) return setError('Çarpan geçersiz. Belirtilen aralığı kullanın.')
+    if (targeted && (!targets.length || targets.length > 50)) return setError('1 ile 50 arasında hedef seçin.')
     if (!showOnTitle && !showInGame) {
       setError('En az bir gösterim yeri seçin.')
       return
@@ -180,7 +232,7 @@ export function AdminAnnouncementStudio({
       setError('Zamanlı yayın için geçerli bir başlangıç tarihi seçin.')
       return
     }
-    const now = Date.now()
+    const now = clock()
     const { startIso, endIso, keepStart } = resolveWindow(now)
     if (scheduleMode === 'scheduled' && !keepStart && Date.parse(startIso) <= now) {
       setError('Başlangıç zamanı gelecekte olmalı.')
@@ -194,14 +246,15 @@ export function AdminAnnouncementStudio({
       setError('Bitiş zamanı başlangıç zamanından sonra olmalıdır.')
       return
     }
+    const translated = await translateDraft()
     setBusy(true)
     try {
       const res = await adminUpsertAnnouncement({
-        id: editingId,
+        id: editingId, targets, translation: translated.state, updatedAt: edited?.updated_at,
         titleTr: titleTr.trim(),
         bodyTr: bodyTr.trim(),
-        titleEn: titleEn.trim(),
-        bodyEn: bodyEn.trim(),
+        titleEn: translated.values[0].trim(),
+        bodyEn: translated.values[1].trim(),
         severity,
         category,
         eventKind, multiplier,
@@ -220,7 +273,8 @@ export function AdminAnnouncementStudio({
         setError(`Duyuru kaydedilemedi: ${res.error ?? 'hata'}`)
         return
       }
-      onToast(editingId ? 'Duyuru güncellendi!' : scheduleMode === 'scheduled' ? 'Zamanlı duyuru planlandı!' : 'Canlı duyuru yayınlandı!')
+      if (translated.error) onToast('Kaydedildi. EN eksik · ' + translated.error)
+      else onToast(editingId ? 'Duyuru güncellendi!' : scheduleMode === 'scheduled' ? 'Zamanlı duyuru planlandı!' : 'Canlı duyuru yayınlandı!')
       resetForm()
       await onSaved()
     } catch (e) {
@@ -235,7 +289,7 @@ export function AdminAnnouncementStudio({
     setBusy(true)
     try {
       const res = await adminUpsertAnnouncement({
-        id: row.id,
+        id: row.id, targets: row.event_targets, translation: row.translation ?? emptyTranslation, updatedAt: row.updated_at,
         titleTr: row.title_tr,
         bodyTr: row.body_tr,
         titleEn: row.title_en,
@@ -256,6 +310,7 @@ export function AdminAnnouncementStudio({
         setError(`Durum değiştirilemedi: ${res.error ?? 'hata'}`)
         return
       }
+      if (row.id === editingId) setError('Durum değişti. Düzenlemeyi kaydetmeden önce duyuruyu yeniden açın.')
       onToast(row.is_active ? 'Duyuru duraklatıldı.' : 'Duyuru yeniden aktifleştirildi.')
       await onSaved()
     } catch (e) {
@@ -267,7 +322,7 @@ export function AdminAnnouncementStudio({
 
   const quickScheduleOffset = (minutes: number) => {
     setScheduleMode('scheduled')
-    setStartsAtLocal(toLocalInputValue(new Date(Date.now() + minutes * 60_000).toISOString()))
+    setStartsAtLocal(toLocalInputValue(new Date(clock() + minutes * 60_000).toISOString()))
   }
 
   return (
@@ -281,19 +336,20 @@ export function AdminAnnouncementStudio({
           <div className="adm-sub">{edited?.is_active === false ? 'Duyuru kaydettikten sonra da duraklatılmış kalır.' : 'Hemen yayınlayın veya ileri bir tarihe planlayın.'} Tüm saatler TSİ.</div>
         </div>
         {editingId && (
-          <button type="button" className="adm-btn" onClick={resetForm}>
+          <button type="button" className="adm-btn" onClick={resetForm} disabled={busy}>
             <X className="h-3.5 w-3.5" /> Düzenlemeyi İptal Et
           </button>
         )}
       </div>
 
+      <fieldset disabled={busy} className="adm-stack min-w-0">
       <div className="adm-event-settings">
         <div className="adm-controls" role="group" aria-label="Oyun etkisi">
-          {(['none','shiny','gold'] as const).map(kind => (
+          {(['none','shiny','gold','exp','species','rarity'] as const).map(kind => (
             <button type="button" className={'adm-chip' + (eventKind === kind ? ' is-active' : '')} key={kind}
               aria-pressed={eventKind === kind} data-ann-event={kind} onClick={() => changeEvent(kind, multiplier)}>
-              {kind === 'none' ? <Megaphone size={16} /> : <ItemIcon item={kind} />}
-              {kind === 'none' ? 'Sadece duyuru' : kind === 'shiny' ? 'Shiny etkinliği' : 'Altın etkinliği'}
+              {kind === 'none' ? <Megaphone size={16} /> : (kind === 'gold' || kind === 'shiny') && <ItemIcon item={kind} />}
+              {{none:'Sadece duyuru', shiny:'Shiny', gold:'Altın', exp:'Savaş EXP’si', species:'Pokémon', rarity:'Nadirlik'}[kind]}
             </button>
           ))}
         </div>
@@ -303,11 +359,26 @@ export function AdminAnnouncementStudio({
             {[2,4].map(rate => <button type="button" key={rate} data-ann-rate={rate}
               aria-pressed={multiplier === rate} className={'adm-chip' + (multiplier === rate ? ' is-active' : '')}
               onClick={() => changeEvent(eventKind, rate)}>×{rate}</button>)}
+            <input className="adm-input" style={{width:96}} aria-label="Özel çarpan" type="number"
+              step={eventKind === 'gold' || eventKind === 'shiny' ? 1 : 0.01}
+              min={eventKind === 'gold' || eventKind === 'shiny' ? 2 : 1.01} max={10}
+              value={multiplier || ''} onChange={e => changeEvent(eventKind,Number(e.target.value))} />
+            <span className="adm-sub" style={{flexBasis:'auto'}}>{eventKind === 'gold' || eventKind === 'shiny' ? '2–10 · tam sayı' : '1,01–10'}</span>
           </div>
+          {targeted && <div className="adm-controls" style={{flexBasis:'100%'}}>
+            <select className="adm-select" aria-label="Hedef ekle" value="" style={{maxWidth:260}}
+              onChange={e => setTargets([...targets, e.target.value])}>
+              <option disabled value="">+ {eventKind === 'species' ? 'Pokémon' : 'Nadirlik'} ekle</option>
+              {choices.map(([id,name]) => <option key={id} value={id} disabled={targets.includes(id)}>{name}</option>)}
+            </select>
+            {targets.map(id => <button key={id} type="button" className="adm-chip is-active"
+              onClick={() => setTargets(targets.filter(x => x !== id))}>{choices.find(c => c[0] === id)?.[1] ?? id} <X size={14}/></button>)}
+          </div>}
           <div className="adm-sub">
-            {eventKind === 'shiny' ? 'Yeni karşılaşmalar, balıkçılık, sürüler, yumurtalar ve çağırmalarda Shiny şansı' :
-              'Savaş, görev ve yol haritası ödüllerindeki altın'} {multiplier} katına çıkar.
-            {' '}Aynı türde en yüksek çarpan geçerlidir. Duraklatma bonusu da durdurur.
+            {targeted ? 'Çağırmada her Pokémon için tür ve nadirlik bonuslarının en yükseği kullanılır. Ağırlıklar %100’e dengelenir. Garanti korunur.' :
+              eventKind === 'exp' ? 'Zafer ve yakalamalarda, rozet sınırından önce uygulanır.' :
+              eventKind === 'shiny' ? 'Shiny şansını artırır.' : 'Altın ödüllerini artırır.'}
+            {' '}Aynı etkide yalnız en yüksek çarpan geçerlidir. TSİ · Başlangıç dahil, bitiş hariç.
           </div>
         </>}
       </div>
@@ -315,13 +386,26 @@ export function AdminAnnouncementStudio({
         <div className="adm-stack">
           <label className="adm-field">Türkçe başlık
             <input ref={editor} className="adm-input" value={titleTr} required maxLength={120}
-              onChange={e => setTitleTr(e.target.value)} data-ann-title-tr />
+              onChange={e => changeSource('title',e.target.value)} data-ann-title-tr />
           </label>
-          <AnnouncementEditor value={bodyTr} onChange={setBodyTr} />
-          <label className="adm-field">İngilizce başlık (isteğe bağlı)
-            <input className="adm-input" value={titleEn} maxLength={120} onChange={e => setTitleEn(e.target.value)} />
+          <AnnouncementEditor value={bodyTr} onChange={v => changeSource('body',v)} />
+          <div className="adm-controls">
+            <button type="button" className="adm-btn" onClick={() => void translateDraft()} disabled={!titleTr.trim() || !bodyTr.trim()}>
+              {busy ? 'İşleniyor…' : Object.values(translation).includes('error') ? 'Yeniden dene' : 'İngilizceyi önizle'}
+            </button>
+            <span className="adm-sub" role="status">{download !== null ? 'Dil paketi indiriliyor · %' + download :
+              useLocalTranslation ? 'Bu cihazda otomatik çeviri · İlk kullanımda dil paketi indirilir.' : 'Kayıtta otomatik çevrilir.'}</span>
+          </div>
+          {translationError && <div className="adm-alert" role="alert">{translationError} Eksik alanlar [TR] ile gösterilir.</div>}
+          {(['title','body'] as const).map(key => <div className="adm-controls" key={key}>
+            <span className="adm-pill">{key === 'title' ? 'Başlık' : 'Metin'} · {labels[translation[key]]}</span>
+            {translation[key] === 'stale' && <button type="button" className="adm-btn"
+              onClick={() => manual(key,key === 'title' ? titleEn : bodyEn)}>Mevcut İngilizceyi onayla</button>}
+          </div>)}
+          <label className="adm-field">İngilizce başlık
+            <input className="adm-input" value={titleEn} maxLength={120} onChange={e => manual('title', e.target.value)} />
           </label>
-          <AnnouncementEditor value={bodyEn} onChange={setBodyEn} english />
+          <AnnouncementEditor value={bodyEn} onChange={v => manual('body',v)} english />
         </div>
 
         {/* Scheduling & Display Settings */}
@@ -483,16 +567,17 @@ export function AdminAnnouncementStudio({
         </button>
       </div>
 
+      </fieldset>
       <h2 className="adm-card-title">Kayıtlı duyurular ({announcements.length})</h2>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: 4 }}>
         {announcements.length === 0 ? (
           <p className="adm-sub">Henüz duyuru eklenmedi.</p>
         ) : (
           announcements.map((a) => {
-            const phase = getAnnouncementPhase({ startsAt: a.starts_at, endsAt: a.ends_at }, Date.now())
+            const phase = getAnnouncementPhase({ startsAt: a.starts_at, endsAt: a.ends_at }, clock())
             const timing = formatAnnouncementTimingLabel(
               { startsAt: a.starts_at, endsAt: a.ends_at, showCountdown: a.show_countdown !== false },
-              Date.now(),
+              clock(),
               'tr',
             )
             const statusLabel = !a.is_active
@@ -517,6 +602,9 @@ export function AdminAnnouncementStudio({
                     <strong style={{ fontSize: '0.9375rem' }}>{a.title_tr}</strong>
                     <span className={`adm-pill ${statusClass}`}>{statusLabel}</span>
                     <span className="adm-pill">{eventLabel(a.event_kind, a.event_multiplier) || announcementCategoryLabel(a.category ?? 'general', 'tr')}</span>
+                    {a.translation && <span className="adm-sub">EN · {Array.from(new Set(Object.values(a.translation).map(s => labels[s]))).join(' / ')}</span>}
+                    {a.event_targets?.length ? <span className="adm-sub">{a.event_targets.map(id =>
+                      a.event_kind === 'rarity' ? rarityOdds().find(o => o.rarity === id)?.label : id).join(', ')}</span> : null}
                     {a.is_pinned && <span className="adm-pill adm-pill-warn"><Pin className="h-2.5 w-2.5" /> Sabit</span>}
                     <span className="adm-sub">· {timing.label}</span>
                   </div>

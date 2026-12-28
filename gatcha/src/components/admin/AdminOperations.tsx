@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { fetchAdminSecurityHealth } from '../../services/adminService'
+import { ReleaseTranslations } from './ReleaseTranslations'
 import { AdminAnnouncementStudio } from './AdminAnnouncementStudio'
 import { DecisionDetails, ReviewReason } from './AdminModeration'
 import { Card, DataTable, Item, QueryStatus, SearchBox, actionLabels, formatDate, num, useAdminQuery } from './AdminUI'
@@ -23,6 +24,7 @@ export function AdminOperations({ announcements, days, revision, onInspect, onTo
     <button className="adm-link-btn" onClick={() => onInspect(id)}>{name || id.slice(0,8)}</button> : '—'
   if (announcements) return <>
     <AdminAnnouncementStudio announcements={data.announcements} onSaved={async () => onRefresh()} onToast={onToast} />
+    <ReleaseTranslations />
     <Card title="Gönderilen hediyeler" hint="Son 30 teslimat · TSİ">
       <DataTable label="Gönderilen hediyeler" rows={data.gifts} rowKey={g => g.id} columns={[
         ['Tarih',g => formatDate(g.created_at),g => g.created_at], ['Oyuncu',g => player(g.user_id,g.username),g => g.username],

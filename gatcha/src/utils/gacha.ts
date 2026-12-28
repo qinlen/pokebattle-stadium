@@ -58,7 +58,28 @@ export const GACHA_ORB_WEIGHTS: Record<EncounterTier, number> = {
   Common: 0, Uncommon: 20, Rare: 48, Epic: 24, Legendary: 8,
 }
 
-function bannerWeights(payment: GachaCost['kind']) {
+export type SummonBoosts = Record<string, number>
+
+// Kademe toplamı da aynı oranda değişir. Böylece tür ve nadirlik bonusları çarpılmaz.
+export function adjustedPool<T extends SummonCandidate>(pool: T[], boosts: SummonBoosts) {
+  if (!Object.keys(boosts).length) return pool
+  return pool.map(mon => {
+    const factor = Math.max(1, boosts['species:' + mon.speciesId] ?? 1, boosts['rarity:' + mon.rarity] ?? 1)
+    return { ...mon, baseWeight: weightOf(mon, 'gold'), baseCrystal: weightOf(mon, 'crystal'),
+      summonWeight: weightOf(mon, 'gold') * factor, crystalWeight: weightOf(mon, 'crystal') * factor }
+  })
+}
+
+function bannerWeights(payment: GachaCost['kind'], pool?: SummonCandidate[]): Record<EncounterTier, number> {
+  if (pool?.[0]?.baseWeight) {
+    const weights = { ...bannerWeights(payment) }
+    for (const tier of RARITY_ORDER) {
+      const members = pool.filter(m => m.rarity === tier)
+      const base = members.reduce((sum,m) => sum + (payment === 'gold' ? m.baseWeight! : m.baseCrystal!), 0)
+      if (base) weights[tier] *= totalWeightOf(members, payment) / base
+    }
+    return weights
+  }
   if (payment === 'orb') return GACHA_ORB_WEIGHTS
   if (payment === 'crystal') return GACHA_CRYSTAL_WEIGHTS
   return GACHA_RARITY_WEIGHTS
@@ -72,13 +93,13 @@ export interface GachaOdds {
 
 const RARITY_ORDER: Array<EncounterTier> = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary']
 
-export function rarityOdds(payment: GachaCost['kind'] = 'gold'): GachaOdds[] {
-  const weights = bannerWeights(payment)
+export function rarityOdds(payment: GachaCost['kind'] = 'gold', pool?: SummonCandidate[]): GachaOdds[] {
+  const weights = bannerWeights(payment, pool)
   const total = RARITY_ORDER.reduce((sum, rarity) => sum + weights[rarity], 0)
   return RARITY_ORDER.map((rarity) => ({
     rarity,
     label: rarityStyle(rarity).label,
-    percent: Math.round((weights[rarity] / total) * 100),
+    percent: (weights[rarity] * 100) / total,
   }))
 }
 
@@ -159,7 +180,7 @@ export function guaranteedPool<T extends { rarity?: string; types?: PokemonType[
   return matches.length ? matches : legends.length ? legends : pool
 }
 
-type SummonCandidate = { rarity?: string; types?: PokemonType[]; summonWeight?: number; crystalWeight?: number }
+type SummonCandidate = { baseWeight?: number; baseCrystal?: number; speciesId?: string; rarity?: string; types?: PokemonType[]; summonWeight?: number; crystalWeight?: number }
 
 function weightOf(entry: SummonCandidate, payment: GachaCost['kind']) {
   return (payment !== 'gold' ? entry.crystalWeight : undefined) ?? entry.summonWeight ?? 1
@@ -196,7 +217,7 @@ export function rollGacha<T extends SummonCandidate>(
   if (guaranteed) {
     pick = pickSpecies(source, rng, payment)
   } else {
-    const weights = bannerWeights(payment)
+    const weights = bannerWeights(payment, pool)
     const buckets = RARITY_ORDER
       .filter(rarity => weights[rarity] > 0)
       .map((rarity) => ({ rarity, entries: pool.filter((entry) => entry.rarity === rarity || (rarity === 'Common' && entry.rarity === 'Standard')) }))

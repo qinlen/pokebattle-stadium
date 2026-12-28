@@ -113,7 +113,7 @@ export function wildGold(foe: PokemonInstance, teamLevel: number) {
   return Math.round((8 + 1.4 * foe.level) * scale)
 }
 
-function finalizeXpGain(mon: PokemonInstance, rawGained: number, softCap?: number) {
+export function finalizeXpGain(mon: PokemonInstance, rawGained: number, softCap?: number) {
   let gained = mon.level >= 100 ? 0 : Math.max(0, Math.round(rawGained))
   let softCapApplied = false
   if (gained > 0 && typeof softCap === 'number' && softCap < 100) {
@@ -179,7 +179,11 @@ export function applyBonusXp(mon: PokemonInstance, amount: number, softCap?: num
   return finalizeXpGain(mon, amount, softCap)
 }
 
-export function levelAfterBattle(
+export function levelAfterBattle(...args: Parameters<typeof rawBattleXp>) {
+  return finalizeXpGain(args[0], rawBattleXp(...args), args[6]?.softCap)
+}
+
+export function rawBattleXp(
   mon: PokemonInstance,
   foes: PokemonInstance[],
   context: RpgEncounterContext,
@@ -199,7 +203,7 @@ export function levelAfterBattle(
     return sum + (22 + 4.5 * foe.level) * value * difficulty(foe.level, mon.level)
   }, 0)
   const rawGained = mon.fainted || mon.level >= 100 ? 0 : total * multiplier * (participated ? 1 : benchShare)
-  return finalizeXpGain(mon, rawGained, options?.softCap)
+  return rawGained
 }
 
 export function individualRepairCost(mon: PokemonInstance) {

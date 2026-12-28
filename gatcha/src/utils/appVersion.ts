@@ -1,4 +1,4 @@
-export const APP_VERSION = 'v0.75'
+export const APP_VERSION = 'v0.77'
 
 declare const __APP_CODE_HASH__: string | undefined
 

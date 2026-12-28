@@ -4,7 +4,7 @@ import type { AppLanguage } from '../services/authService'
 import {
   announcementCategoryLabel,
   announcementScopeLabel,
-  eventLabel,
+  eventLabel, localizedNotice,
   formatAnnouncementTimingLabel,
   getAnnouncementPhase,
   type GameAnnouncement,
@@ -155,7 +155,7 @@ export function LiveOpsBar({
 
   const timing = topAnn ? formatAnnouncementTimingLabel(topAnn, nowMs, language) : null
   const en = language === 'en'
-  const topTitle = topAnn ? (en && topAnn.titleEn ? topAnn.titleEn : topAnn.titleTr) : ''
+  const topTitle = topAnn ? localizedNotice(topAnn, language).title : ''
   const topEventBadge = topAnn ? eventLabel(topAnn.eventKind, topAnn.multiplier, language) : ''
   const topScope = topAnn ? announcementScopeLabel(topAnn, language) : ''
   const topIsBoost = Boolean(
@@ -237,7 +237,7 @@ export function LiveOpsBar({
                         && (ann.multiplier ?? 1) > 1
                         && annTiming.phase === 'active'
                       const annLabel = eventLabel(ann.eventKind, ann.multiplier, language)
-                        || (en && ann.titleEn ? ann.titleEn : ann.titleTr)
+                        || localizedNotice(ann, language).title
                         || announcementCategoryLabel(ann.category, language)
                       return (
                         <button
@@ -286,7 +286,7 @@ export function LiveOpsBar({
 
                 <span className="pb-notice-scope" data-liveops-scope>{topScope}</span>
                 <div className="pb-notice-copy">
-                  <AnnouncementText text={en && topAnn.bodyEn ? topAnn.bodyEn : topAnn.bodyTr} />
+                  <AnnouncementText text={localizedNotice(topAnn, language).body} />
                 </div>
 
                 <div className="pb-notice-foot">

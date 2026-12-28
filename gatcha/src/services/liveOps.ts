@@ -1,3 +1,4 @@
+import { rarityStyle } from '../utils/gacha'
 import type { InventoryState } from '../types/rpg'
 import type { AppLanguage } from './authService'
 import type { SaveSlotNumber } from './cloudSave'
@@ -7,15 +8,32 @@ export type AnnouncementSeverity = 'info' | 'event' | 'warning' | 'maintenance'
 export type AnnouncementCategory = 'general' | 'event' | 'update' | 'maintenance' | 'reward'
 export type AnnouncementPhase = 'upcoming' | 'active' | 'expired'
 
-export type EventKind = 'none' | 'shiny' | 'gold'
+export type EventKind = 'none' | 'shiny' | 'gold' | 'exp' | 'species' | 'rarity'
+
+export type TranslationState = 'auto' | 'manual' | 'missing' | 'stale' | 'error'
+export type Translation = Record<'title' | 'body', TranslationState>
+export function validMultiplier(kind: EventKind, n: number) {
+  return n > 1 && n <= 10 && (kind === 'gold' || kind === 'shiny' ? Number.isInteger(n) : Number(n.toFixed(2)) === n)
+}
+
+export function localizedNotice(ann: GameAnnouncement, lang: AppLanguage) {
+  if (lang === 'tr') return { title: ann.titleTr, body: ann.bodyTr }
+  const field = (key: keyof Translation, en: string, tr: string) =>
+    en.trim() && (!ann.translation || ['manual','auto'].includes(ann.translation[key])) ? en : '[TR] ' + tr
+  return { title: field('title', ann.titleEn, ann.titleTr), body: field('body', ann.bodyEn, ann.bodyTr) }
+}
 
 export function eventLabel(kind: EventKind | undefined, multiplier: number | undefined, lang: AppLanguage = 'tr') {
   if (!kind || kind === 'none') return ''
+  if (kind === 'exp') return 'EXP ×' + multiplier
+  if (kind === 'species' || kind === 'rarity') return (lang === 'en' ? 'Summon weight' : 'Çağırma ağırlığı') + ' ×' + multiplier
   return (kind === 'shiny' ? 'Shiny' : lang === 'en' ? 'Gold' : 'Altın') + ' ×' + multiplier
 }
 
 export interface GameAnnouncement {
   eventKind?: EventKind
+  targets?: string[]
+  translation?: Translation
   multiplier?: number
   updatedAt?: string
   id: string
@@ -136,9 +154,14 @@ export function announcementCategoryLabel(category: AnnouncementCategory, lang: 
 }
 
 export function announcementScopeLabel(
-  ann: Pick<GameAnnouncement, 'eventKind' | 'category'>,
+  ann: Pick<GameAnnouncement, 'eventKind' | 'category' | 'targets'>,
   lang: AppLanguage,
 ): string {
+  if (ann.eventKind === 'exp') return lang === 'en' ? 'Battle and capture EXP · Highest bonus applies' : 'Savaş ve yakalama EXP’si · En yüksek bonus geçerli'
+  if (ann.eventKind === 'species' || ann.eventKind === 'rarity') {
+    const targets = ann.targets?.map(x => ann.eventKind === 'rarity' ? lang === 'tr' ? rarityStyle(x).label : x : x.replace(/(^|-)[a-z]/g, s => s.toUpperCase())).join(', ')
+    return (lang === 'en' ? 'Summons · Highest weight bonus per Pokémon' : 'Çağırma · Pokémon başına en yüksek ağırlık bonusu') + ' · ' + targets
+  }
   if (ann.eventKind === 'shiny') {
     return lang === 'en'
       ? 'Scope: Wild hunts, Outbreaks, fishing & altar'
@@ -160,16 +183,32 @@ export function announcementScopeLabel(
   return lang === 'en' ? pair[1] : pair[0]
 }
 
-export function eventRates(items: Pick<GameAnnouncement, 'startsAt' | 'endsAt' | 'multiplier' | 'eventKind'>[], now: number) {
-  const rates = { shiny: 1, gold: 1 }
+export function eventRates(items: Pick<GameAnnouncement, 'startsAt' | 'endsAt' | 'multiplier' | 'eventKind' | 'targets'>[], now: number) {
+  const rates = { shiny: 1, gold: 1, exp: 1, boosts: {} as Record<string, number> }
   for (const item of items) {
     const { eventKind: kind, multiplier } = item
-    if ((kind === 'shiny' || kind === 'gold') && (multiplier === 2 || multiplier === 4)
+    if (kind && kind !== 'none' && multiplier && validMultiplier(kind, multiplier)
       && Date.parse(item.startsAt) <= now && (!item.endsAt || Date.parse(item.endsAt) > now)) {
-      rates[kind] = Math.max(rates[kind], multiplier)
+      if (kind === 'species' || kind === 'rarity') {
+        for (const target of item.targets ?? []) {
+          const key = kind + ':' + target
+          rates.boosts[key] = Math.max(rates.boosts[key] ?? 1, multiplier)
+        }
+      } else rates[kind] = Math.max(rates[kind], multiplier)
     }
   }
   return rates
+}
+
+export async function battleExp(base: number[], local = false) {
+  if (supabase && !local) {
+    try {
+      const { data, error } = await supabase.rpc('rpc_battle_exp', { p_base: base }).abortSignal(AbortSignal.timeout(4500))
+      if (!error && Array.isArray(data?.xp) && data.xp.length === base.length
+        && data.xp.every((n: number) => Number.isSafeInteger(n) && n >= 0)) return { xp: data.xp as number[], rate: Number(data.rate), offline: false }
+    } catch { /* Bağlantı koparsa temel savaş ödülü korunur. */ }
+  }
+  return { xp: base.map(Math.round), rate: 1, offline: Boolean(supabase && !local) }
 }
 
 export async function fetchActiveAnnouncements() {
@@ -183,7 +222,9 @@ export async function fetchActiveAnnouncements() {
     const validCat = ['general', 'event', 'update', 'maintenance', 'reward']
     const items: GameAnnouncement[] = data.items.map((row: Record<string, unknown>) => ({
       id: String(row.id),
-      eventKind: row.event_kind === 'shiny' || row.event_kind === 'gold' ? row.event_kind : 'none',
+      eventKind: ['shiny','gold','exp','species','rarity'].includes(String(row.event_kind)) ? row.event_kind as EventKind : 'none',
+      targets: Array.isArray(row.event_targets) ? row.event_targets : [],
+      translation: row.translation as Translation | undefined,
       multiplier: Number(row.event_multiplier ?? 1),
       updatedAt: String(row.updated_at ?? row.created_at),
       titleTr: String(row.title_tr ?? ''),

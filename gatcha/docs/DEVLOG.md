@@ -1671,3 +1671,25 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 - **Ölçüm** — Azure Coral Coast köprüsünde dokunmatik yön tuşuyla iki tur yüründü. 1334×670, 1,75 piksel oranı ve üç kat CPU yavaşlatmalı Chrome’da ortalama kare aralığı 59–62 ms’den 30–33 ms’ye, yüzde 95’lik değer 97–103 ms’den 61–67 ms’ye düştü. Tekil uzun kareler kaldı. Bunlar fiziksel MatePad ölçümleri değil.
 - **Doğrulama** — Altı bölge, genel görünüm, dikey ve yatay ekran, haritadan savaşa tam ekran geçişi, çıkış ve izin reddi kontrol edildi. TypeScript, ESLint, 904 test, harita doğrulaması ve üretim derlemesi geçti.
 - **Görseller** — [Tam ekran düğmesi](devlog-assets/v0.75/qa75-settings.png) · [Pastel tema](devlog-assets/v0.75/pastel75-active.png) · [Kıyıdaki yürüyüş](devlog-assets/v0.75/finaltime75.png)
+
+## v0.76 — İki dilli duyurular, etkinlikler ve zorunlu güncelleme (29.12.2026)
+
+- **Neydi → Ne oldu** — İngilizce metinler elle giriliyordu → Duyuru ve güncelleme kaydında çeviri, önizleme, elle düzeltme ve yeniden deneme eklendi. Kaynağı değişen elle düzenlenmiş alanlar onay bekler. Eksik çeviride oyuncu [TR] etiketli kaynağı görür. Panel açılınca sürüm arşivinin eksik çevirileri de kontrol edilir.
+- **Etkinlikler** — Altın ve Shiny için sabit iki seçenek → Özel çarpan, savaş ve yakalama EXP’si, Pokémon ve nadirlik hedefli çağırma etkinlikleri. Sunucu saatinde başlangıç dahil, bitiş hariç. TSİ kullanılır. Aynı etkide en yüksek çarpan geçerlidir. Garanti ve ödeme havuzları korunur.
+- **Sürüm** — İstemci kontrolü → Web sürümü, sunucu giriş ve işlem denetimi, Realtime bildirimi ve 15 saniyelik yedek kontrol. Oyun yerel kaydı yazamazsa zorunlu yenileme bekler.
+- **Kurulum** — Supabase geçişleri 0012–0014 ve translate-tr işlevi gerekir. LibreTranslate uyumlu TRANSLATE_URL ve gerekiyorsa TRANSLATE_API_KEY yalnızca işlevin gizli ayarlarına girilir. Web yayını erişilebilir olduktan sonra gatcha dizininde `node scripts/verify-web-release.mjs <yayın-adresi>/` çalıştırılır. Yalnız doğrulama başarılıysa üretilen SQL uygulanır.
+- **Doğrulama** — TypeScript, ESLint, 909 test, son değişikliklerde 78 ilgili test ve üretim derlemesi geçti. Bellekteki PostgreSQL’de 14 geçiş, roller, zaman sınırları, EXP, ağırlıklar ve gerçek çekiliş RPC’si sınandı. Chrome’da yerel oturumla iki tema, düzenleme, duraklatma, TR/EN, çeviri hatası, eski sürüm engeli, tekrar deneme ve yenileme doğrulandı. Çeviri sağlayıcısı yerel test yanıtıyla sınandı. Canlı veriye dokunulmadı ve dağıtım yapılmadı.
+- **Görseller** — [Pastel panel](devlog-assets/v0.76/admin.png) · [Cyber panel](devlog-assets/v0.76/admin-cyber.png) · [Türkçe](devlog-assets/v0.76/tr.png) · [İngilizce](devlog-assets/v0.76/en.png) · [Güncelleme notları](devlog-assets/v0.76/notes.png) · [Zorunlu güncelleme testi](devlog-assets/v0.76/update.png)
+
+## v0.77 — Cihazda ücretsiz Türkçe–İngilizce çeviri (29.12.2026)
+
+- **Neydi → Ne oldu** — Serbest metin için harici çeviri sunucusu gerekiyordu → Duyuru ve güncelleme notları varsayılan olarak yönetici tarayıcısında çevriliyor. İlk kullanımda dil paketi indiriliyor. Ek hesap, anahtar, ücretli servis veya translate-tr kurulumu gerekmiyor. Desteklenmeyen tarayıcıda elle düzenleme, tekrar deneme ve [TR] kaynak gösterimi korunuyor.
+- **Teknik** — Güncel masaüstü Chrome’da HTTPS veya localhost kullanılır. Kaydedilmiş İngilizce metinleri oyuncular doğrudan alır. 0014 geçişi arşivdeki v0.17a biçimini de kabul ediyor. Önceden yapılandırılmış LibreTranslate yalnızca VITE_TRANSLATION_PROVIDER=libretranslate seçilirse kullanılır.
+- **Doğrulama** — Chrome’un gerçek dil paketiyle 76 eski sürüm notu yerel PostgreSQL testinde çevrildi ve kaydedildi. Türkçe metin değişikliği, kalın yazı, değişkenler ve EN oyuncu ekranı kontrol edildi. 8 ilgili test, veritabanı testi, TypeScript, ESLint ve üretim derlemesi geçti. Üretime dağıtım yapılmadı.
+- **Görseller** — [Pastel panel](devlog-assets/v0.77/translation-pastel.png) · [Cyber panel](devlog-assets/v0.77/translation-cyber.png) · [İngilizce arşiv](devlog-assets/v0.77/notes.png)
+
+### v0.77 — Canlı yayın (29.12.2026)
+- **Neydi → Ne oldu** — Canlı web sürümü v0.75’ten v0.77’ye yükseltildi. Supabase 0012–0014 geçişleri uygulandı. Mevcut Shiny duyurusuna İngilizce metin ve arşive 76 çeviri eklendi. Çeviri için varsayılan cihaz modu kullanılıyor.
+- **Kayıt güvenliği** — Yayın öncesi şifreli yedek doğrulandı. İki oyun kaydının tüm satır içerikleri geçiş öncesi ve zorunlu güncelleme etkinleştirildikten sonra eşleşti.
+- **Doğrulama** — 910 test, harita kontrolü, TypeScript, ESLint ve üretim derlemesi geçti. [Canlı web paketi](https://github.com/qinlen/qinlen.github.io/commit/c4878fc64d81746397810995021294d0488c8676) yerel derlemeyle karşılaştırıldı. Chrome’da giriş ekranı ve iki dil doğrulandıktan sonra en düşük sürüm v0.77 yapıldı. Sunucu, eski ve sürümsüz EXP isteklerine HTTP 426, güncel isteğe HTTP 200 verdi. Açık Chrome oturumunda eski sürüm başlıklarıyla zorunlu güncelleme ve yenileme sınandı.
+- **Canlı ekranlar** — [Türkçe](devlog-assets/v0.77/live-tr.png) · [İngilizce](devlog-assets/v0.77/live-en.png)

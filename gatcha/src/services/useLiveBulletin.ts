@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { eventRates, fetchActiveAnnouncements, type GameAnnouncement } from './liveOps'
 
 const empty: GameAnnouncement[] = []
-export const EventContext = createContext({ shiny: 1, gold: 1, offset: 0 })
+export const EventContext = createContext({ ...eventRates([], 0), offset: 0 })
 export const useEventRates = () => useContext(EventContext)
 
 export function useLiveBulletin(enabled: boolean) {

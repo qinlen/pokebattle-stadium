@@ -74,15 +74,15 @@ describe('liveOps timed & scheduled announcement helpers', () => {
       { eventKind: 'gold', multiplier: 4, startsAt: iso(1000), endsAt: null },
       { eventKind: 'shiny', multiplier: 4, startsAt: iso(1000), endsAt: iso(2000) },
       { eventKind: 'none', multiplier: 4, startsAt: iso(0), endsAt: null },
-      { eventKind: 'gold', multiplier: 8, startsAt: iso(0), endsAt: null },
+      { eventKind: 'gold', multiplier: 18, startsAt: iso(0), endsAt: null },
     ] as const
     const ratesAt = (dt: number) => eventRates([...events], now + dt)
-    expect(ratesAt(-1)).toEqual({ shiny: 1, gold: 1 })
-    expect(ratesAt(0)).toEqual({ shiny: 2, gold: 1 })
-    expect(ratesAt(1000)).toEqual({ shiny: 4, gold: 4 })
-    expect(ratesAt(2000)).toEqual({ shiny: 2, gold: 4 })
-    expect(ratesAt(3000)).toEqual({ shiny: 1, gold: 4 })
-    expect(eventRates([], now + 3000)).toEqual({ shiny: 1, gold: 1 })
+    expect(ratesAt(-1)).toEqual({ boosts: {}, exp: 1, shiny: 1, gold: 1 })
+    expect(ratesAt(0)).toEqual({ boosts: {}, exp: 1, shiny: 2, gold: 1 })
+    expect(ratesAt(1000)).toEqual({ boosts: {}, exp: 1, shiny: 4, gold: 4 })
+    expect(ratesAt(2000)).toEqual({ boosts: {}, exp: 1, shiny: 2, gold: 4 })
+    expect(ratesAt(3000)).toEqual({ boosts: {}, exp: 1, shiny: 1, gold: 4 })
+    expect(eventRates([], now + 3000)).toEqual({ boosts: {}, exp: 1, shiny: 1, gold: 1 })
     expect(eventLabel('gold', 2)).toBe('Altın ×2')
     expect(eventLabel('shiny', 4, 'en')).toBe('Shiny ×4')
   })

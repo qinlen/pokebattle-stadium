@@ -9,7 +9,7 @@ import { telemetry } from './services/telemetry'
 import { checkAdminAccess } from './services/adminService'
 import {
   claimPlayerGift,
-  eventLabel,
+  battleExp, eventLabel, type EventKind,
   fetchPlayerGifts,
   formatAnnouncementTimingLabel,
   getAnnouncementPhase,
@@ -198,7 +198,7 @@ import {
   firstCatchGoldBonus,
   healAtCamp,
   individualRepairCost,
-  levelAfterBattle,
+  rawBattleXp, finalizeXpGain,
   recoverAfterDefeat,
   restoreShield,
   shieldRepairCost,
@@ -301,7 +301,7 @@ import {
 
   type SaveSnapshot,
 } from './utils/saveHistory'
-import { GACHA_STORAGE_KEY, claimDaily, gachaCost, loadGachaState, rollGacha, saveGachaState, type GachaState } from './utils/gacha'
+import { adjustedPool, GACHA_STORAGE_KEY, claimDaily, gachaCost, loadGachaState, rollGacha, saveGachaState, type GachaState } from './utils/gacha'
 import { buildGachaPool, createSummon, createSummonFromServer, resolveSummonLevel, speciesTier, type SummonPull, type SummonResult } from './utils/gachaPool'
 import {
   GACHA_HISTORY_STORAGE_KEY,
@@ -627,16 +627,17 @@ function AppInner({
 
   const activeEventItems = useMemo(() => {
     const nowMs = bulletinNowMs || (performance.now() + rates.offset)
-    const byKind = new Map<'gold' | 'shiny', { id: string; kind: 'gold' | 'shiny'; multiplier: number; label: string; remainingLabel: string }>()
+    const byKind = new Map<string, { id: string; kind: Exclude<EventKind,'none'>; multiplier: number; label: string; remainingLabel: string }>()
     for (const ann of activeInGameAnnouncements) {
-      if (ann.eventKind !== 'gold' && ann.eventKind !== 'shiny') continue
+      if (!ann.eventKind || ann.eventKind === 'none') continue
+      const key = ann.eventKind === 'species' || ann.eventKind === 'rarity' ? ann.id : ann.eventKind
       if ((ann.multiplier ?? 1) <= 1) continue
       const timing = formatAnnouncementTimingLabel(ann, nowMs, language)
       if (timing.phase !== 'active') continue
       const mult = ann.multiplier ?? 1
-      const prev = byKind.get(ann.eventKind)
+      const prev = byKind.get(key)
       if (!prev || mult > prev.multiplier) {
-        byKind.set(ann.eventKind, {
+        byKind.set(key, {
           id: ann.id,
           kind: ann.eventKind,
           multiplier: mult,
@@ -645,9 +646,7 @@ function AppInner({
         })
       }
     }
-    return (['gold', 'shiny'] as const)
-      .map((kind) => byKind.get(kind))
-      .filter((item): item is NonNullable<typeof item> => Boolean(item))
+    return Array.from(byKind.values())
   }, [activeInGameAnnouncements, bulletinNowMs, rates.offset, language])
 
   // Telemetri oturumu & Live-Ops duyuru/hediye + gizli #admin yönlendirme
@@ -871,6 +870,7 @@ function AppInner({
   const lastLogId = useRef('')
   const spent = useRef<Spent>({})
   const settled = useRef(false)
+  const awardingExp = useRef(false)
   const encounterShinyOddsRef = useRef<ShinyOddsBreakdown | null>(null)
   const defeatMessage = useRef('')
   const [rematchHints, setRematchHints] = useState<Record<string, string>>({})
@@ -1065,7 +1065,7 @@ function AppInner({
       trainerProfile,
     }
     const save = (update?: SaveUpdate) => {
-      if (replacingSave.current || (encounterLocked.current && busyRef.current && !settled.current)) return false
+      if (awardingExp.current || replacingSave.current || (encounterLocked.current && busyRef.current && !settled.current)) return false
       try {
         const previous = localStorage.getItem(SAVE_KEY)
         const daily = update && 'gacha' in update ? update.gacha : null
@@ -1919,7 +1919,7 @@ function AppInner({
     const partyLevels = rpgParty.map(m => m.level)
 
     if (trial) {
-      const pool = buildGachaPool()
+      const pool = adjustedPool(buildGachaPool(), rates.boosts)
       let state = gacha
       const results = Array.from({ length: count }, () => {
         const roll = rollGacha(pool, state, Math.random, payment, true)
@@ -2028,7 +2028,7 @@ function AppInner({
     }
     const cost = daily ? null : gachaCost(inventory, payment, count)
     if (!daily && !cost) return
-    const pool = buildGachaPool()
+    const pool = adjustedPool(buildGachaPool(), rates.boosts)
     let state = initial
     const rollNowMs = Date.now()
     const addedLocalHistory: GachaHistoryEntry[] = []
@@ -3296,7 +3296,7 @@ function AppInner({
     return true
   }, [rates.gold, badges, claimedMilestones, claimedSecretShrines, currentRegion.id, defeatedNpcIds, inventory, mastery, pokedexDiscovery, tower.bestFloor])
 
-  const awardBattle = useCallback((
+  const awardBattle = useCallback(async (
     team: PokemonInstance[], foes: PokemonInstance[], encounter: RpgEncounterContext, caught = false, activeUid?: string,
   ) => {
     consumeBattleMeal()
@@ -3324,15 +3324,16 @@ function AppInner({
     const firstSpeciesCatch = caught && !!foes[0] && pokedexDiscovery[foes[0].speciesId] !== 'caught'
     const softCap = softLevelCapForBadges(badges.length)
     const benchShare = benchShareFor(badges.length)
-    const results = team.map(mon => {
-      const base = persistentForm(mon, rpgParty)
-      return levelAfterBattle(base, foes, encounter, participants.current.has(mon.uid), caught, benchShare, {
+    const bases = team.map(mon => persistentForm(mon, rpgParty))
+    const shares = bases.map(mon => rawBattleXp(mon, foes, encounter, participants.current.has(mon.uid), caught, benchShare, {
         softCap,
         firstSpeciesCatch,
         cleanVictory,
         winStreak: eligibleForStreak ? nextStreak : 0,
-      })
-    })
+      }))
+    awardingExp.current = true
+    const exp = await battleExp(shares, qaActive).finally(() => { awardingExp.current = false })
+    const results = bases.map((mon, i) => finalizeXpGain(mon, exp.xp[i], softCap))
     const anySoftCapped = results.some(r => r.softCapApplied)
     const party = results.map(r => r.pokemon)
     setJournal(recordPartner(updated, party, encounter.regionId, participants.current))
@@ -3469,6 +3470,8 @@ function AppInner({
         })
       : null
     const outcomeNotes: string[] = []
+    if (exp.rate > 1) outcomeNotes.push((language === 'en' ? 'Battle EXP' : 'Savaş EXP’si') + ' ×' + exp.rate)
+    if (exp.offline) outcomeNotes.push(language === 'en' ? 'EXP service unavailable. Base EXP awarded.' : 'EXP servisine ulaşılamadı. Temel EXP verildi.')
     if (earnedMasteryLabels.length) outcomeNotes.push(`Ustalık: ${earnedMasteryLabels.join(', ')}`)
     if (gateNote) outcomeNotes.push(gateNote)
     if (firstSpeciesCatch) {
@@ -3515,7 +3518,7 @@ function AppInner({
       enemySpeciesId: foes[0]?.speciesId ?? null,
     })
     return { party, summary, report, outcomeReport }
-  }, [rates.gold, badges, consumeBattleMeal, emitVfx, markPokedex, mastery, pokedexDiscovery, rpgParty, setJournal, trainerPerks.dropBonusMult, turn, winStreak])
+  }, [language, qaActive, rates.gold, badges, consumeBattleMeal, emitVfx, markPokedex, mastery, pokedexDiscovery, rpgParty, setJournal, trainerPerks.dropBonusMult, turn, winStreak])
 
   const closeWild = useCallback((uid: string) => {
     setWildMemory(list => list.filter(entry => entry.uid !== uid))
@@ -3634,7 +3637,7 @@ function AppInner({
         if (target.speciesId !== capturedMon.speciesId) {
           setFoeTeam(team => team.map(mon => mon.uid === target.uid ? capturedMon : mon))
         }
-        const { party, summary, outcomeReport } = awardBattle(
+        const { party, summary, outcomeReport } = await awardBattle(
           playerTeam,
           [capturedMon],
           rpgEncounter,
@@ -4515,10 +4518,10 @@ function AppInner({
     return { pTeam, fTeam }
   }
 
-  function finishVictory(currentTurn: number, finalTeam: PokemonInstance[], finalFoeTeam: PokemonInstance[]) {
+  async function finishVictory(currentTurn: number, finalTeam: PokemonInstance[], finalFoeTeam: PokemonInstance[]) {
     if (isRpgBattle && settled.current) return
     if (isRpgBattle) settled.current = true
-    setPhase('VICTORY')
+    if (!isRpgBattle) setPhase('VICTORY')
     setRating((r) => r + 24)
     soundEngine.playVictory()
 
@@ -4546,13 +4549,14 @@ function AppInner({
             currentHp: Math.min(m.maxHp, m.currentHp + Math.max(1, Math.floor(m.maxHp * 0.25))),
           })
         : finalTeam
-      const { summary, report, outcomeReport } = awardBattle(
+      const { summary, report, outcomeReport } = await awardBattle(
         settledTeam,
         finalFoeTeam,
         rpgEncounter,
         false,
         settledTeam[playerActiveIndex]?.uid,
       )
+      setPhase('VICTORY')
       let finalOutcome = outcomeReport
       if (rpgEncounter.watch) {
         const round = rpgEncounter.watch.round
@@ -5675,9 +5679,14 @@ function AppInner({
     }
   }, [cloudUser, playing, ensureCloudSyncedBeforeAction, recordEconomyRevision, activeSlot, currentRegion.id])
 
+  const updateGuard = <LiveUpdateGuard
+    inBattle={screen === 'rpg-battle' || screen === 'free-arena'}
+    onBeforeReload={() => !economyBusyRef.current && !awardingExp.current && (flushSave.current?.() ?? true)}
+  />
   if (adminRouteOpen || accountBanned) {
     return (
       <Suspense fallback={<div className="boot-splash">Yükleniyor…</div>}>
+        {updateGuard}
         <AdminPanel
           banned={accountBanned}
           onBanned={handleAccountBan}
@@ -5720,10 +5729,7 @@ function AppInner({
           : ''
       }`}
     >
-      <LiveUpdateGuard
-        inBattle={screen === 'rpg-battle' || screen === 'free-arena'}
-        onBeforeReload={() => { flushSave.current?.() }}
-      />
+      {updateGuard}
       {cloudUser && playing && !cloudConflict && noticeCode && (
         <div role="alert" data-cloud-notice={noticeCode}
           className="fixed left-1/2 top-16 z-[250] flex w-[min(430px,94vw)] -translate-x-1/2 items-start gap-2 rounded-xl border-2 border-amber-400 bg-slate-950 px-4 py-3 text-sm text-white shadow-xl">

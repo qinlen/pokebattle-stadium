@@ -1,6 +1,6 @@
 import type { BaseStats } from '../types/battle'
 import type { InventoryState } from '../types/rpg'
-import type { AnnouncementCategory, AnnouncementSeverity, EventKind } from './liveOps'
+import type { AnnouncementCategory, AnnouncementSeverity, EventKind, Translation } from './liveOps'
 import { isCloudConfigured, supabase } from './supabaseClient'
 
 export type StaffRole = 'super_admin' | 'admin' | 'moderator'
@@ -449,6 +449,8 @@ export interface AdminAnnouncementRow {
   severity: AnnouncementSeverity
   category?: AnnouncementCategory
   event_kind?: EventKind
+  event_targets?: string[]
+  translation?: Translation
   event_multiplier?: number
   is_active: boolean
   is_pinned?: boolean
@@ -618,6 +620,9 @@ export const adminUpsertAnnouncement = (params: {
   severity: AnnouncementSeverity
   category?: AnnouncementCategory
   eventKind?: EventKind
+  targets?: string[]
+  translation: Translation
+  updatedAt?: string
   multiplier?: number
   isActive: boolean
   isPinned?: boolean
@@ -629,7 +634,10 @@ export const adminUpsertAnnouncement = (params: {
   durationMinutes?: number
   endsAt?: string | null
 }) =>
-  callAdminRpc<{ ok: boolean; id?: string; error?: string }>('rpc_admin_save_bulletin', {
+  callAdminRpc<{ ok: boolean; id?: string; error?: string }>('rpc_admin_write_bulletin', {
+    p_targets: params.targets ?? [],
+    p_translation: params.translation,
+    p_updated_at: params.updatedAt ?? null,
     p_id: params.id ?? null,
     p_title_tr: params.titleTr,
     p_body_tr: params.bodyTr,

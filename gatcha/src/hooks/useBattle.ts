@@ -139,7 +139,7 @@ interface UseBattleOptions {
     currentTurn: number,
     finalTeam: PokemonInstance[],
     finalFoeTeam: PokemonInstance[],
-  ) => void
+  ) => void | Promise<void>
   finishDefeat: (currentTurn: number, finalTeam: PokemonInstance[], finalFoeTeam: PokemonInstance[]) => void
 }
 
@@ -878,7 +878,7 @@ export function useBattle(options: UseBattleOptions): BattleState {
       const rep = await handleFoeReplacement(fTeam, currentTurn)
       if (token !== turnTokenRef.current) return
       if (rep.allDefeated) {
-        finishVictory(currentTurn, pTeam, rep.fTeam)
+        await finishVictory(currentTurn, pTeam, rep.fTeam)
         busyRef.current = false
         return
       }
