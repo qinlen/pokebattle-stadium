@@ -157,6 +157,9 @@ export const tr = {
   // Ayarlar
   'settings.title': 'Ayarlar',
   'settings.theme': 'Arayüz teması',
+  'settings.fullscreen': 'Tam ekran',
+  'settings.exitFullscreen': 'Tam ekrandan çık',
+  'settings.fullscreenError': 'Tarayıcı tam ekran değişikliğine izin vermedi.',
   'settings.vfxQuality': 'Efekt kalitesi',
   'settings.battlePace': 'Savaş hızı',
   'settings.motion': 'Hareket',

@@ -159,6 +159,9 @@ export const en: Record<TranslationKey, string> = {
   // Settings
   'settings.title': 'Settings',
   'settings.theme': 'Interface theme',
+  'settings.fullscreen': 'Full screen',
+  'settings.exitFullscreen': 'Exit full screen',
+  'settings.fullscreenError': 'The browser blocked the full screen change.',
   'settings.vfxQuality': 'Effect quality',
   'settings.battlePace': 'Battle speed',
   'settings.motion': 'Motion',

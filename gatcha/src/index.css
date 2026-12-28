@@ -1996,6 +1996,10 @@
 .map-window[data-overview=false] .map-field [data-offscreen] {
   visibility: hidden;
 }
+.map-window[data-overview=false] .map-field [data-offscreen],
+.map-window[data-overview=false] .map-field [data-offscreen] * {
+  animation: none !important;
+}
 @keyframes meadowWind {
   0%, 100% { rotate: -.6deg; }
   33% { rotate: 1.9deg; }

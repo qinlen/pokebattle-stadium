@@ -1664,3 +1664,10 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 - **Savaş sonucu** — 1100×720’de 256 px’lik zafer raporu arenada 98 px’e sıkışıyordu. Kısa ekranlarda rapor artık komut panelinde. Yatay tablette yakalanan Pokémon’un özellikleriyle takım gelişimi yan yana. Uzun raporlar kaydırılabiliyor.
 - **Doğrulama** — Chrome’da Azure Coral Coast üzerinde çizim yüzeyinin kaybı ve geri gelmesi benzetildi. Cyber ve Pastel temaları, azaltılmış hareket, zafer ve yakalama kontrol edildi. Fiziksel MatePad denenmedi. TypeScript, ESLint, 904 test, altı harita kontrolü ve üretim derlemesi geçti. Oyun kuralları ve kayıt biçimi değişmedi.
 - **Görseller** — [Harita önce](devlog-assets/v0.74/loss-old-reset.png) · [Harita sonra](devlog-assets/v0.74/loss-new-reset.png) · [Pastel](devlog-assets/v0.74/loss74-reset.png) · [Zafer önce](devlog-assets/v0.74/az-old-result1100.png) · [Zafer sonra](devlog-assets/v0.74/az-new-result1100.png) · [Yakalama](devlog-assets/v0.74/final74-result1100.png)
+
+## v0.75 — Tam ekran ve haritada akıcılık (28.12.2026)
+
+- **Neydi → Ne oldu** — Hareketli su katmanı bölgenin büyük bölümünü kaplıyordu. Artık kamera çevresinde çiziliyor ve çözünürlüğü korunuyor. Ekran dışındaki bitki animasyonları görünür alana yaklaşınca başlıyor. Destekleyen tarayıcılarda Ayarlar’dan tam ekrana girip çıkılabiliyor.
+- **Ölçüm** — Azure Coral Coast köprüsünde dokunmatik yön tuşuyla iki tur yüründü. 1334×670, 1,75 piksel oranı ve üç kat CPU yavaşlatmalı Chrome’da ortalama kare aralığı 59–62 ms’den 30–33 ms’ye, yüzde 95’lik değer 97–103 ms’den 61–67 ms’ye düştü. Tekil uzun kareler kaldı. Bunlar fiziksel MatePad ölçümleri değil.
+- **Doğrulama** — Altı bölge, genel görünüm, dikey ve yatay ekran, haritadan savaşa tam ekran geçişi, çıkış ve izin reddi kontrol edildi. TypeScript, ESLint, 904 test, harita doğrulaması ve üretim derlemesi geçti.
+- **Görseller** — [Tam ekran düğmesi](devlog-assets/v0.75/qa75-settings.png) · [Pastel tema](devlog-assets/v0.75/pastel75-active.png) · [Kıyıdaki yürüyüş](devlog-assets/v0.75/finaltime75.png)

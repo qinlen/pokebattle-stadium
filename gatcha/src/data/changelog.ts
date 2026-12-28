@@ -15,6 +15,17 @@ export const LATEST_VISIBLE_UPDATES = 5
 /** Tüm geçmiş sürümler (en yeniden eskiye doğru). */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    "version": "v0.75",
+    "date": "28.12.2026",
+    "title": "Tam ekran ve haritada akıcılık",
+    "summary": "Destekleyen tarayıcılarda Ayarlar üzerinden tam ekrana geçebilirsin.",
+    "highlights": [
+      "Tam ekran harita ve savaş arasında geçiş yaparken de açık kalır.",
+      "Yürürken ekran dışındaki su ve bitki efektlerinin çizim yükü azaltıldı."
+    ],
+    "category": "fix"
+  },
+  {
     "version": "v0.74",
     "date": "28.12.2026",
     "title": "Tablette harita ve savaş sonucu",

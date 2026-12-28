@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Check, Cloud, LogOut, Moon, Settings, ShieldCheck, Sun, Volume2, VolumeX, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Check, Cloud, LogOut, Maximize, Minimize, Moon, Settings, ShieldCheck, Sun, Volume2, VolumeX, X } from 'lucide-react'
 import type { ThemeMode } from '../types/battle'
 import type { CloudSyncStatus, SaveSlotNumber } from '../services/cloudSave'
 import { useI18n } from '../i18n'
@@ -51,6 +51,36 @@ const paceOrder: BattlePace[] = ['normal', 'fast', 'rapid']
 
 const optionClass = 'flex min-h-10 flex-1 items-center justify-center gap-1 rounded-lg bg-[var(--soft)] text-[var(--ink)] hover:underline aria-pressed:bg-[var(--accent)] aria-pressed:text-[var(--paper)]'
 
+function FullscreenButton() {
+  const { t } = useI18n()
+  const [active, setActive] = useState(() => !!document.fullscreenElement)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const sync = () => {
+      setActive(!!document.fullscreenElement)
+      setFailed(false)
+    }
+    document.addEventListener('fullscreenchange', sync)
+    return () => document.removeEventListener('fullscreenchange', sync)
+  }, [])
+  if (!document.fullscreenEnabled) return null
+  const toggle = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+    } catch {
+      setFailed(true)
+    }
+  }
+  return <div>
+    <button type="button" data-fullscreen onClick={toggle} className={optionClass + ' w-full gap-2'}>
+      {active ? <Minimize size={18} /> : <Maximize size={18} />}
+      {t(active ? 'settings.exitFullscreen' : 'settings.fullscreen')}
+    </button>
+    {failed && <p role="alert" className="mt-1 text-xs">{t('settings.fullscreenError')}</p>}
+  </div>
+}
+
 export function GameSettings({
   open, onClose, themeMode, onToggleThemeMode, volumes, onChangeVolume,
   soundEnabled, onToggleSound, vfxQuality, onCycleVfxQuality,
@@ -81,6 +111,7 @@ export function GameSettings({
             className="grid h-10 w-10 place-items-center rounded-xl hover:bg-[var(--soft)]"><X size={19} /></button>
         </header>
         <div className="space-y-4 p-4">
+          <FullscreenButton />
           <fieldset>
             <legend className="mb-2">{t('common.language')}</legend>
             <div className="flex gap-2">

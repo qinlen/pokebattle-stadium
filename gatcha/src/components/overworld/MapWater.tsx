@@ -247,27 +247,18 @@ export function MapWater({ region, motion }: { region: WorldRegion; motion: RefO
       canvas.style.display = 'none'
       return
     }
-    const spanCols = liquidBox.maxX - liquidBox.minX
-    const spanRows = liquidBox.maxY - liquidBox.minY
-    const originX = liquidBox.minX * size
-    const originY = liquidBox.minY * size
-    const canvasW = spanCols * size * bedScale
-    const canvasH = spanRows * size * bedScale
-    if (canvas.width !== canvasW) canvas.width = canvasW
-    if (canvas.height !== canvasH) canvas.height = canvasH
     canvas.style.display = ''
-    canvas.style.left = `${(liquidBox.minX / region.width) * 100}%`
-    canvas.style.top = `${(liquidBox.minY / region.height) * 100}%`
-    canvas.style.width = `${(spanCols / region.width) * 100}%`
-    canvas.style.height = `${(spanRows / region.height) * 100}%`
-    const boxLeft = originX
-    const boxTop = originY
-    const boxRight = liquidBox.maxX * size
-    const boxBottom = liquidBox.maxY * size
+    canvas.style.left = '0'
     const viewport = canvas.closest<HTMLElement>('.map-window')
     const worldMain = viewport?.closest<HTMLElement>('.world-main')
     const dock = dockAt(region)
-    setBrushBase(ctx, bedScale, bedScale, -originX * bedScale, -originY * bedScale)
+    let viewCols = 12, viewRows = 9, originX = -1, originY = -1
+    const bounds = new ResizeObserver(([{ contentRect: { width, height } }]) => {
+      const tile = Math.max(width / 12, height / 9, 58)
+      viewCols = width / tile
+      viewRows = height / tile
+    })
+    if (viewport) bounds.observe(viewport)
     const hasWaterInRect = (x0: number, y0: number, x1: number, y1: number) => {
       const c0 = Math.max(0, Math.floor(x0 / size))
       const c1 = Math.min(region.width - 1, Math.floor(x1 / size))
@@ -282,18 +273,18 @@ export function MapWater({ region, motion }: { region: WorldRegion; motion: RefO
       return false
     }
     let disposed = false
+    let reduced = prefersReducedMotion()
     let frame = 0, last = 0, visible = false
     let previous = motion.current?.footfall
-    let prevClear: { x: number; y: number; w: number; h: number } | null = null
     const ripples: (GridPoint & { start: number; dx: number; dy: number; strength: number })[] = []
     function draw(now: number) {
-      if (!ctx) return
-      if (visible && !prefersReducedMotion()) frame = requestAnimationFrame(draw)
+      if (!ctx || !canvas || !liquidBox) return
+      if (visible && !reduced) frame = requestAnimationFrame(draw)
       if (last && (now - last < 1000 / 60 - 1 || document.hidden || worldMain?.dataset.covered === 'true')) return
       last = now
       const t = now / 1000
       const foot = motion.current?.footfall
-      if (foot && foot !== previous && !prefersReducedMotion()) {
+      if (foot && foot !== previous && !reduced) {
         previous = foot
         const col = Math.floor(foot.x), row = Math.floor(foot.y)
         let best = .74, px = 0, py = 0
@@ -314,35 +305,30 @@ export function MapWater({ region, motion }: { region: WorldRegion; motion: RefO
         })
       }
       const focus = motion.current?.position
-      const full = !focus || viewport?.dataset.overview === 'true'
-      const left = full ? 0 : Math.max(0, Math.min(region.width - 14, focus.x - 7.5)) * size
-      const top = full ? 0 : Math.max(0, Math.min(region.height - 11, focus.y - 6)) * size
-      const right = full ? region.width * size : Math.max(left + 15 * size, (focus.x + 8) * size)
-      const bottom = full ? region.height * size : Math.max(top + 12 * size, (focus.y + 6) * size)
-
-      // Clamp draw window to the actual liquid bounding box.
-      const dLeft = Math.max(boxLeft, left)
-      const dTop = Math.max(boxTop, top)
-      const dRight = Math.min(boxRight, right)
-      const dBottom = Math.min(boxBottom, bottom)
-      if (dRight <= dLeft || dBottom <= dTop) {
-        if (prevClear) {
-          setBrushBase(ctx, bedScale, bedScale, -originX * bedScale, -originY * bedScale)
-          ctx.clearRect(prevClear.x, prevClear.y, prevClear.w, prevClear.h)
-          prevClear = null
-        }
-        return
+      // Sabit zemin tam boy kalır. Hareketli katman kamerayı tam karo adımlarıyla izler.
+      const full = !focus || viewport?.dataset.overview === 'true' || reduced
+      if (!full && (focus.x + viewCols / 2 + 2 < liquidBox.minX || focus.x - viewCols / 2 - 2 > liquidBox.maxX ||
+        focus.y + viewRows / 2 + 2 < liquidBox.minY || focus.y - viewRows / 2 - 2 > liquidBox.maxY)) return
+      const cols = Math.min(liquidBox.maxX - liquidBox.minX, full ? region.width : Math.ceil(viewCols) + 2)
+      const rows = Math.min(liquidBox.maxY - liquidBox.minY, full ? region.height : Math.ceil(viewRows) + 2)
+      const x = Math.max(liquidBox.minX, Math.min(liquidBox.maxX - cols, Math.floor((focus?.x ?? 0) - viewCols / 2)))
+      const y = Math.max(liquidBox.minY, Math.min(liquidBox.maxY - rows, Math.floor((focus?.y ?? 0) - viewRows / 2)))
+      if (canvas.width !== cols * size * bedScale || canvas.height !== rows * size * bedScale) {
+        canvas.width = cols * size * bedScale
+        canvas.height = rows * size * bedScale
+        canvas.style.width = `${cols / region.width * 100}%`
+        canvas.style.height = `${rows / region.height * 100}%`
       }
-
+      if (originX !== x * size || originY !== y * size) {
+        originX = x * size
+        originY = y * size
+        canvas.style.transform = `translate3d(calc(var(--tile) * ${x}), calc(var(--tile) * ${y}), 0)`
+      }
+      const dLeft = originX, dTop = originY
+      const dRight = dLeft + cols * size, dBottom = dTop + rows * size
       setBrushBase(ctx, bedScale, bedScale, -originX * bedScale, -originY * bedScale)
       ctx.globalAlpha = 1
-      if (prevClear) ctx.clearRect(prevClear.x, prevClear.y, prevClear.w, prevClear.h)
-      const pad = size
-      const cX = Math.max(boxLeft, dLeft - pad)
-      const cY = Math.max(boxTop, dTop - pad)
-      const cW = Math.min(boxRight, dRight + pad) - cX
-      const cH = Math.min(boxBottom, dBottom + pad) - cY
-      prevClear = { x: cX, y: cY, w: cW, h: cH }
+      ctx.clearRect(dLeft, dTop, cols * size, rows * size)
 
       while (ripples.length && t - ripples[0].start >= 1) ripples.shift()
       const hasWaterInView = !!waterBox && dRight >= waterBox.minX && dLeft <= waterBox.maxX && dBottom >= waterBox.minY && dTop <= waterBox.maxY
@@ -413,18 +399,19 @@ export function MapWater({ region, motion }: { region: WorldRegion; motion: RefO
       cancelAnimationFrame(frame)
       last = 0
       previous = motion.current?.footfall
-      if (prefersReducedMotion()) ripples.length = 0
+      if (reduced) ripples.length = 0
       draw(performance.now())
     }
     sync()
-    void Promise.all([waterReady, particlesReady]).then(() => { if (!disposed && prefersReducedMotion()) sync() })
+    void Promise.all([waterReady, particlesReady]).then(() => { if (!disposed && reduced) sync() })
     const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync() })
-    observer.observe(canvas)
+    observer.observe(viewport ?? canvas)
     canvas.addEventListener('contextrestored', sync)
-    const stopMotion = watchReducedMotion(sync)
+    const stopMotion = watchReducedMotion(value => { reduced = value; sync() })
     return () => {
       disposed = true
       canvas.removeEventListener('contextrestored', sync)
+      bounds.disconnect()
       observer.disconnect()
       stopMotion()
       cancelAnimationFrame(frame)
