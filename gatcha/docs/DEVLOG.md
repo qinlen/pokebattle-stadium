@@ -1650,3 +1650,10 @@ Her görev sonunda `AGENTS.md` kuralları gereği yeni bir sürüm (`v0.2`, `v0.
 ![Obsidian Crystal Mines · Gündüz, Yumuşak Kaya/Kristal Gölgeleri (Pastel) — v0.72](devlog-assets/v0.72/mines-day-pastel.png)
 
 ![Obsidian Crystal Mines · Gece & Tablet 1024×768 Doğal Mağara Atmosferi (Cyber) — v0.72](devlog-assets/v0.72/mines-night-tablet.png)
+
+## v0.73 — Savaş ekranında sabit yerleşim (28.12.2026)
+
+- **Neydi → Ne oldu** — Alan rozeti orta sütunu genişletiyor, durumlar kalkanı alt satıra itiyor ve sonuç açıldığında hamle kartlarının kapladığı alan değişiyordu. Artık can ve kalkan aynı hizada kalıyor. Rozetlerin kendi satırı var. Sığmayanlara ok düğmesi, dokunma veya klavyeyle ulaşılabiliyor. Tahmini sıranın beş adımı ve komutlar için ayrılan alan sabit. Uzun sonuçlar panel içinde kaydırılıyor.
+- **Ölçüm** — 1440×900’de ilk darbede 499 → 438 px olan can kabı genişliği 518 px’te kaldı. 390×844’te yakalama sonunda 417 → 224 px olan arena yüksekliği 321 px’te kaldı. 14 ekran boyutunda kontrollü durumlarla Pastel ve Cyber temaları, normal ve büyük yazı denendi. Çoklu durum ve Uyanış bu kontrollerde birlikte gösterildi. Animasyonlu üretim derlemesinde darbe, iksir, bayılma, değişim, zafer ve yakalama yerel misafir kaydıyla doğrulandı.
+- **Doğrulama** — TypeScript, ESLint, 904 test, altı harita ve üretim derlemesi geçti. Savaş kuralları, rastgelelik, ödüller ve kayıt biçimi değişmedi.
+- **Görseller** — [Rozetler önce](devlog-assets/v0.73/before-1440-stack.png) · [Rozetler sonra](devlog-assets/v0.73/final-1440-stack.png) · [Cyber dar ekran](devlog-assets/v0.73/final-390-badge.png) · [Zafer](devlog-assets/v0.73/now-victory.png) · [Yakalama önce](devlog-assets/v0.73/prev-catch.png) · [Yakalama sonra](devlog-assets/v0.73/now-catch.png)

@@ -761,13 +761,13 @@
   width: 100%;
 }
 
-@media (min-width: 741px) {
+@media (min-width: 741px) and ((min-height: 556px) or (orientation: portrait)) {
   .outcome-mobile-only {
     display: none;
   }
 }
 
-@media (max-width: 740px) {
+@media (max-width: 740px), (max-height: 555px) and (orientation: landscape) {
   .outcome-desktop-bar {
     display: none;
   }

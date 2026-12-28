@@ -242,8 +242,8 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
   ) : null
 
   return (
-    <div className="move-deck game-panel">
-      <div className="move-head" data-idle={phase === 'IDLE'} data-finished={isFinished}>
+    <div className="move-deck game-panel" data-wild={isRpgBattle && canCatchWild}>
+      <div className="move-head" tabIndex={isFinished ? 0 : undefined} data-idle={phase === 'IDLE'} data-finished={isFinished}>
         {isFinished && battleOutcome ? (
           <>
             <div className="outcome-desktop-bar" data-outcome-desktop-bar>
@@ -288,7 +288,7 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
             prompt={switchMode && phase === 'IDLE' ? 'Takımından bir Pokémon seç.' : promptText} />
         </div>)}
 
-        {!isFinished && timeline && <div className="chrono-slot">{timeline}</div>}
+        {!isFinished && timeline && <div className="chrono-slot" role="group" aria-label="Tahmini sıra" tabIndex={0}>{timeline}</div>}
         <div className="stance-controls relative">
           {!isFinished && bondComboReady && onToggleBondCombo && (
             <button

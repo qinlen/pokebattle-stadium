@@ -18,7 +18,6 @@ export const ChronoTimelineBar: React.FC<ChronoTimelineBarProps> = ({
 }) => {
   if (!tacticalMode) return null
   const isCyber = themeMode === 'cyber'
-  const hiddenCount = Math.max(0, slots.length - 3)
 
   return (
     <div
@@ -34,7 +33,7 @@ export const ChronoTimelineBar: React.FC<ChronoTimelineBarProps> = ({
       </div>
 
       <div className="flex items-center gap-1 overflow-hidden py-0.5 chrono-slots">
-        {slots.slice(0, 4).map((slot, index) => {
+        {slots.map((slot, index) => {
           const isPlayer = slot.side === 'player'
           const resolved = index < resolvedIndex
           return (
@@ -72,7 +71,7 @@ export const ChronoTimelineBar: React.FC<ChronoTimelineBarProps> = ({
                 )}
                 <span className="chrono-name">{isPlayer ? 'Sen' : 'Rakip'}</span>
               </div>
-              {index < 3 && (
+              {index < slots.length - 1 && (
                 <ArrowRight
                   data-arrow-after={index}
                   className="chrono-arrow w-3 h-3 opacity-35 flex-shrink-0"
@@ -81,11 +80,6 @@ export const ChronoTimelineBar: React.FC<ChronoTimelineBarProps> = ({
             </React.Fragment>
           )
         })}
-        {hiddenCount > 0 && (
-          <span className="chrono-more" title={`Sırada ${slots.length} hamle var`}>
-            +{hiddenCount}
-          </span>
-        )}
       </div>
     </div>
   )

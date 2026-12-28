@@ -1,6 +1,7 @@
 import React from 'react'
 import {
   BookOpen,
+  ChevronDown,
   Compass,
   Headphones,
   HelpCircle,
@@ -201,6 +202,35 @@ function hpBarColor(ratio: number) {
   return 'bg-[#EF4444]'
 }
 
+function HealthBadges({ name, children }: { name: string; children: React.ReactNode }) {
+  const list = React.useRef<HTMLDivElement>(null)
+  const [overflow, setOverflow] = React.useState(false)
+
+  React.useLayoutEffect(() => {
+    const el = list.current!
+    const measure = () => setOverflow(el.scrollHeight > el.clientHeight + 1)
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    observer.observe(el.firstElementChild!)
+    measure()
+    return () => observer.disconnect()
+  }, [])
+
+  function nextRow() {
+    const el = list.current!
+    el.scrollTop = el.scrollTop + el.clientHeight >= el.scrollHeight - 1 ? 0 : el.scrollTop + el.clientHeight
+  }
+
+  return (
+    <div className="health-badges">
+      <div ref={list} className="badge-list" role="group" aria-label={`${name} · Durum ve etkiler`} tabIndex={overflow ? 0 : undefined}>
+        <div>{children}</div>
+      </div>
+      {overflow && <button type="button" onClick={nextRow} aria-label={`${name} · Sonraki durum rozetleri`} title="Sonraki durum rozetleri"><ChevronDown size={16} aria-hidden="true" /></button>}
+    </div>
+  )
+}
+
 export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
   children,
   isRpgBattle,
@@ -302,51 +332,53 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
         )}
         <div className="health-details">
           <strong className="tabular-nums">{mon.currentHp}/{mon.maxHp} HP</strong>
-          {!mon.fainted && mon.status !== 'none' && <StatusBadge kind={mon.status} abilityId={mon.ability.id} onInspect={inspect} />}
-          {!mon.fainted && mon.seeded && <StatusBadge kind="seed" abilityId={mon.ability.id} onInspect={inspect} />}
-          {foe && hoveredPreview && hoveredPreview.maxDamage > 0 && (
-            <span className="hp-estimate" title="Tahmini hasar · Kritik vuruş hariç">−{damageRange(hoveredPreview)}</span>
-          )}
-          {mon.shiny && <ShinyBadge />}
-          {!foe && tacticalMode && resonanceCount > 0 && <span className="font-bold text-[var(--special)]">{t('condition.resonance')} ×{resonanceCount}</span>}
-          {mon.awakened && (
-            <span
-              className="mega-badge tabular-nums"
-              title={
-                mon.megaTurnsLeft !== undefined
-                  ? `${mon.name} formu ${mon.megaTurnsLeft} tur daha sürecek`
-                  : `${mon.name} formu etkin`
-              }
-              data-mega-turns={mon.megaTurnsLeft ?? ''}
-              data-mega-form={megaFormLabel(mon.name)}
-            >
-              <Sparkles size={12} aria-hidden="true" />
-              {megaFormLabel(mon.name).toLocaleUpperCase('tr-TR')}
-              {mon.megaTurnsLeft !== undefined && <em>{mon.megaTurnsLeft} tur</em>}
-            </span>
-          )}
-          {(Object.entries(mon.stages) as [StageKey, number][])
-            .filter(([, value]) => value !== 0)
-            .map(([key, value]) => {
-              const mult = getStageMultiplier(value)
-              const pct = Math.round((mult - 1) * 100)
-              return (
-                <span
-                  key={key}
-                  className="hud-stage-chip"
-                  data-stage-chip={key}
-                  data-stage-dir={value > 0 ? 'up' : 'down'}
-                  title={`${statNames[key]}: ${value > 0 ? '+' : ''}${value} kademe (${pct > 0 ? '+' : ''}${pct}%)`}
-                >
-                  {STAGE_SHORT[key]} {value > 0 ? `+${value}` : value}
-                </span>
-              )
-            })}
-          {foe && mon.encounterTier && mon.encounterChance !== undefined && (mon.shiny || ['Rare', 'Epic', 'Legendary'].includes(mon.encounterTier)) && (
-            <span className="encounter-info" title={`Türün görülme oranı ${chanceLabel(mon.encounterChance)}`}>
-              {mon.shiny ? '✦ Shiny' : `${tierLabel[mon.encounterTier]} · ${chanceLabel(mon.encounterChance)}`}
-            </span>
-          )}
+          <HealthBadges key={mon.uid} name={mon.name}>
+            {!mon.fainted && mon.status !== 'none' && <StatusBadge kind={mon.status} abilityId={mon.ability.id} onInspect={inspect} />}
+            {!mon.fainted && mon.seeded && <StatusBadge kind="seed" abilityId={mon.ability.id} onInspect={inspect} />}
+            {foe && hoveredPreview && hoveredPreview.maxDamage > 0 && (
+              <span className="hp-estimate" title="Tahmini hasar · Kritik vuruş hariç">−{damageRange(hoveredPreview)}</span>
+            )}
+            {mon.shiny && <ShinyBadge />}
+            {!foe && tacticalMode && resonanceCount > 0 && <span className="font-bold text-[var(--special)]">{t('condition.resonance')} ×{resonanceCount}</span>}
+            {mon.awakened && (
+              <span
+                className="mega-badge tabular-nums"
+                title={
+                  mon.megaTurnsLeft !== undefined
+                    ? `${mon.name} formu ${mon.megaTurnsLeft} tur daha sürecek`
+                    : `${mon.name} formu etkin`
+                }
+                data-mega-turns={mon.megaTurnsLeft ?? ''}
+                data-mega-form={megaFormLabel(mon.name)}
+              >
+                <Sparkles size={12} aria-hidden="true" />
+                {megaFormLabel(mon.name).toLocaleUpperCase('tr-TR')}
+                {mon.megaTurnsLeft !== undefined && <em>{mon.megaTurnsLeft} tur</em>}
+              </span>
+            )}
+            {(Object.entries(mon.stages) as [StageKey, number][])
+              .filter(([, value]) => value !== 0)
+              .map(([key, value]) => {
+                const mult = getStageMultiplier(value)
+                const pct = Math.round((mult - 1) * 100)
+                return (
+                  <span
+                    key={key}
+                    className="hud-stage-chip"
+                    data-stage-chip={key}
+                    data-stage-dir={value > 0 ? 'up' : 'down'}
+                    title={`${statNames[key]}: ${value > 0 ? '+' : ''}${value} kademe (${pct > 0 ? '+' : ''}${pct}%)`}
+                  >
+                    {STAGE_SHORT[key]} {value > 0 ? `+${value}` : value}
+                  </span>
+                )
+              })}
+            {foe && mon.encounterTier && mon.encounterChance !== undefined && (mon.shiny || ['Rare', 'Epic', 'Legendary'].includes(mon.encounterTier)) && (
+              <span className="encounter-info" title={`Türün görülme oranı ${chanceLabel(mon.encounterChance)}`}>
+                {mon.shiny ? '✦ Shiny' : `${tierLabel[mon.encounterTier]} · ${chanceLabel(mon.encounterChance)}`}
+              </span>
+            )}
+          </HealthBadges>
           {tacticalMode && (
             <span className="shield-count" data-broken={mon.brokenTurns > 0} data-broken-turns={mon.brokenTurns}
               data-side={foe ? 'foe' : 'player'} data-shield={mon.shield} data-shield-max={mon.maxShield}
@@ -367,7 +399,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
   }
 
   return (
-    <div className="battle-hud">
+    <div className="battle-hud" data-tactical={tacticalMode}>
       {activeCard(playerMon, false)}
       <div className="turn-clock">
         <span data-battle-turn={turn}>{t('battle.turn')} <b>{turn}</b></span>

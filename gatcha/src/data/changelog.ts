@@ -15,6 +15,18 @@ export const LATEST_VISIBLE_UPDATES = 5
 /** Tüm geçmiş sürümler (en yeniden eskiye doğru). */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    "version": "v0.73",
+    "date": "28.12.2026",
+    "title": "Savaş ekranında sabit yerleşim",
+    "summary": "Alan ve durum rozetleri belirdiğinde, Pokémon değiştiğinde ve sonuç açıldığında arena ile can çubukları yerinde kalıyor.",
+    "highlights": [
+      "Can ve kalkan değerleri aynı satırda kalıyor. Sığmayan rozetlere ok düğmesiyle veya kaydırarak ulaşabilirsin.",
+      "Tahmini sıranın beş adımı dar ekranlarda da görünüyor. Savaş mesajları değiştiğinde komutlar yer değiştirmiyor.",
+      "Zafer ve yakalama ayrıntılarını küçük ekranlarda komut panelinde kaydırarak okuyabilirsin."
+    ],
+    "category": "fix"
+  },
+  {
     "version": "v0.72",
     "date": "28.12.2026",
     "title": "Etkinlik geçişleri, sade zafer ekranı, sakin kaçış ve Obsidian Mines görsel cilası",
