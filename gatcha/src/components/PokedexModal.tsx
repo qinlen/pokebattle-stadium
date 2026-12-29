@@ -709,7 +709,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                         background: TYPE_STYLES[m.type].cardBg,
                         color: TYPE_STYLES[m.type].text,
                       }}
-                      className={`px-2.5 py-1.5 rounded-xl text-left text-xs font-bold flex items-center justify-between shadow-2xs transition-transform hover:scale-[1.02] ${
+                      className={`px-2.5 py-1.5 rounded-xl text-left text-xs font-bold flex items-center justify-between shadow-2xs ${
                         editingMoveIdx === idx ? 'ring-2 ring-[var(--focus-ring)]' : ''
                       }`}
                     >

@@ -1,4 +1,4 @@
-.inventory-window:has(.kit) { max-width: 780px; }
+.inventory-window:has(.kit):not(:has([data-inventory-tab])) { max-width: 780px; }
 .kit { display: grid; gap: 15px; font-size: 12px; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .kit section { min-width: 0; }
 .kit h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 7px; }
@@ -57,10 +57,7 @@
 .kit-storage>div > button { grid-column: 1/-1; margin-top: 4px; }
 .kit button:enabled:hover { color: var(--accent); background-color: var(--accent-soft); border-color: var(--accent); }
 @media (prefers-reduced-motion:no-preference) {
-  .kit-item .item-icon { transition: transform .2s ease-out; }
-  .kit-item:enabled:is(:hover,[aria-pressed=true]) .item-icon { transform: translateY(-2px) rotate(-7deg) scale(1.07); }
   .kit-meter i { transition: width .22s ease-out; }
-  .kit button:enabled:active { scale: .98; }
 }
 @media (max-width:760px) {
   .kit-pockets { grid-template-columns: 1fr; }
@@ -69,7 +66,7 @@
 @media (max-width:540px) {
   [role=dialog]:has(>.inventory-window) { padding: 7px; }
   .inventory-window:has(.kit) { max-height: calc(100dvh - 14px); }
-  .inventory-window .battle-scroll:has(.kit) { padding: 10px 8px; scrollbar-gutter: auto; }
+  .inventory-window .battle-scroll:has(.kit) { padding: 10px 8px; scrollbar-gutter: stable; }
   .kit, .kit-pockets { gap: 12px; }
   .kit-items { gap: 5px; }
   .kit .kit-item .item-icon { width: 34px; height: 34px; margin: 5px auto 0; }

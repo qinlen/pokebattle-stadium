@@ -258,7 +258,7 @@ export const StarterLabModal: React.FC<StarterLabModalProps> = ({
               )}
             </section>
             <div className="starter-options">
-              <details>
+              <details data-avatar-details>
                 <summary><User size={18} />{t('starter.avatarSummary', { name: findPokedexTemplate(avatarId)?.name ?? '' })}</summary>
                 <div className="rounded-2xl bg-[var(--soft)] border border-[var(--rule)] p-4 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">

@@ -115,9 +115,9 @@ export const HudControls: React.FC<HudControlsProps> = ({
             e.stopPropagation()
             onToggleRun()
           }}
-          className={`hud-run w-14 h-14 rounded-full backdrop-blur-md border-2 flex items-center justify-center transition-all active:scale-95 ${
+          className={`hud-run w-14 h-14 rounded-full backdrop-blur-md border-2 flex items-center justify-center transition-colors ${
             runToggle
-              ? 'bg-gradient-to-br from-cyan-400 to-teal-500 border-white text-white shadow-[0_0_22px_rgba(34,211,238,0.85)] scale-105'
+              ? 'bg-gradient-to-br from-cyan-400 to-teal-500 border-white text-white shadow-[0_0_22px_rgba(34,211,238,0.85)]'
               : 'bg-slate-950/45 hover:bg-cyan-500/35 border-cyan-300/75 text-cyan-100 shadow-[0_0_14px_rgba(34,211,238,0.45)]'
           }`}
         >

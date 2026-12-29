@@ -975,7 +975,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
             aria-label={t('map.pickAvatar')}
             title={t('map.pickAvatar')}
             data-avatar-trigger="map"
-            className="rounded-full transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-line)] disabled:cursor-default disabled:hover:scale-100"
+            className="rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-line)] disabled:cursor-default"
           >
             <TrainerAvatar role="player" regionId={region.id} speciesId={avatarSpeciesId} className="w-10 h-10 shrink-0" />
           </button>

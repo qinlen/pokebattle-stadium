@@ -15,6 +15,16 @@ export const LATEST_VISIBLE_UPDATES = 5
 /** Tüm geçmiş sürümler (en yeniden eskiye doğru). */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: 'v0.92', date: '29.12.2026', category: 'fix',
+    title: 'Savaş ekranı ve menülerde sabit yerleşim',
+    summary: 'Yetenek üstüne gelindiğinde üst can panelinin büyümesi ve savaş alanının daralması giderildi; harita ve menülerdeki kaymalar temizlendi.',
+    highlights: [
+      'Tahmini hasar artık doğrudan can rakamının yanında görünür; hamle üstüne gelindiğinde veya durum/stat rozeti çıktığında savaş sahnesi hiç kaymaz.',
+      'Hamle kartları, duruş çubuğu, üst bar ve takım panelindeki istenmeyen zıplama ve boyut değişimleri kaldırıldı.',
+      'Çanta/Market, Eğitmen Kartı, Rehber, Apex Kulesi, Kamp Mutfağı, PC Kutusu, giriş ekranı ve mobil görev çubuğundaki sekme/filtre kaymaları sabitlendi.',
+    ],
+  },
+  {
     version: 'v0.91', date: '29.12.2026', category: 'world',
     title: 'Altı bölgede yeni ayrıntılar ve savaş efektleri',
     summary: 'Harita geçişleri ve savaş görsellerinin yüklenmesi iyileştirildi. Kamp, rozet ve eğitmen çizimleri yenilendi.',

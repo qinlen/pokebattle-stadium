@@ -47,7 +47,8 @@ describe('Duyuru ve sürüm çevirisi', () => {
   })
   it('arşivde kaynak değiştiyse eski çeviriyi göstermez', () => {
     const notes = englishNotes(bundledNotes)
-    expect(notes[0].title).toBe('New scenery across six regions and updated battle effects')
+    expect(notes[0].title).toBe('Rock-solid layout across battles and menus')
+    expect(notes.find(n => n.version === 'v0.91')?.title).toBe('New scenery across six regions and updated battle effects')
     expect(notes.find(n => n.version === 'v0.82')?.title).toBe('Mobile and tablet map and battle layout')
     expect(notes.find(n => n.version === 'v0.79')?.title).toBe('Live event updates')
     expect(notes.find(n => n.version === 'v0.78')?.title).toContain('Map and summon')

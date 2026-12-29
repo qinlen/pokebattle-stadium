@@ -16,7 +16,7 @@
 .battle-layout .matchup-avatar { width: 34px; height: 34px; }
 .battle-layout .matchup-row { margin: 0; line-height: 1.2; }
 .battle-layout .matchup-vs { color: var(--gold); transform: skew(-10deg); }
-.battle-layout .game-nav button[data-label] { gap: 5px; height: var(--tap); flex-direction: row; }
+.battle-layout .game-nav button[data-label] { gap: 5px; height: var(--tap); flex-direction: row; white-space: nowrap; }
 .battle-layout .game-nav button[data-label]::after { display: none; }
 .battle-layout .game-nav button svg { color: var(--mint); }
 .battle-layout .game-nav .nav-feature svg { color: var(--ink); }
@@ -55,7 +55,9 @@
 .battle-layout .presence-layer[data-transferring] { width: 352px; height: 352px; }
 .battle-layout .presence-layer[data-status-phase]:not([data-transferring]) { top: calc(55% - var(--foot, 0%)); }
 .battle-hud .health-panel { align-self: start; }
-.battle-hud .health-details > strong { white-space: nowrap; }
+.battle-hud .health-details > strong, .battle-hud .health-details > .hp-readout { white-space: nowrap; }
+.battle-hud .hp-readout { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.battle-hud .hp-estimate { font-weight: 800; flex: none; }
 .battle-hud .health-details .shield-count { white-space: nowrap; flex: none; }
 .battle-stage [data-condition-result] > span:last-child:not(:first-child) {
   background: #0a1126db; padding: 1px 7px; border-radius: 6px; font-size: 11px;
@@ -91,6 +93,7 @@
   align-items: center;
 }
 .battle-hud .health-panel {
+  --badge-row: 26px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: 26px auto 4px auto;
@@ -116,7 +119,7 @@
 }
 .battle-hud .health-track > div { box-shadow: inset 0 2px #ffffff4d; }
 .battle-hud .xp-track { height: 2px; background: #44607c; margin: 0 0 2px; }
-.battle-hud .health-details { grid-row: 4; display: grid; grid-template-columns: 1fr auto; gap: 0 4px; font-size: .75rem; line-height: 1.25; }
+.battle-hud .health-details { grid-row: 4; display: grid; grid-template-columns: 1fr auto; grid-template-rows: max(18px, 1.35em) var(--badge-row); align-items: center; gap: 0 4px; font-size: .75rem; line-height: 1.25; }
 .battle-hud .shield-count { color: #a9eaff; }
 .battle-hud .shield-count[data-broken=true], .battle-hud .hp-estimate { color: #ffafa7; }
 .battle-hud .shield-hint, .battle-hud .shield-count[data-broken=true] .shield-hint { display: none; }
@@ -135,7 +138,10 @@
 .battle-hud .stance-slot > div { gap: 4px; }
 .battle-hud .stance-label { display: none; }
 .battle-hud [data-active] { color: var(--ink); background: var(--soft); border-color: var(--rule); }
-.battle-hud .stance-slot button { min-height: 32px; padding: 4px 9px; border-radius: 30px; }
+.battle-hud .stance-slot button,
+.battle-hud .stance-slot [data-active],
+.battle-hud .stance-slot .stage-weather { min-height: 32px; height: 32px; white-space: nowrap; }
+.battle-hud .stance-slot button { padding: 4px 9px; border-radius: 30px; }
 .battle-hud .stance-slot button[aria-pressed=false] { background: #ffffff0d; border-color: var(--edge); color: #fff9e9; }
 .battle-hud .stance-slot button[aria-pressed=true] { border-color: #ffffff88; }
 .battle-hud .stance-slot button:enabled:hover { border-color: var(--gold); }
@@ -228,14 +234,13 @@
   background: linear-gradient(115deg, color-mix(in srgb, var(--type-color) 16%, var(--elev-1)), var(--elev-1) 78%);
   border-color: color-mix(in srgb, var(--type-color) 64%, var(--paper));
   border-bottom-color: var(--type-color);
-  transition: transform var(--fast) var(--ease), box-shadow var(--fast);
+  transition: box-shadow var(--fast), border-color var(--fast);
 }
 .battle-layout .move-card[data-availability=super] { box-shadow: 0 0 0 2px var(--mint); }
 .battle-layout .move-card[data-availability=unavailable] { filter: grayscale(1); }
 .battle-layout .move-card[data-availability=immune] { border-style: dashed; }
 .battle-layout .move-card:has(.move-action:enabled:hover), .battle-layout .move-card:focus-within {
   box-shadow: 0 0 0 2px var(--type-color), 0 4px 12px #08182733;
-  transform: translateY(-2px);
 }
 .battle-layout .move-card[data-casting=true] {
   box-shadow: 0 0 0 2px var(--gold), 0 0 18px #ffc85a66;
@@ -304,14 +309,13 @@
 }
 .battle-layout .move-meta strong { font-size: .875rem; }
 .battle-layout .move-meta .move-effect { padding: 2px 6px; font-size: .75rem; line-height: 1.2; }
-.battle-layout .move-mirror { grid-column: 1/-1; grid-row: 4; margin: 0; justify-self: center; }
+.battle-layout .move-mirror { margin-top: 0; white-space: nowrap; flex: none; }
 .battle-layout .move-dock { gap: 5px; min-width: 0; }
 .battle-layout .move-dock > button { flex: 1 0 auto; height: 36px; padding: 0 10px; border-radius: var(--r-sm); font-size: .8125rem; }
 .dock-quick-ball .quick-ball-sep { opacity: .65; }
 .dock-quick-ball .quick-ball-count { opacity: .92; }
 .dock-quick-ball .quick-ball-unit { font-style: normal; font-weight: 700; }
 .battle-layout .move-dock kbd { padding: 1px 4px; }
-.battle-layout .move-dock button:enabled:active, .battle-layout .move-action:enabled:active { transform: scale(.985); }
 @container (width < 300px) {
   .battle-layout .move-card .move-action { gap: 2px 8px; padding: 6px 8px; }
   .battle-layout .skill-orb { width: 36px; }
@@ -411,7 +415,10 @@
   .battle-layout .battle-hud .turn-clock > span { font-size: 11px; white-space: nowrap; padding-inline: 5px; }
   .battle-layout .battle-hud .stance-slot { gap: 3px; padding: 0; flex-wrap: nowrap; }
   .battle-layout .battle-hud .stance-slot > div { padding: 0; gap: 3px; flex-wrap: nowrap; }
-  .battle-layout .battle-hud .stance-slot button { padding: 3px 7px; font-size: 11px; min-height: 30px; }
+  .battle-layout .battle-hud .stance-slot button,
+  .battle-layout .battle-hud .stance-slot [data-active],
+  .battle-layout .battle-hud .stance-slot .stage-weather { min-height: 30px; height: 30px; }
+  .battle-layout .battle-hud .stance-slot button { padding: 3px 7px; font-size: 11px; }
   .battle-layout .battle-hud .stance-slot [data-active=true] > span:first-child { display: none; }
   .battle-hud .health-details { font-size: 11px; }
   .battle-hud .health-details .shield-count svg { display: block; width: 11px; height: 11px; flex: none; }
@@ -462,7 +469,9 @@
 @media (max-height: 685px) and (max-width: 570px) {
   .battle-layout .game-bar .game-nav button { height: 34px; }
   .battle-layout .battle-field .battle-hud { padding-block: 3px; row-gap: 3px; }
-  .battle-layout .battle-hud .stance-slot button { min-height: 26px; }
+  .battle-layout .battle-hud .stance-slot button,
+  .battle-layout .battle-hud .stance-slot [data-active],
+  .battle-layout .battle-hud .stance-slot .stage-weather { min-height: 26px; height: 26px; }
   .battle-layout .battle-ticker { height: 32px; }
   .battle-layout .move-cards { gap: 4px; }
   .battle-layout .move-action .skill-title .move-name { font-size: 12px; }
@@ -488,7 +497,10 @@
   }
   .battle-layout .battle-hud .health-panel { grid-template-rows: 20px auto 3px auto; }
   .battle-layout .battle-hud .health-track { height: 6px; margin: 1px 0 2px; }
-  .battle-layout .battle-hud .stance-slot button { min-height: 26px; padding: 2px 7px; }
+  .battle-layout .battle-hud .stance-slot button,
+  .battle-layout .battle-hud .stance-slot [data-active],
+  .battle-layout .battle-hud .stance-slot .stage-weather { min-height: 26px; height: 26px; }
+  .battle-layout .battle-hud .stance-slot button { padding: 2px 7px; }
   .battle-layout .battle-ticker { grid-column: 1; grid-row: 2; height: 34px; }
   .battle-layout .battle-main .move-deck {
     grid-column: 2; grid-row: 1 / -1; grid-template-rows: 62px minmax(0,1fr) 38px;
@@ -635,16 +647,9 @@
 .battle-hud .health-badges {
   grid-area: 2 / 1 / 3 / -1;
   display: flex;
-  --badge-row: 26px;
   height: var(--badge-row);
   min-width: 0;
   align-items: center;
-}
-.battle-layout .battle-hud .health-badges:not(:has(.badge-list > div > *)) {
-  display: none;
-  height: 0;
-  margin: 0;
-  overflow: hidden;
 }
 .battle-hud .badge-list {
   flex: 1;
@@ -683,7 +688,9 @@
 .battle-hud .shield-count { grid-area: 1 / 2; }
 .battle-layout .battle-hud .stance-slot { flex-wrap: nowrap; justify-content: center; }
 .battle-hud .stance-slot > div { flex-wrap: nowrap; }
-.battle-hud .stance-slot button { white-space: nowrap; }
+.battle-hud .stance-slot button,
+.battle-hud .stance-slot [data-active],
+.battle-hud .stance-slot .stage-weather { white-space: nowrap; }
 .battle-hud .stance-slot [role=status] { font-size: 9px; line-height: 1.1; }
 .battle-layout .battle-hud .stance-slot [data-active=false] { display: inline-flex; }
 .battle-layout[data-theme=pastel] .hud-stage-chip[data-stage-dir=up] { color: #06553f; }
@@ -770,10 +777,12 @@
   .battle-layout .move-cards:is([data-count="1"],[data-count="2"]) .move-card { grid-row: 1 / -1; }
   .battle-layout .move-head .stance-controls > button { font-size: 10px; }
   .battle-layout .battle-hud .stance-slot { justify-content: space-between; }
+  .battle-layout .battle-hud .health-panel,
   .battle-layout .battle-hud .health-badges { --badge-row: 22px; }
   .battle-layout .battle-hud .health-badges > button { width: 22px; height: 22px; }
   .battle-layout .battle-hud .badge-list > div > * { font-size: 11px; }
   .battle-layout .battle-hud .health-panel { grid-template-rows: 22px auto 3px auto; }
+  .battle-layout .battle-hud .health-details { grid-template-rows: max(16px, 1.35em) var(--badge-row); }
 }
 @media (max-width: 570px), (max-height: 555px) and (orientation: landscape) {
   .battle-layout .move-deck { --cards-height: 182px; }
@@ -818,6 +827,9 @@
   .battle-layout .move-head .chrono-chip[data-resolved] { font-size: 9px; }
   .battle-layout .move-head .chrono-chip[data-resolved] svg { width: 7px; }
   .battle-layout .battle-stage .battle-result-emblem { max-height: 44cqh; }
+  .battle-layout .battle-hud .health-panel,
+  .battle-layout .battle-hud .health-badges { --badge-row: 18px; }
+  .battle-layout .battle-hud .health-badges > button { width: 18px; height: 18px; }
 }
 @media (max-height: 685px) and (max-width: 570px) and (orientation: portrait) {
   .battle-layout .battle-field .battle-hud { row-gap: 0; }
@@ -833,11 +845,13 @@
   .battle-layout .battle-hud .health-row { grid-column: 1 / -1; font-size: 12px; }
   .battle-layout .battle-hud .health-panel {
     grid-template-columns: auto 1fr auto;
-    grid-template-rows: 22px auto 3px 16px auto;
+    grid-template-rows: 22px auto 3px 16px var(--badge-row);
     font-size: 10px;
   }
   .battle-layout .battle-hud .health-details { display: contents; }
-  .battle-layout .battle-hud .health-details > strong { grid-area: 4 / 1; }
+  .battle-layout .battle-hud .health-details > strong,
+  .battle-layout .battle-hud .health-details > .hp-readout { grid-area: 4 / 1; }
+  .battle-layout .battle-hud .hp-readout:has(.hp-estimate) .hp-unit { display: none; }
   .battle-layout .battle-hud .type-row { grid-area: 4 / 2; justify-self: center; }
   .battle-layout .battle-hud .type-chip { padding: 0; }
   .battle-layout .battle-hud .shield-count { grid-area: 4 / 3; }
@@ -873,8 +887,11 @@
   .battle-layout .battle-hud .xp-track {
     margin: 0 0 1px;
   }
-  .battle-layout .battle-hud .stance-slot button {
+  .battle-layout .battle-hud .stance-slot button,
+  .battle-layout .battle-hud .stance-slot [data-active],
+  .battle-layout .battle-hud .stance-slot .stage-weather {
     min-height: 28px;
+    height: 28px;
   }
   .battle-layout .battle-ticker {
     height: 34px;
@@ -955,6 +972,10 @@
     padding-block: 5px;
     row-gap: 2px;
   }
+  .pb-game .battle-layout .battle-hud .health-panel,
+  .pb-game .battle-layout .battle-hud .health-badges {
+    --badge-row: 24px;
+  }
   .pb-game .battle-layout .battle-hud .health-panel {
     grid-template-rows: 24px auto 3px auto;
     row-gap: 0;
@@ -968,8 +989,13 @@
     width: 34px;
     height: 34px;
   }
-  .pb-game .battle-layout .stance-slot button {
+  .pb-game .battle-layout .stance-slot button,
+  .pb-game .battle-layout .stance-slot [data-active],
+  .pb-game .battle-layout .stance-slot .stage-weather {
     min-height: 30px;
+    height: 30px;
+  }
+  .pb-game .battle-layout .stance-slot button {
     padding: 3px 10px;
   }
   .pb-game .battle-layout .battle-ticker {

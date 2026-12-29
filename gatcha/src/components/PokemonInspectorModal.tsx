@@ -118,7 +118,7 @@ export const PokemonInspectorModal: React.FC<PokemonInspectorModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="pokemon-inspector w-full max-w-[1024px] max-h-[94dvh] rounded-3xl bg-[var(--paper)] border border-[var(--rule)] shadow-2xl overflow-y-auto battle-scroll"
+        className="pokemon-inspector w-full max-w-[1024px] max-h-[94dvh] rounded-3xl bg-[var(--paper)] border border-[var(--rule)] shadow-2xl overflow-y-auto [scrollbar-gutter:stable] battle-scroll"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

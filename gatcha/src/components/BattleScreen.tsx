@@ -390,7 +390,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                 onInspectFoe()
               }}
             >
-              {phase !== 'VICTORY' && phase !== 'DEFEAT' && <StanceAndSynergyBar
+              <StanceAndSynergyBar
                 disabled={phase !== 'IDLE'}
                 transferred={!!transferUid}
                 period={daylight.period}
@@ -403,7 +403,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
                   soundEngine.playClick()
                   onChangeStance(next)
                 }}
-              />}
+              />
             </ActiveHudRow>
 
             <StadiumViewport

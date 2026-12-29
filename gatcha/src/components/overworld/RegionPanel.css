@@ -355,7 +355,6 @@
 
 .region-go-btn:hover {
   filter: brightness(1.04);
-  transform: translateY(-1px);
 }
 
 .region-go-btn:active {
@@ -583,6 +582,7 @@
 .region-encounter-scroll {
   max-height: 310px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   border: 1.5px solid var(--rule);
   border-radius: 10px;
   background: var(--paper);

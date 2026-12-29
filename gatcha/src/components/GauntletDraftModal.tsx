@@ -63,7 +63,7 @@ export const GauntletDraftModal: React.FC<GauntletDraftModalProps> = ({
               key={relic.id}
               type="button"
               onClick={() => onSelectRelic(relic)}
-              className="group rounded-2xl border-2 border-slate-200 hover:border-teal-400 hover:bg-teal-50/40 p-4 text-left transition-all hover:-translate-y-1 shadow-xs flex flex-col justify-between"
+              className="group rounded-2xl border-2 border-slate-200 hover:border-teal-400 hover:bg-teal-50/40 p-4 text-left transition-colors shadow-xs flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-center justify-between">

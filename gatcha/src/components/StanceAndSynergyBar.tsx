@@ -78,7 +78,7 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
               }`}
             >
               <Icon className="w-3 h-3" />
-              <span>{stLabel}{st.id === 'guard' && transferred && <span role="status" className="block text-[10px]">{t('battle.shieldTransferred')}</span>}</span>
+              <span>{stLabel}{st.id === 'guard' && transferred && <span role="status" className="inline-flex items-center ml-1 px-1 py-0.5 rounded bg-black/15 text-[9px] leading-none">{t('battle.shieldTransferred')}</span>}</span>
             </button>
           )
         })}
@@ -87,7 +87,7 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
       {/* Elemental Resonance & Weather Biome */}
       <div className="flex items-center gap-2 flex-wrap">
         <div
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold ${
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[11px] font-bold whitespace-nowrap ${
             isCyber ? 'bg-slate-800/90 border-slate-700' : 'bg-slate-50 border-slate-200'
           }`}
           data-active={!!resonance.lastType}
@@ -96,7 +96,7 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
           <span className="opacity-65">{t('battle.field')}</span>
           {resonance.lastType ? (
             <span
-              className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-extrabold"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] leading-none font-extrabold"
               style={{
                 background: TYPE_STYLES[resonance.lastType].cardBg,
                 color: TYPE_STYLES[resonance.lastType].text,
@@ -112,7 +112,7 @@ export const StanceAndSynergyBar: React.FC<StanceAndSynergyBarProps> = ({
 
         <div
           title="Hava durumu bölge biyomuna göre başlar; hamle ve yeteneklerle değişebilir."
-          className={`stage-weather inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold ${wMeta.badge}`}
+          className={`stage-weather inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold whitespace-nowrap ${wMeta.badge}`}
         >
           <WeatherIcon className="w-3 h-3" />
           <span>{weather === 'sun' && period === 'night' ? 'Güneş etkisi' : wMeta.label}</span>

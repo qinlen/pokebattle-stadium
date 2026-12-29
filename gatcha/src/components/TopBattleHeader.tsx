@@ -143,7 +143,7 @@ export const MatchupHeaderBar: React.FC<MatchupHeaderBarProps> = ({
       aria-label="Avatar seç"
       title="Avatar seç"
       data-avatar-trigger="battle"
-      className="matchup-avatar-trigger rounded-full transition-transform hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-line)] disabled:cursor-default disabled:hover:scale-100"
+      className="matchup-avatar-trigger rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-line)] disabled:cursor-default"
     >
       <TrainerAvatar role="player" speciesId={playerAvatarSpeciesId} className="matchup-avatar w-10 h-10 shrink-0" />
     </button>
@@ -338,13 +338,15 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
           </div>
         )}
         <div className="health-details">
-          <strong className="tabular-nums">{mon.currentHp}/{mon.maxHp} HP</strong>
-          <HealthBadges key={mon.uid} name={mon.name}>
-            {!mon.fainted && mon.status !== 'none' && <StatusBadge kind={mon.status} abilityId={mon.ability.id} onInspect={inspect} />}
-            {!mon.fainted && mon.seeded && <StatusBadge kind="seed" abilityId={mon.ability.id} onInspect={inspect} />}
+          <span className="hp-readout tabular-nums">
+            <strong>{mon.currentHp}/{mon.maxHp}<span className="hp-unit"> HP</span></strong>
             {foe && hoveredPreview && hoveredPreview.maxDamage > 0 && (
               <span className="hp-estimate" title="Tahmini hasar · Kritik vuruş hariç">−{damageRange(hoveredPreview)}</span>
             )}
+          </span>
+          <HealthBadges key={mon.uid} name={mon.name}>
+            {!mon.fainted && mon.status !== 'none' && <StatusBadge kind={mon.status} abilityId={mon.ability.id} onInspect={inspect} />}
+            {!mon.fainted && mon.seeded && <StatusBadge kind="seed" abilityId={mon.ability.id} onInspect={inspect} />}
             {mon.shiny && <ShinyBadge />}
             {!foe && tacticalMode && resonanceCount > 0 && <span className="font-bold text-[var(--special)]">{t('condition.resonance')} ×{resonanceCount}</span>}
             {mon.awakened && (
@@ -414,7 +416,7 @@ export const ActiveHudRow: React.FC<ActiveHudRowProps> = ({
           type="button"
           onClick={onToggleTimer}
           title={timerPaused ? 'Süreyi devam ettir' : 'Süreyi duraklat'}
-          className={`relative w-12 h-12 rounded-full border shadow-sm flex items-center justify-center hover:scale-105 transition-transform cursor-pointer ${
+          className={`relative w-12 h-12 rounded-full border shadow-sm flex items-center justify-center hover:brightness-105 transition-[filter] cursor-pointer ${
             isCyber ? 'bg-slate-900 border-cyan-500/40 text-cyan-200' : 'bg-white border-slate-200/90 text-slate-800'
           }`}
         >

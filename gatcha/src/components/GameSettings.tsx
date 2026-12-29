@@ -105,7 +105,7 @@ export function GameSettings({
     <div role="dialog" aria-modal="true" aria-labelledby="settings-title"
       className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--scrim)] p-3 backdrop-blur-sm"
       onClick={event => { if (event.target === event.currentTarget) onClose() }}>
-      <div className="w-full max-w-md max-h-full overflow-y-auto rounded-2xl border border-[var(--rule)] bg-[var(--paper)] text-sm font-bold text-[var(--ink)] shadow-[var(--shadow-2)]">
+      <div className="w-full max-w-md max-h-full overflow-y-auto [scrollbar-gutter:stable] rounded-2xl border border-[var(--rule)] bg-[var(--paper)] text-sm font-bold text-[var(--ink)] shadow-[var(--shadow-2)]">
         <header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-[var(--rule)] bg-[var(--paper)] px-4 py-2">
           <h2 id="settings-title" className="flex items-center gap-2 text-lg font-extrabold">
             <Settings size={20} className="text-[var(--accent)]" /> {t('settings.title')}

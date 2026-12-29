@@ -299,7 +299,7 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
               title={`Yoldaşın ${bondPartnerName ?? ''} sonraki saldırıya katılır: ekstra hasar + 1 kalkan kırma!`}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold transition-all cursor-pointer ${
                 bondComboArmed
-                  ? 'bg-gradient-to-r from-cyan-400 via-violet-500 to-amber-400 text-white border-amber-300 shadow-md scale-[1.03]'
+                  ? 'bg-gradient-to-r from-cyan-400 via-violet-500 to-amber-400 text-white border-amber-300 shadow-md'
                   : 'bg-gradient-to-r from-teal-500/20 to-violet-500/20 border-teal-400/60 text-teal-700 dark:text-cyan-200 animate-pulse'
               }`}
             >
@@ -500,17 +500,17 @@ export const MoveDeck: React.FC<MoveDeckProps> = ({
                 <span className="sr-only" data-move-desc={move.id} data-move-status={status ? 'true' : 'false'}>
                   {kind} · {description}
                 </span>
-                {mirrorActive && mirrorOk !== null && (
-                  <span className="move-mirror" data-mirror-ok={String(mirrorOk)}>
-                    {mirrorOk ? 'Ayna kopyalar' : 'Ayna kopyalamaz'}
-                  </span>
-                )}
                 <span className="move-meta">
                   <strong title={showPreview ? 'İsabet ederse beklenen hasar (kritik hariç)' : undefined}>{result}</strong>
                   {effect && <span className="move-effect" data-kind={showPreview && (preview.triggeredReaction || preview.isLethal || preview.breaksShield) ? 'bonus' : badge.kind}
                     title={showPreview && preview.triggeredReaction || badge.label}>
                     {showPreview && preview.triggeredReaction && <Zap size={12} />}{effect}
                   </span>}
+                  {mirrorActive && mirrorOk !== null && (
+                    <span className="move-mirror ml-auto" data-mirror-ok={String(mirrorOk)}>
+                      {mirrorOk ? 'Ayna kopyalar' : 'Ayna kopyalamaz'}
+                    </span>
+                  )}
                 </span>
               </button>
               <button type="button" className="inspect-move" title={`${move.name} açıklaması`}

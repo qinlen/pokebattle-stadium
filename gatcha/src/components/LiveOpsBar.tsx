@@ -351,11 +351,13 @@ export function LiveOpsBar({
               </button>
             </div>
 
-            {feedback && (
-              <div className="mt-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                {feedback}
-              </div>
-            )}
+            <div className="mt-2 min-h-8 flex items-center" aria-live="polite">
+              {feedback && (
+                <div className="w-full rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                  {feedback}
+                </div>
+              )}
+            </div>
 
             <div className="mt-3 max-h-[60vh] space-y-2.5 overflow-y-auto pr-1">
               {pendingGifts.length === 0 ? (

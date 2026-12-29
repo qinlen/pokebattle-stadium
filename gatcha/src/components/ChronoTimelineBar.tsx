@@ -48,7 +48,7 @@ export const ChronoTimelineBar: React.FC<ChronoTimelineBarProps> = ({
                       ? 'bg-slate-800/60 border-slate-600/60 text-slate-400'
                       : 'bg-slate-100/80 border-slate-200 text-slate-400'
                     : slot.isHighlighted
-                    ? 'bg-amber-400/20 border-amber-400 text-amber-600 scale-[1.03] shadow-2xs'
+                    ? 'bg-amber-400/20 border-amber-400 text-amber-600 shadow-2xs'
                     : isPlayer
                     ? isCyber
                       ? 'bg-teal-500/15 border-teal-400/40 text-teal-200'

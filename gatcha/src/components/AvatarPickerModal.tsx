@@ -81,7 +81,7 @@ export const AvatarPickerModal: React.FC<AvatarPickerModalProps> = ({
                 onSelect(pickedId)
                 onClose()
               }}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[var(--accent)] text-[var(--paper)] font-extrabold text-sm shadow-[var(--shadow-1)] hover:scale-[1.02] transition-transform"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[var(--accent)] text-[var(--paper)] font-extrabold text-sm shadow-[var(--shadow-1)]"
             >
               <Check className="w-4 h-4" /> Avatarı Kaydet
             </button>

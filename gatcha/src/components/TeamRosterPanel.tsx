@@ -99,11 +99,11 @@ export const TeamRosterPanel: React.FC<TeamRosterPanelProps> = ({
                     : 'bg-white border-2 border-teal-400 hover:bg-teal-50/70 shadow-md cursor-pointer ring-2 ring-teal-200/70'
                   : mon.fainted
                   ? isCyber
-                    ? 'bg-slate-900/40 border border-slate-800 text-slate-500 opacity-50 cursor-not-allowed'
-                    : 'bg-white/60 border border-slate-200/70 opacity-60 cursor-not-allowed'
+                    ? 'bg-slate-900/40 border-2 border-slate-800 text-slate-500 opacity-50 cursor-not-allowed'
+                    : 'bg-white/60 border-2 border-slate-200/70 opacity-60 cursor-not-allowed'
                   : isCyber
-                  ? 'bg-slate-900/90 border border-slate-700/80 text-slate-100 hover:border-cyan-500/60 cursor-pointer'
-                  : 'bg-white/95 border border-slate-200/80 hover:border-teal-300 hover:shadow-sm cursor-pointer'
+                  ? 'bg-slate-900/90 border-2 border-slate-700/80 text-slate-100 hover:border-cyan-500/60 cursor-pointer'
+                  : 'bg-white/95 border-2 border-slate-200/80 hover:border-teal-300 hover:shadow-sm cursor-pointer'
               }`}
             >
               <div className="flex items-center gap-2.5">

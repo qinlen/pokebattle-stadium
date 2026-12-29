@@ -15,6 +15,23 @@ export const matchesNote = (entry: ChangelogEntry, row?: NoteTranslation) =>
   row.english.length === row.source.length && row.english.every(s => s.trim())
 
 export const bundledNotes: Record<string,NoteTranslation> = {
+  'v0.92': {
+    version:'v0.92', manual:false,
+    source:[
+      'Savaş ekranı ve menülerde sabit yerleşim',
+      'Yetenek üstüne gelindiğinde üst can panelinin büyümesi ve savaş alanının daralması giderildi; harita ve menülerdeki kaymalar temizlendi.',
+      'Tahmini hasar artık doğrudan can rakamının yanında görünür; hamle üstüne gelindiğinde veya durum/stat rozeti çıktığında savaş sahnesi hiç kaymaz.',
+      'Hamle kartları, duruş çubuğu, üst bar ve takım panelindeki istenmeyen zıplama ve boyut değişimleri kaldırıldı.',
+      'Çanta/Market, Eğitmen Kartı, Rehber, Apex Kulesi, Kamp Mutfağı, PC Kutusu, giriş ekranı ve mobil görev çubuğundaki sekme/filtre kaymaları sabitlendi.',
+    ],
+    english:[
+      'Rock-solid layout across battles and menus',
+      'Fixed the top HP panel expanding and shrinking the battle arena on move hover, and eliminated layout shifts across the map and menus.',
+      'Damage estimates now appear directly beside the HP readout, keeping the battle stage completely steady on move hover and when status or stat badges appear.',
+      'Removed unwanted hover jumps and size shifts on move cards, the stance bar, top bar controls, and the team panel.',
+      'Locked tab, filter, and panel dimensions across Bag/Shop, Trainer Card, Guide, Apex Tower, Camp Kitchen, PC Box, the title screen, and the mobile quest tracker.',
+    ],
+  },
   'v0.91': {
     version:'v0.91', manual:false,
     source:[

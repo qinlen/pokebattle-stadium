@@ -207,7 +207,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose, w
       onClick={onClose}
     >
       <div
-        className="pb-guide w-full max-w-5xl rounded-3xl bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)] shadow-[var(--shadow-2)] overflow-hidden flex flex-col max-h-full"
+        className="pb-guide w-full max-w-5xl h-[min(760px,calc(100dvh-32px))] rounded-3xl bg-[var(--paper)] text-[var(--ink)] border border-[var(--rule)] shadow-[var(--shadow-2)] overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Hero Header */}
@@ -257,10 +257,10 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose, w
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex-shrink-0 ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-extrabold transition-colors flex-shrink-0 ${
                   active
-                    ? 'bg-[var(--ink)] text-[var(--paper)] shadow-[var(--shadow-1)]'
-                    : 'bg-[var(--paper)] border border-[var(--rule)] text-[var(--muted)] hover:bg-[var(--elev-2)]'
+                    ? 'bg-[var(--ink)] border-[var(--ink)] text-[var(--paper)] shadow-[var(--shadow-1)]'
+                    : 'bg-[var(--paper)] border-[var(--rule)] text-[var(--muted)] hover:bg-[var(--elev-2)]'
                 }`}
               >
                 <Icon className={`w-3.5 h-3.5 ${active ? 'text-[var(--warn)]' : 'text-[var(--muted)]'}`} />
@@ -271,7 +271,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose, w
         </div>
 
         {/* Body Content */}
-        <div key={tab} className="min-h-0 p-3 md:p-5 overflow-y-auto space-y-5 battle-scroll bg-gradient-to-b from-[var(--paper)] to-[var(--soft)]">
+        <div key={tab} className="flex-1 min-h-0 p-3 md:p-5 overflow-y-auto [scrollbar-gutter:stable] space-y-5 battle-scroll bg-gradient-to-b from-[var(--paper)] to-[var(--soft)]">
           {/* TAB 0: FIRST FIVE MINUTES */}
           {tab === 'start' && (
             <div className="space-y-3">
@@ -675,7 +675,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose, w
                           type="button"
                           onClick={() => setDefType1(t)}
                           className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold border transition-all ${
-                            defType1 === t ? 'ring-2 ring-[var(--focus-ring)] scale-105' : 'opacity-80 hover:opacity-100'
+                            defType1 === t ? 'ring-2 ring-[var(--focus-ring)]' : 'opacity-80 hover:opacity-100'
                           }`}
                           style={{
                             background: TYPE_STYLES[t].cardBg,
@@ -707,7 +707,7 @@ export const GameGuideModal: React.FC<GameGuideModalProps> = ({ open, onClose, w
                           type="button"
                           onClick={() => setDefType2(t === defType2 ? null : t)}
                           className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-extrabold border transition-all ${
-                            defType2 === t ? 'ring-2 ring-[var(--focus-ring)] scale-105' : 'opacity-75 hover:opacity-100'
+                            defType2 === t ? 'ring-2 ring-[var(--focus-ring)]' : 'opacity-75 hover:opacity-100'
                           }`}
                           style={{
                             background: TYPE_STYLES[t].cardBg,
