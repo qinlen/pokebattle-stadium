@@ -1,5 +1,6 @@
 import { clamp, glow, line, shard, spark, TAU, type MoveFrame } from './move-effects-core'
 import { drawWaterMove } from './vfx/waterMove'
+import { mote, Mote } from './vfx/materials'
 
 export const rangedGroups = {
   fissure: 'earthquake bulldoze earthpower precipiceblades stompingtantrum stoneedge eruption dig fissure landswrath rocktomb thousandwaves',
@@ -122,6 +123,60 @@ function terrain(f: MoveFrame) {
 }
 
 // Local +X runs from the caster to the intended point of contact.
+function fireStream(f: MoveFrame, head: number, age: number, side: number) {
+  const { ctx, t, rand, distance, density, targetScale } = f
+  const small = f.id === 'ember'
+  const tail = clamp(age * 4.6)
+  const spread = (u: number) => (7 + u * 27) * (1 + .09 * Math.min(2, density))
+  const axis = (u: number) => side * sin(u * PI) * (sin(11 * u - t * 16) * 6 - 12)
+  if (!small && head > tail) {
+    for (const [width, tint] of [[1.15, '#ae1c11bb'], [.92, '#ff4a0d'], [.59, '#ff9e13'], [.28, '#fff89d']] as const) {
+      ctx.beginPath()
+      for (const s of [-1, 1]) for (let i = 0; i <= 48; i++) {
+        const u = tail + (head - tail) * (s < 0 ? i : 48 - i) / 48
+        const wave = u * 42 - t * 35 + s * 2 + width
+        const w = spread(u) * width * (1 + .24 * sin(wave) + .1 * sin(wave * 3.2))
+        const edge = Math.sqrt(clamp((head - u) * 16) * clamp((u - tail) * 18))
+        ctx.lineTo(distance * u - Math.min(distance * (u - tail), w * (.8 + .6 * sin(wave))) * edge, axis(u) + s * w * edge)
+      }
+      ctx.fillStyle = tint
+      ctx.fill()
+    }
+  }
+  const count = (small ? 4 : 14) + Math.round((small ? 4 : 12) * density)
+  for (let i = 0; i < count; i++) {
+    const u = small ? head * (1 - .28 * rand(i)) + age * 3 : tail + (head - tail) * ((rand(i) + t * 2.3) % 1)
+    if (u <= 0 || u >= 1 || head <= tail) continue
+    const y = axis(u) + (rand(i + 43) - .5) * spread(u) * (small ? 1.45 : 2.5)
+    const r = (small ? 6 : 11) + rand(82 + i) * (small ? 9 : 18)
+    const x = u * distance
+    mote(ctx, Mote.fire, x, y, r * 2.4, r * 4, .92, PI / 2 + .24 * sin(i + t * 11))
+    if (!small && i % 2 === 0) {
+      const lift = side * r * (1 + .9 * rand(i + 14))
+      ctx.fillStyle = i % 4 ? '#ff6412ce' : '#ffe06cce'
+      ctx.beginPath()
+      ctx.moveTo(x + r * .4, y)
+      ctx.quadraticCurveTo(x - r, y + lift * .18, x - r * 2.7, y - lift)
+      ctx.quadraticCurveTo(x - r * .65, y - lift, x + r * .4, y)
+      ctx.fill()
+    } else if (small) {
+      glow(ctx, x, y, 1.7 * r, '#ff5310', .93)
+      line(ctx, Math.max(0, x - r * 1.7), y, x, y, r * .36, '#ffd449')
+      spark(ctx, x, y, .57 * r, '#fffbe1')
+    }
+  }
+  if (small || age <= 0) return
+  const open = clamp(age / .31)
+  for (const s of [-1, 1]) for (let i = 0; i < 7; i++) {
+    const u = (i + 1) / 7 * Math.sqrt(open)
+    const x = distance + targetScale * (u * 82 - 32)
+    const y = s * targetScale * sin(u * 2.35) * 58 - side * 34 * u * u
+    glow(ctx, x, y, 28 - 12 * u, '#ff5510', 1 - open)
+    line(ctx, x - 14, y - 12 * s * cos(u * 2.35), x, y, 9 - 6 * u, '#ffcd35', 1 - open)
+    mote(ctx, Mote.fire, x, y, 54 - 19 * u, 84 - 27 * u, 1 - open, PI / 2 + s * (1.5 - u * 2.35))
+  }
+}
+
 export function drawRanged(f: MoveFrame) {
   const { ctx, id, kind, p, t, age, rand, color, light, dark, distance: d, angle } = f
   if (f.type === 'Water' && (kind === 'stream' || kind === 'surge' || id.startsWith('bubble'))) return drawWaterMove(f)
@@ -176,6 +231,8 @@ export function drawRanged(f: MoveFrame) {
       glow(ctx, x, 0, 51, light)
       spark(ctx, x, 0, 36, '#ffffff')
     }
+  } else if (id === 'ember' || id === 'flamethrower') {
+    fireStream(f, travel ** 1.25, a, side)
   } else if (kind === 'inferno' || kind === 'stream') {
     const fire = kind === 'inferno'
     const wave = id === 'heatwave' || id === 'acidspray'

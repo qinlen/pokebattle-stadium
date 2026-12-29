@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getSpriteUrls } from '../data/pokemonData'
+import { battleSpritePath, getSpriteUrls } from '../data/pokemonData'
 
 export type SpriteStatus = 'pending' | 'ready' | 'failed'
 
@@ -26,13 +26,14 @@ function notify(key: string, src: string | null) {
   for (const fn of set) fn(src)
 }
 
-function loadOne(url: string, timeout: number): Promise<boolean> {
+function loadOne(url: string, timeout: number, battle: boolean): Promise<boolean> {
   return new Promise((resolve) => {
     if (typeof Image === 'undefined') {
       resolve(false)
       return
     }
     const img = new Image()
+    if (battle) img.crossOrigin = 'anonymous'
     let settled = false
     const finish = (ok: boolean) => {
       if (settled) return
@@ -78,7 +79,7 @@ export function resolveChain(key: string, urls: string[]): Promise<string | null
         if (settled || next >= candidates.length) return
         const url = candidates[next]
         next += 1
-        void loadOne(url, STAGE_TIMEOUT).then((ok) => {
+        void loadOne(url, STAGE_TIMEOUT, key.startsWith('battle:')).then((ok) => {
           cache.set(url, { status: ok ? 'ok' : 'fail', url, at: Date.now() })
           if (ok) {
             finish(url)
@@ -121,10 +122,23 @@ export function spriteChain(speciesId: string, side: 'front' | 'back' | 'icon', 
   return [urls.primary, urls.fallback, urls.tertiary].filter(Boolean)
 }
 
+export function spriteRequest(speciesId: string, side: 'front' | 'back' | 'icon', dexNumber?: number, shiny = false, battle = false, still = false) {
+  const path = battle && side !== 'icon' ? battleSpritePath(speciesId, side, dexNumber, shiny) : ''
+  if (!path) return {
+    key: spriteKey(speciesId, side, shiny, dexNumber),
+    chain: spriteChain(speciesId, side, dexNumber, shiny),
+    battlePath: '',
+  }
+  const chain = still ? [path + '.png'] : [path + '.gif', path + '.png']
+  const fallback = getSpriteUrls(speciesId, side, dexNumber, shiny).primary
+  if (fallback) chain.push(fallback)
+  return { key: 'battle:' + chain[0], chain, battlePath: path }
+}
+
 export function prefetchSprite(key: string, urls: string[]) {
   const known = cache.get(key)
-  if (known?.status === 'ok') return
-  void resolveChain(key, urls)
+  if (known?.status === 'ok') return Promise.resolve(known.url)
+  return resolveChain(key, urls)
 }
 
 export function markSpriteBroken(key: string, src: string | null) {

@@ -34,6 +34,37 @@ const SUMMON_MS = 8000
 const QUICK_HOLD_MS = 1080
 const quickResult = (rank: number, shiny: boolean) => rank < 4 && !shiny
 
+function drawRareTrails(c: CanvasRenderingContext2D, age: number, seconds: number) {
+  const { star, bloom } = lightTools(c)
+  const settle = ease((age - .54) / .9)
+  c.save()
+  c.lineCap = 'round'
+  for (const side of [-1, 0, 1]) {
+    const p = ease((age + .16 - Math.abs(side) * .09) / .78)
+    const x = (1-p) * (side || -1) * 172 * p + p * p * side * 113
+    const y = 91 - p * (side ? 179 : 229)
+    const strength = p * (1 - settle * .42)
+    c.beginPath()
+    c.moveTo(0, 91)
+    c.quadraticCurveTo((side || -1) * 86 * p, (91 + y) / 2, x, y)
+    c.globalAlpha = strength * .35
+    c.strokeStyle = '#048bff'
+    c.lineWidth = 7
+    c.stroke()
+    c.globalAlpha = strength
+    c.strokeStyle = '#a1fcff'
+    c.lineWidth = 1.6
+    c.stroke()
+    const size = (side ? 13 : 18) * (1 + .14 * Math.sin(seconds * 3 + side))
+    bloom(x, y, 28, 28, '#52eaff', strength * .86)
+    c.fillStyle = '#6fefff'
+    star(x, y, size * 1.35)
+    c.fillStyle = '#ffffff'
+    star(x, y, size)
+  }
+  c.restore()
+}
+
 // Işık çemberi ve kesik kristal kemer, Pokémon'un arkasında açılır.
 function drawRarityHalo(c: CanvasRenderingContext2D, age: number, seconds: number, legendary: boolean) {
   const { bloom } = lightTools(c)
@@ -421,20 +452,18 @@ function drawField(canvas: HTMLCanvasElement, art: Artwork, scene: HTMLImageElem
     if (elapsed >= LIGHTS_MS) {
       drawAltar(c, rising, age, charge, source === 'gold' || (featured && rank === 5), light, glow, pillar, surge, crystal, rank)
       drawSpirals(c, rising, age, rank, light, false, crystal)
+      if (rank === 5) drawLegendaryAfterglow(c, ambientAge)
+      if (!shrine && rank === 3 && age >= -.16) drawRareTrails(c, age, seconds)
+      if (!shrine && rank >= 4 && age >= 0 && !shiny) drawRarityHalo(c, age, seconds, rank === 5)
       if (shiny) drawShinyHalo(c, age, seconds)
       drawAmbient(c, seconds, age, rank, crystal, light, glow, false)
-      if (featured) {
-        if (rank === 5) drawLegendaryAfterglow(c, ambientAge)
-        if (!shiny) drawRarityHalo(c, age, seconds, rank === 5)
-      }
       entrance(c, featured ? age * 1.7 : age, seconds)
       if (!featured) {
         drawAmbient(c, seconds, age, rank, crystal, light, glow, true)
         drawSpirals(c, rising, age, rank, light, true, crystal)
       }
     }
-    if (rank === 5 && !featured) drawLegendaryAfterglow(c, ambientAge)
-    if (!reduced || elapsed < SUMMON_MS) frame = requestAnimationFrame(render)
+    if (!reduced) frame = requestAnimationFrame(render)
   }
   frame = requestAnimationFrame(render)
   return () => cancelAnimationFrame(frame)

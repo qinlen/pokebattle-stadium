@@ -49,11 +49,19 @@ export const MapPier = memo(function MapPier({ region, spot, walk }: {
         </g>)}
         <path fill="#633628" stroke="#472733" strokeWidth="1.8" d="M44 33h113v57l-5 2H44Z"/>
         <path d="M44 90h110" stroke="#bb7140" strokeWidth="2"/>
+        {region.order === 2 && <g>
+          <path d="M145 91h10v6q-5 3-10 0Z" fill="#154360aa"/>
+          <path d="M132 98q6-4 12-2m10 0q6 2 12-1m-26 5q7 2 14 0" fill="none" stroke="#ddffff" strokeLinecap="round" strokeWidth="1.2"/>
+        </g>}
         {Array.from({ length: 10 }, (_, i) => (
           <g key={i} transform={`translate(${44 + i * 11.25} ${i % 3 - 1})`}>
             <rect y="30" width="11.2" height="56" rx="1.4" fill={`url(#${id}-wood)`} stroke="#573529" strokeWidth="1.25"/>
             <path d="M1.8 84V32h8M5 81l.8-12" fill="none" stroke="#ffdb92" opacity=".65"/>
             <path d={`M4 ${37+i%4*3}q-1 7 1 15m3 13-.7 11M8 37l-.6 6`} fill="none" stroke="#8c4d31" opacity=".6"/>
+            {region.order === 2 && i >= 5 && <>
+              <path d={`M1 85v-${6 + i % 3 * 4}l3 3 3 -6 3 5V85Z`} fill="#4f313a55"/>
+              <path d={`M2 ${77 - i % 3 * 4}l2 3m4 -4 1 2`} stroke="#ffe5b3" strokeWidth=".9" opacity=".78"/>
+            </>}
             {i % 3 === 1 && <ellipse cx="7" cy={51+i} rx="1.4" ry="3" fill="#975027" stroke="#f7c07a" strokeWidth=".7"/>}
             <path stroke="#543133" strokeWidth="1.9" strokeLinecap="round" d="M5.6 35h.1m0 45h.1"/>
           </g>

@@ -1,3 +1,4 @@
+import sql from '../../supabase/migrations/0015_map_events.sql?raw'
 import { describe, expect, it, vi } from 'vitest'
 import { ambientSpeciesFor, encountersFor, rollWildIndividual, rollWildPokemonForRegion } from './encounters'
 import { WORLD_REGIONS } from './worldMaps'
@@ -6,9 +7,39 @@ const rates = {
   Common: [58, 0], Uncommon: [27, 32], Rare: [12, 48], Epic: [2.8, 18], Legendary: [0.2, 2],
 }
 
+it('sunucunun harita hedefleri tüm bölge ve vakitlerin gerçek havuzuyla eşleşir', () => {
+  const ids = new Set(WORLD_REGIONS.flatMap(r => (['day', 'night'] as const)
+    .flatMap(period => encountersFor(r, period).map(row => row.mon.speciesId))))
+  const list = sql.split("when 'wild_species' then not (p_targets <@ array[")[1].split(']')[0]
+  expect(new Set(list.replace(/[\s']/g, '').split(','))).toEqual(ids)
+})
+
 describe.each(WORLD_REGIONS)('$id karşılaşmaları', region => {
   const day = encountersFor(region, 'day')
   const night = encountersFor(region, 'night')
+
+  it('normal çekilişi dengeler, sunak ve önbelleği korur', () => {
+    for (const period of ['day', 'night'] as const) {
+      const base = encountersFor(region, period)
+      const first = base[0]
+      const boosts = { ['species:' + first.mon.speciesId]:4, ['rarity:' + first.tier]:2 }
+      const live = encountersFor(region, period, boosts)
+      const total = 100 + first.normal * 2 + base.filter(x => x.tier === first.tier).reduce((a,b) => a + b.normal, 0)
+      expect(live[0].normal).toBeCloseTo(first.normal * 400 / total)
+      expect(live.reduce((a,b) => a + b.normal, 0)).toBeCloseTo(100, 8)
+      expect(live.map(x => x.shrine)).toEqual(base.map(x => x.shrine))
+      expect(live.map(x => x.mon)).toEqual(base.map(x => x.mon))
+      expect(encountersFor(region, period, {})).toBe(base)
+      const random = vi.spyOn(Math, 'random').mockReturnValue(0.4)
+      try {
+        const roll = (shrine: boolean, weights?: Record<string,number>) =>
+          rollWildPokemonForRegion(region, shrine, 10, period, false, 1, weights)
+        random.mockReturnValueOnce((first.normal + live[0].normal) / 200)
+        expect(roll(false, boosts).encounterChance).toBeCloseTo(live[0].normal)
+        expect(roll(true, boosts).encounterChance).toBe(roll(true).encounterChance)
+      } finally { random.mockRestore() }
+    }
+  })
 
   it('haritada yalnız o vakitte karşılaşılabilen farklı yaygın türler dolaşır', () => {
     for (const period of ['day', 'night'] as const) {

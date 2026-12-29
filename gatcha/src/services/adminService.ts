@@ -441,6 +441,7 @@ export interface AdminQuestsWorldData {
 }
 
 export interface AdminAnnouncementRow {
+  cancelled_at?: string | null
   id: string
   title_tr: string
   body_tr: string
@@ -656,6 +657,13 @@ export const adminUpsertAnnouncement = (params: {
     p_show_in_game: params.showInGame ?? true,
     p_event_kind: params.eventKind ?? 'none',
     p_event_multiplier: params.eventKind && params.eventKind !== 'none' ? params.multiplier : 1,
+  })
+
+export type EventAction = 'pause' | 'resume' | 'cancel' | 'restore' | 'delete'
+export const fetchAdminEvents = () => callAdminRpc<AdminAnnouncementRow[]>('rpc_admin_events')
+export const controlEvent = (row: AdminAnnouncementRow, action: EventAction) =>
+  callAdminRpc<{ ok:boolean; error?:string; updated_at:string | null }>('rpc_admin_control_event', {
+    p_id:row.id, p_action:action, p_updated_at:row.updated_at,
   })
 
 export const adminDeleteAnnouncement = (id: string) =>

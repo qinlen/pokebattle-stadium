@@ -51,6 +51,24 @@ export function drawStatus(f: MoveFrame, hostile: boolean) {
   const scale = 0.7 + 0.3 * build + flash * 0.09
   ctx.scale(scale, scale)
   glow(ctx, 0, 3, 77, color, 0.23 + 0.4 * flash)
+  if (kind === 'statusHeal') {
+    const gather = clamp((p + rise * 1.85 - .35) / 1.3)
+    for (let i = 0; i < 9; i++) {
+      const angle = i * TAU / 9 + gather * 2.7
+      const r = (1 - gather) * 85
+      const x = cos(angle) * r, y = sin(angle) * r * .88
+      glow(ctx, x, y, 13, '#5ef5ad', 1 - gather)
+      spark(ctx, x, y, 6 * (1 - gather), '#e0fff1')
+    }
+  } else if (age >= 0 && (kind === 'statusPower' || hostile && kind !== 'statusDebuff' && f.statDrop)) {
+    const direction = hostile ? 1 : -1
+    for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
+      const u = clamp(age * 2.2 - i * .12)
+      const x = side * 48 * f.targetScale, y = direction * (u * 110 - 48)
+      line(ctx, x, y - direction * 24, x, y, 4, color, sin(u * PI))
+      for (const d of [-1, 1]) line(ctx, x + d * 8, y - direction * 7, x, y + direction * 2, 3, light, sin(u * PI))
+    }
+  }
 
   function rim(width: number, alpha = 1) {
     const a = ctx.globalAlpha
@@ -162,7 +180,7 @@ export function drawStatus(f: MoveFrame, hostile: boolean) {
   } else if (kind === 'statusDebuff') {
     for (let i = 0; i < 4; i++) {
       const u = (t * 0.92 + i / 4) % 1
-      const y = 44 - 104 * u
+      const y = -60 + 104 * u
       const w = 24 + 8 * sin(u * PI)
       line(ctx, -w, y, 0, y + 16, 5, color, sin(u * PI))
       line(ctx, w, y, 0, y + 16, 5, color, sin(u * PI))

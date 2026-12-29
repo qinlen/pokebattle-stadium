@@ -2,6 +2,7 @@ import type { BaseStats, EncounterTier, PokemonInstance, PokemonTemplate } from 
 import type { WorldRegion } from '../types/rpg'
 import type { EncounterPeriod } from '../utils/dayNight'
 import { FULL_POKEDEX, createPokemonAtLevel } from './fullPokedexDb'
+import { weightBoost } from '../utils/gacha'
 import { rollWildIvs } from '../utils/pokemonStats'
 import { frequency, legendary, evolveAt } from './rpgData.json'
 
@@ -104,18 +105,23 @@ function buildTable(region: WorldRegion, period: EncounterPeriod) {
   })
 }
 
-export function encountersFor(region: WorldRegion, period: EncounterPeriod) {
+export function encountersFor(region: WorldRegion, period: EncounterPeriod, boosts?: Record<string, number>) {
   const key = `${region.id}:${region.levelRange[1]}:${period}`
   if (!tables.has(key)) tables.set(key, buildTable(region, period))
-  return tables.get(key)!
+  const base = tables.get(key)!
+  if (!boosts || !Object.keys(boosts).length) return base
+  const factors = base.map(row => weightBoost(boosts, row.mon.speciesId, row.tier))
+  if (factors.every(x => x === 1)) return base
+  const total = base.reduce((sum, row, i) => sum + row.normal * factors[i], 0)
+  return base.map((row, i) => ({ ...row, normal: row.normal * factors[i] * 100 / total }))
 }
 
 export function chanceLabel(percent: number) {
   return percent === 0 ? '—' : '%' + percent.toLocaleString('tr-TR', { maximumSignificantDigits: 3 })
 }
 
-export function rollWildPokemonForRegion(region: WorldRegion, isShrine: boolean, teamLevel: number, period: EncounterPeriod, forceShiny = false, shinyMultiplier = 1): PokemonInstance {
-  const table = encountersFor(region, period)
+export function rollWildPokemonForRegion(region: WorldRegion, isShrine: boolean, teamLevel: number, period: EncounterPeriod, forceShiny = false, shinyMultiplier = 1, boosts?: Record<string, number>): PokemonInstance {
+  const table = encountersFor(region, period, isShrine ? undefined : boosts)
   const field = isShrine ? 'shrine' : 'normal'
   let roll = Math.random() * 100
   const pick = table.find(entry => (roll -= entry[field]) < 0) ?? table[table.length - 1]

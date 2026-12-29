@@ -1,21 +1,11 @@
 import React, { useEffect, useState } from 'react'
 import { Sparkles, Star } from 'lucide-react'
-import type { EggVariant, HatchedEggResult } from '../utils/eggIncubator'
+import type { HatchedEggResult } from '../utils/eggIncubator'
 import { PokemonSprite } from './PokemonSprite'
 import { ivQuality } from '../utils/pokemonStats'
 import { soundEngine } from '../utils/soundEngine'
-import eggMeadow from '../assets/ui/egg-meadow.png'
-import eggTidal from '../assets/ui/egg-tidal.png'
-import eggEmber from '../assets/ui/egg-ember.png'
-import eggAstral from '../assets/ui/egg-astral.png'
+import { EggArt } from './CampArt'
 import './EggHatchModal.css'
-
-export const EGG_ART: Record<EggVariant, string> = {
-  meadow: eggMeadow,
-  tidal: eggTidal,
-  ember: eggEmber,
-  astral: eggAstral,
-}
 
 interface EggHatchModalProps {
   result: HatchedEggResult
@@ -52,7 +42,7 @@ export const EggHatchModal: React.FC<EggHatchModalProps> = ({ result, onClose })
         <div className="egg-hatch-stage">
           <div className="egg-hatch-glow" aria-hidden="true" />
           {!revealed ? (
-            <img src={EGG_ART[result.egg.variant]} alt="Çatlayan Yumurta" className="egg-hatch-egg" />
+            <EggArt variant={result.egg.variant} alt="Çatlayan Yumurta" className="egg-hatch-egg" />
           ) : (
             <div className="egg-hatch-mon">
               <PokemonSprite

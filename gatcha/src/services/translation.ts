@@ -1,4 +1,4 @@
-import type { EventKind, Translation, TranslationState } from './liveOps'
+import { isWild, targetNames, type EventKind, type Translation, type TranslationState } from './liveOps'
 import { deviceTranslate } from './deviceTranslator'
 import { supabase } from './supabaseClient'
 
@@ -13,10 +13,39 @@ export function eventCopy(kind: EventKind, rate: number, en = false) {
     'Shiny Pokémon bulma şansı **' + rate + ' katına** çıkıyor!\nVahşi karşılaşmalar, balıkçılık, sürüler, yumurtalar ve çağırmalarda geçerli.']
   if (kind === 'exp') return en ? ['Battle EXP ×' + rate, 'Earn **×' + rate + ' EXP** from battles and captures.'] :
     ['Savaş EXP’si ×' + rate, 'Zafer ve yakalamalarda **×' + rate + ' EXP** kazan!']
+  if (isWild(kind)) return en ? ['Map event ×' + rate, 'In eligible areas, the selected Pokémon have **×' + rate + ' encounter weight** during normal searches.'] :
+    ['Harita etkinliği ×' + rate, 'Normal harita aramalarında seçilen Pokémon’ların karşılaşma ağırlığı **' + rate + ' katına** çıkıyor. İyi avlar!']
   if (kind !== 'gold') return en ? ['Summon event ×' + rate, 'Selected Pokémon have **×' + rate + ' summon weight**. Guaranteed pulls still apply.'] :
     ['Çağırma etkinliği ×' + rate, 'Seçilen Pokémon’ların çağırma ağırlığı **×' + rate + '** oldu. Garanti kuralı korunur.']
   return en ? ['Gold event ×' + rate, 'Earn **×' + rate + ' gold** on your adventure!\nApplies to battles, quests and roadmap rewards.'] : ['Altın etkinliği ×' + rate,
     'Macera ödüllerinden **' + rate + ' kat** altın kazan!\nSavaşlar, görevler ve yol haritası ödüllerinde geçerli.']
+}
+
+export function eventDraft(kind: EventKind, rate: number, targets: string[], start: string | null,
+  end: string | null, durationMs?: number) {
+  const copy = (en: boolean) => {
+    const [title, description] = eventCopy(kind, rate, en)
+    const names = targetNames(kind, targets, en ? 'en' : 'tr')
+    const list = names.slice(0, 10).join(', ') + (names.length > 10 ?
+      en ? ' and ' + (names.length - 10) + ' more' : ' ve ' + (names.length - 10) + ' diğer hedef' : '')
+    const stamp = (iso: string) => new Date(iso).toLocaleString(en ? 'en-GB' : 'tr-TR',
+      { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
+    let when: string
+    if (start) when = stamp(start) + (end ? ' – ' + stamp(end) + ' UTC' : en ? ' UTC onwards' : ' UTC itibarıyla süresiz')
+    else if (durationMs) {
+      const hours = durationMs / 3600000
+      when = en ? 'Runs for ' + hours + (hours === 1 ? ' hour' : ' hours') + ' from launch.' : 'Etkinlik ' + hours + ' saat sürer.'
+    } else if (end) when = en ? 'Until ' + stamp(end) + ' UTC' : 'Bitiş · ' + stamp(end) + ' UTC'
+    else when = en ? 'No scheduled end.' : 'Süresiz etkinlik.'
+    const effect = !en && (kind === 'species' || kind === 'rarity') ?
+      'Seçilen Pokémon’ların çağırma ağırlığı **' + rate + ' katına** çıkıyor. Garantili çağırma hakkınız korunur.' :
+      kind === 'exp' ? en ? 'Earn **×' + rate + ' EXP** from victories and captures. Happy hunting!' :
+      'Zafer ve yakalamalarda **' + rate + ' kat EXP** kazanın! Kaçırmayın, iyi avlar!' : description
+    const heading = kind === 'exp' ? en ? 'EXP festival ×' + rate : rate + ' kat EXP şenliği!' : title
+    const label = kind.endsWith('rarity') ? en ? 'Rarity' : 'Nadirlik' : 'Pokémon'
+    return [heading, [when, list && label + ' · ' + list, effect].filter(Boolean).join('\n')]
+  }
+  return { tr: copy(false), en: copy(true) }
 }
 
 const protectedParts = /(\$?\{\{?[^{}\n]+\}\}?|%\d*\$?[sdf]|\*\*|\r?\n|•|https?:\/\/[^\s*]+|`[^`\n]+`)/g

@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { encountersFor } from '../../data/encounters'
+import { WORLD_REGIONS } from '../../data/worldMaps'
 import { buildGachaPool } from '../../utils/gachaPool'
 import { rarityOdds } from '../../utils/gacha'
 import { serverNow, syncServerTime } from '../../services/serverClock'
 import { useTranslationProgress } from '../../services/deviceTranslator'
-import { useLocalTranslation, emptyTranslation, labels, sourceChanged, translateNotice } from '../../services/translation'
+import { useLocalTranslation, emptyTranslation, eventDraft, labels, sourceChanged, translateNotice } from '../../services/translation'
 import { AnnouncementText } from '../AnnouncementText'
 import { AnnouncementEditor, eventCopy } from './AnnouncementEditor'
-import { ItemIcon } from '../ItemIcon'
+import { EventIcon } from '../EventIcon'
+import { AdminEventControls } from './AdminEventControls'
 import { AdminDialog, errorText, formatDate } from './AdminUI'
 import { Calendar, Clock, Edit3, Eye, Megaphone, Pause, Pin, Play, Trash2, X } from 'lucide-react'
 import {
@@ -15,7 +18,7 @@ import {
   type AdminAnnouncementRow,
 } from '../../services/adminService'
 import {
-  announcementCategoryLabel, eventLabel, validMultiplier, type EventKind, type Translation,
+  announcementCategoryLabel, eventLabel, isWild, validMultiplier, type EventKind, type Translation,
   formatAnnouncementTimingLabel,
   getAnnouncementPhase,
   type AnnouncementCategory,
@@ -50,12 +53,14 @@ const DURATION_PRESET_MS: Partial<Record<DurationPreset, number>> = {
 }
 
 interface AdminAnnouncementStudioProps {
+  events: boolean
   announcements: AdminAnnouncementRow[]
   onSaved: () => Promise<void>
   onToast: (msg: string) => void
 }
 
 export function AdminAnnouncementStudio({
+  events,
   announcements,
   onSaved,
   onToast,
@@ -104,17 +109,17 @@ export function AdminAnnouncementStudio({
     setTranslationError('')
     setTranslation(prev => ({ ...prev, [field]: text.trim() ? 'manual' : 'missing' }))
   }
-  const [eventKind, setEventKind] = useState<EventKind>('none')
+  const initialKind = events ? 'exp' : 'none'
+  const [eventKind, setEventKind] = useState<EventKind>(initialKind)
+  const previousDraft = useRef<string[]>(['',''])
+  const loadingSavedDraft = useRef(false)
+  const lastApplied = useRef<ReturnType<typeof eventDraft> | null>(null)
   const [multiplier, setMultiplier] = useState(2)
   const changeEvent = (kind: EventKind, rate: number) => {
     if (eventKind !== kind) {
       setTargets([])
       if (!validMultiplier(kind, rate)) rate = 2
     }
-    const [prevTitle, prevBody] = eventCopy(eventKind, multiplier)
-    const [title, body] = eventCopy(kind, rate)
-    if (!titleTr.trim() || titleTr === prevTitle) changeSource('title', title)
-    if (!bodyTr.trim() || bodyTr === prevBody) changeSource('body', body)
     if (kind !== 'none') { setCategory('event'); setSeverity('event') }
     setEventKind(kind)
     setMultiplier(rate)
@@ -124,7 +129,10 @@ export function AdminAnnouncementStudio({
     setTargets([])
     setTranslation(emptyTranslation)
     setTranslationError('')
-    setEventKind('none')
+    lastApplied.current = null
+    loadingSavedDraft.current = false
+    previousDraft.current = ['', '']
+    setEventKind(initialKind)
     setMultiplier(2)
     setError('')
     setEdited(null)
@@ -147,8 +155,20 @@ export function AdminAnnouncementStudio({
 
   const loadForEdit = (row: AdminAnnouncementRow) => {
     setError('')
-    editor.current?.focus()
+    editor.current?.closest('[data-admin-announcement-studio]')?.scrollIntoView({block:'start'})
+    editor.current?.focus({preventScroll:true})
     setEdited(row)
+    const kind = row.event_kind ?? 'none'
+    const rate = row.event_multiplier ?? 1
+    const ids = row.event_targets ?? []
+    const duration = row.ends_at ? Date.parse(row.ends_at) - Date.parse(row.starts_at) : undefined
+    const templates = [eventCopy(kind, rate),
+      eventDraft(kind, rate, ids, row.starts_at, row.ends_at).tr,
+      eventDraft(kind, rate, ids, null, row.ends_at, duration).tr,
+      eventDraft(kind, rate, ids, null, row.ends_at).tr]
+    loadingSavedDraft.current = true
+    previousDraft.current = [row.title_tr, row.body_tr].map((text, i) =>
+      templates.some(pair => pair[i] === text) ? text : '')
     setEventKind(row.event_kind ?? 'none')
     setTargets(row.event_targets ?? [])
     setTranslation(row.translation ?? emptyTranslation)
@@ -193,6 +213,47 @@ export function AdminAnnouncementStudio({
   }, [edited, scheduleMode, startsAtLocal, durationPreset, endsAtLocal])
   const resolvedWindow = useMemo(() => resolveWindow(clock()), [resolveWindow])
 
+  const draft = useMemo(() => eventDraft(eventKind, multiplier, targets,
+    scheduleMode === 'scheduled' ? resolvedWindow.startIso : null, resolvedWindow.endIso,
+    scheduleMode === 'now' ? DURATION_PRESET_MS[durationPreset] : undefined),
+  [eventKind, multiplier, targets, scheduleMode, resolvedWindow, durationPreset])
+
+  // Yalnız önceki şablonla aynı kalan alanlar ayarları izler.
+  const applyDraft = useCallback((reset = false) => {
+    if (!events || (!reset && lastApplied.current === draft)) return
+    lastApplied.current = draft
+    // Var olan metni yalnızca formu açtığımız için değiştirme.
+    if (loadingSavedDraft.current && !reset) {
+      loadingSavedDraft.current = false
+      return
+    }
+    const previous = previousDraft.current
+    previousDraft.current = draft.tr
+    const next = { ...translation }
+    let changed = false
+    const fields = ['title', 'body'] as const
+    fields.forEach((key, i) => {
+      const old = i ? bodyTr : titleTr
+      if (!reset && old !== previous[i]) return
+      if (!reset && old === draft.tr[i]) return
+      changed = true
+      if (i) setBodyTr(draft.tr[i])
+      else setTitleTr(draft.tr[i])
+      if (sourceChanged(next[key]) === 'stale') {
+        if (old !== draft.tr[i]) next[key] = 'stale'
+      } else {
+        if (i) setBodyEn(draft.en[i])
+        else setTitleEn(draft.en[i])
+        next[key] = 'auto'
+      }
+    })
+    if (changed) {
+      setTranslation(next)
+      setTranslationError('')
+    }
+  }, [events, draft, titleTr, bodyTr, translation])
+  useEffect(() => { applyDraft() }, [applyDraft])
+
   const previewTiming = useMemo(
     () => formatAnnouncementTimingLabel(
       { startsAt: resolvedWindow.startIso, endsAt: resolvedWindow.endIso, showCountdown },
@@ -213,9 +274,14 @@ export function AdminAnnouncementStudio({
       return result
     } finally { setBusy(false) }
   }
-  const targeted = eventKind === 'species' || eventKind === 'rarity'
-  const choices = useMemo(() => eventKind === 'species' ? buildGachaPool().map(m => [m.speciesId,m.name]).sort((a,b) => a[1].localeCompare(b[1]))
-    : rarityOdds().map(m => [m.rarity,m.label]), [eventKind])
+  const wild = isWild(eventKind)
+  const targeted = wild || eventKind === 'species' || eventKind === 'rarity'
+  const choices = useMemo(() => {
+    if (!eventKind.endsWith('species')) return rarityOdds().map(m => [m.rarity, m.label])
+    const species = eventKind === 'wild_species' ? WORLD_REGIONS.flatMap(region =>
+      (['day', 'night'] as const).flatMap(period => encountersFor(region, period).map(row => row.mon))) : buildGachaPool()
+    return Array.from(new Map(species.map(m => [m.speciesId, m.name]))).sort((a,b) => a[1].localeCompare(b[1]))
+  }, [eventKind])
   const handleSubmit = async () => {
     setError('')
     if (eventKind !== 'none' && !validMultiplier(eventKind,multiplier)) return setError('Çarpan geçersiz. Belirtilen aralığı kullanın.')
@@ -325,15 +391,25 @@ export function AdminAnnouncementStudio({
     setStartsAtLocal(toLocalInputValue(new Date(clock() + minutes * 60_000).toISOString()))
   }
 
-  return (
+  return <>
+    {events && <AdminEventControls rows={announcements} busy={busy} setBusy={setBusy} edit={loadForEdit}
+      changed={(row, action, updated) => {
+        if (row.id === editingId) {
+          if (action === 'cancel' || action === 'delete') resetForm()
+          else if (updated) setEdited({ ...row, updated_at:updated, is_active:action === 'resume' })
+        }
+        onToast(({ pause:'Etkinlik duraklatıldı.', resume:'Etkinlik etkinleştirildi.', cancel:'Etkinlik iptal edildi.',
+          restore:'Etkinlik geri alındı. Devam etmeden önce tarihleri kontrol edin.', delete:'Etkinlik kalıcı olarak silindi.' })[action])
+        void onSaved()
+      }} />}
     <div className="adm-card" data-admin-announcement-studio>
       <div className="adm-card-head">
         <div>
           <h2 className="adm-card-title">
             <Megaphone className="h-4 w-4" />
-            {editingId ? 'Duyuruyu düzenle' : 'Yeni duyuru'}
+            {events ? editingId ? 'Etkinliği düzenle' : 'Yeni etkinlik' : editingId ? 'Duyuruyu düzenle' : 'Yeni duyuru'}
           </h2>
-          <div className="adm-sub">{edited?.is_active === false ? 'Duyuru kaydettikten sonra da duraklatılmış kalır.' : 'Hemen yayınlayın veya ileri bir tarihe planlayın.'} Tüm saatler TSİ.</div>
+          <div className="adm-sub">{edited?.is_active === false ? 'Kaydedildikten sonra da duraklatılmış kalır.' : 'Hemen yayınlayın veya ileri bir tarihe planlayın.'} Tarih girişleri TSİ (UTC+3).</div>
         </div>
         {editingId && (
           <button type="button" className="adm-btn" onClick={resetForm} disabled={busy}>
@@ -343,13 +419,14 @@ export function AdminAnnouncementStudio({
       </div>
 
       <fieldset disabled={busy} className="adm-stack min-w-0">
-      <div className="adm-event-settings">
+      {events && <div className="adm-event-settings">
         <div className="adm-controls" role="group" aria-label="Oyun etkisi">
-          {(['none','shiny','gold','exp','species','rarity'] as const).map(kind => (
+          {(['exp','shiny','gold','wild_species','wild_rarity','species','rarity'] as const).map(kind => (
             <button type="button" className={'adm-chip' + (eventKind === kind ? ' is-active' : '')} key={kind}
               aria-pressed={eventKind === kind} data-ann-event={kind} onClick={() => changeEvent(kind, multiplier)}>
-              {kind === 'none' ? <Megaphone size={16} /> : (kind === 'gold' || kind === 'shiny') && <ItemIcon item={kind} />}
-              {{none:'Sadece duyuru', shiny:'Shiny', gold:'Altın', exp:'Savaş EXP’si', species:'Pokémon', rarity:'Nadirlik'}[kind]}
+              <EventIcon kind={kind} />
+              {{shiny:'Shiny', gold:'Altın', exp:'Savaş EXP’si', species:'Çağırma · Pokémon', rarity:'Çağırma · Nadirlik',
+                wild_species:'Harita · Pokémon', wild_rarity:'Harita · Nadirlik'}[kind]}
             </button>
           ))}
         </div>
@@ -368,20 +445,25 @@ export function AdminAnnouncementStudio({
           {targeted && <div className="adm-controls" style={{flexBasis:'100%'}}>
             <select className="adm-select" aria-label="Hedef ekle" value="" style={{maxWidth:260}}
               onChange={e => setTargets([...targets, e.target.value])}>
-              <option disabled value="">+ {eventKind === 'species' ? 'Pokémon' : 'Nadirlik'} ekle</option>
+              <option disabled value="">+ {eventKind.endsWith('species') ? 'Pokémon' : 'Nadirlik'} ekle</option>
               {choices.map(([id,name]) => <option key={id} value={id} disabled={targets.includes(id)}>{name}</option>)}
             </select>
             {targets.map(id => <button key={id} type="button" className="adm-chip is-active"
               onClick={() => setTargets(targets.filter(x => x !== id))}>{choices.find(c => c[0] === id)?.[1] ?? id} <X size={14}/></button>)}
           </div>}
           <div className="adm-sub">
-            {targeted ? 'Çağırmada her Pokémon için tür ve nadirlik bonuslarının en yükseği kullanılır. Ağırlıklar %100’e dengelenir. Garanti korunur.' :
+            {wild ? 'Yalnız normal harita aramalarında bölgeye ve vakte uygun hedeflerin ağırlığı artar. Sunak etkilenmez. Toplam %100 kalır.' :
+              targeted ? 'Çağırmada her Pokémon için tür ve nadirlik bonuslarının en yükseği kullanılır. Ağırlıklar %100’e dengelenir. Garanti korunur.' :
               eventKind === 'exp' ? 'Zafer ve yakalamalarda, rozet sınırından önce uygulanır.' :
               eventKind === 'shiny' ? 'Shiny şansını artırır.' : 'Altın ödüllerini artırır.'}
             {' '}Aynı etkide yalnız en yüksek çarpan geçerlidir. TSİ · Başlangıç dahil, bitiş hariç.
           </div>
         </>}
-      </div>
+        <div className="adm-controls">
+          <button type="button" className="adm-btn" onClick={() => applyDraft(true)}>Türkçe taslağı yenile</button>
+          <span className="adm-sub" style={{flexBasis:'auto'}}>Elle yazdığınız alanlar korunur. Yenileme Türkçe metni şablona döndürür.</span>
+        </div>
+      </div>}
       <div className="adm-ann-form-grid">
         <div className="adm-stack">
           <label className="adm-field">Türkçe başlık
@@ -394,6 +476,7 @@ export function AdminAnnouncementStudio({
               {busy ? 'İşleniyor…' : Object.values(translation).includes('error') ? 'Yeniden dene' : 'İngilizceyi önizle'}
             </button>
             <span className="adm-sub" role="status">{download !== null ? 'Dil paketi indiriliyor · %' + download :
+              events && translation.title === 'auto' && translation.body === 'auto' ? 'TR ve EN taslakları hazır. Ayarlar değiştikçe güncellenir.' :
               useLocalTranslation ? 'Bu cihazda otomatik çeviri · İlk kullanımda dil paketi indirilir.' : 'Kayıtta otomatik çevrilir.'}</span>
           </div>
           {translationError && <div className="adm-alert" role="alert">{translationError} Eksik alanlar [TR] ile gösterilir.</div>}
@@ -444,14 +527,14 @@ export function AdminAnnouncementStudio({
                 onClick={() => setScheduleMode('now')}
                 aria-pressed={scheduleMode === 'now'} data-ann-schedule="now"
               >
-                {editingId ? 'Şimdi başlat' : 'Hemen Yayınla'}
+                {events ? 'Yayımlanınca başlat' : editingId ? 'Şimdi başlat' : 'Hemen Yayınla'}
               </button>
               <button
                 type="button"
                 className={`adm-chip ${scheduleMode === 'scheduled' ? 'is-active' : ''}`}
                 onClick={() => {
                   setScheduleMode('scheduled')
-                  if (!startsAtLocal) setStartsAtLocal(toLocalInputValue(new Date(Date.now() + 3600_000).toISOString()))
+                  if (!startsAtLocal) setStartsAtLocal(toLocalInputValue(new Date(clock() + 3600_000).toISOString()))
                 }}
                 aria-pressed={scheduleMode === 'scheduled'} data-ann-schedule="scheduled"
               >
@@ -493,7 +576,7 @@ export function AdminAnnouncementStudio({
                   onClick={() => {
                     setDurationPreset(preset)
                     if (preset === 'custom' && !endsAtLocal) {
-                      setEndsAtLocal(toLocalInputValue(new Date(Date.now() + 24 * 3600_000).toISOString()))
+                      setEndsAtLocal(toLocalInputValue(new Date(Date.parse(resolvedWindow.startIso) + 24 * 3600_000).toISOString()))
                     }
                   }}
                   aria-pressed={durationPreset === preset} data-ann-duration={preset}
@@ -536,7 +619,7 @@ export function AdminAnnouncementStudio({
         </div>
         <div className={`adm-ann-preview adm-ann-preview--${severity}`}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-            <span className="adm-pill">{eventLabel(eventKind, multiplier) || announcementCategoryLabel(category, 'tr')}</span>
+            <span className="adm-pill"><EventIcon kind={eventKind} />{eventLabel(eventKind, multiplier, 'tr', targets) || announcementCategoryLabel(category, 'tr')}</span>
             {isPinned && <span className="adm-pill adm-pill-warn"><Pin className="h-3 w-3" /> Sabit</span>}
             <span className="adm-pill" style={{ marginLeft: 'auto' }}>
               <Clock className="h-3 w-3" /> {previewTiming.label}
@@ -546,6 +629,10 @@ export function AdminAnnouncementStudio({
           <span className="adm-sub" style={{ display: 'block', marginTop: 4 }}>
             <AnnouncementText text={bodyTr.trim() || 'Açıklamayı yazdığınızda burada görünecek.'} />
           </span>
+          {events && <div className="mt-3 border-t pt-2" data-event-preview-en>
+            <strong>EN · {['auto','manual'].includes(translation.title) ? titleEn : '[TR] ' + titleTr}</strong>
+            <div className="adm-sub"><AnnouncementText text={['auto','manual'].includes(translation.body) ? bodyEn : '[TR] ' + bodyTr} /></div>
+          </div>}
           {previewTiming.progress !== null && (
             <div className="adm-bar-track" style={{ marginTop: 8, height: 4 }}>
               <div className="adm-bar-fill" style={{ width: `${Math.round(previewTiming.progress * 100)}%` }} />
@@ -563,15 +650,16 @@ export function AdminAnnouncementStudio({
           data-ann-submit
         >
           <Megaphone className="h-3.5 w-3.5" />
-          {editingId ? 'Değişiklikleri Kaydet' : scheduleMode === 'scheduled' ? 'Zamanlı Duyuruyu Planla' : 'Canlı Duyuruyu Yayınla'}
+          {editingId ? 'Değişiklikleri Kaydet' : events ? scheduleMode === 'scheduled' ? 'Etkinliği ve duyuruyu planla' : 'Etkinliği ve duyuruyu yayımla' : scheduleMode === 'scheduled' ? 'Zamanlı Duyuruyu Planla' : 'Canlı Duyuruyu Yayınla'}
         </button>
       </div>
 
       </fieldset>
+      {!events && <>
       <h2 className="adm-card-title">Kayıtlı duyurular ({announcements.length})</h2>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: 4 }}>
         {announcements.length === 0 ? (
-          <p className="adm-sub">Henüz duyuru eklenmedi.</p>
+          <p className="adm-sub">Henüz kayıt yok.</p>
         ) : (
           announcements.map((a) => {
             const phase = getAnnouncementPhase({ startsAt: a.starts_at, endsAt: a.ends_at }, clock())
@@ -604,7 +692,7 @@ export function AdminAnnouncementStudio({
                     <span className="adm-pill">{eventLabel(a.event_kind, a.event_multiplier) || announcementCategoryLabel(a.category ?? 'general', 'tr')}</span>
                     {a.translation && <span className="adm-sub">EN · {Array.from(new Set(Object.values(a.translation).map(s => labels[s]))).join(' / ')}</span>}
                     {a.event_targets?.length ? <span className="adm-sub">{a.event_targets.map(id =>
-                      a.event_kind === 'rarity' ? rarityOdds().find(o => o.rarity === id)?.label : id).join(', ')}</span> : null}
+                      a.event_kind?.endsWith('rarity') ? rarityOdds().find(o => o.rarity === id)?.label : id).join(', ')}</span> : null}
                     {a.is_pinned && <span className="adm-pill adm-pill-warn"><Pin className="h-2.5 w-2.5" /> Sabit</span>}
                     <span className="adm-sub">· {timing.label}</span>
                   </div>
@@ -673,6 +761,7 @@ export function AdminAnnouncementStudio({
           }}>Kalıcı olarak sil</button>
         </div>
       </AdminDialog>}
+      </>}
     </div>
-  )
+  </>
 }

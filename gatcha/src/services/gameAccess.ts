@@ -39,6 +39,10 @@ export async function gameAccess(): Promise<Access> {
   } catch { return {allowed:false} }
 }
 
+export const versionError = import.meta.env.DEV
+  ? 'Bulut sürümü doğrulanamadı. Geliştirme sunucusunu ve Supabase bağlantısını kontrol edin.'
+  : 'Sürümü kontrol edip yeniden deneyin.'
+
 export async function canSignIn() {
   const access = await gameAccess()
   if (access.allowed) return true

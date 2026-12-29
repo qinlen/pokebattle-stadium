@@ -214,7 +214,7 @@ function plants(region: WorldRegion): PlantSite[] {
   return sites
 }
 
-export const TerrainProps = React.memo(({ region, player, motion, follower, visible }: Pick<GrassProps, 'region' | 'player' | 'motion' | 'follower' | 'visible'>) => {
+export const TerrainProps = React.memo(({ region, motion, follower, visible }: Pick<GrassProps, 'region' | 'motion' | 'follower' | 'visible'>) => {
   const containerRef = useRef<HTMLDivElement>(null)
   const all = useMemo(() => {
     const props = plants(region)
@@ -233,20 +233,22 @@ export const TerrainProps = React.memo(({ region, player, motion, follower, visi
     const container = containerRef.current
     const stride = motion.current
     if (!container || !stride || !foliage.length) return
-    // Rebuild the small candidate list on cell changes. Follow continuous positions between cells.
-    const local = foliage.flatMap(({ x, y, width, kind, species, flip }, i) => {
-      if (kind === 'log' || Math.abs(x - player.x - .5) > 3.5 || Math.abs(y - player.y - .62) > 4) return []
+    // Bölge boyunca bir kez kurulur; yürürken her adımda yeniden kurulup DOM temizliği yapmaz.
+    const items = foliage.flatMap(({ x, y, width, kind, species, flip }, i) => {
+      if (kind === 'log') return []
       const el = container.children[i] as HTMLElement
+      const scenery = el.firstElementChild as HTMLElement | null
       const tree = kind === 'tree'
       const lean = species === 5 ? .24 : species === 2 ? .12 : 0
       const crownX = x + lean * width * (flip ? -1 : 1)
-      return [{ x: crownX, y, width, tree, el, sway: 0, behind: false, press: 0 }]
+      return [{ x: crownX, y, width, tree, el, scenery, sway: 0, behind: false, press: 0 }]
     })
     const update = () => {
       const hero = stride.position
       const pet = follower ? stride.partner : undefined
-      for (const obj of local) {
+      for (const obj of items) {
         const dx = hero.x + .5 - obj.x, dy = hero.y + .61 - obj.y
+        if (!obj.behind && !obj.sway && !obj.press && (Math.abs(dx) > 3.5 || Math.abs(dy) > 4)) continue
         const ux = pet ? pet.x + .5 - obj.x : 10, uy = pet ? pet.y + .62 - obj.y : 10
         const behind = obj.tree && ((dy < -.14 && dy > -obj.width * .87 && Math.abs(dx) < obj.width * .4)
           || (uy < -.14 && uy > -obj.width * .85 && Math.abs(ux) < obj.width * .36))
@@ -260,13 +262,14 @@ export const TerrainProps = React.memo(({ region, player, motion, follower, visi
         const push = pressure(dx, dy), brush = pet ? .52 * pressure(ux, uy) : 0
         const sway = Math.round(-(dx * push + ux * brush) / radius * (obj.tree ? 9 : 38))
         const press = obj.tree ? 0 : Math.round(Math.max(push, brush) * 28)
-        if (sway !== obj.sway) {
+        if (sway !== obj.sway || press !== obj.press) {
           obj.sway = sway
-          obj.el.style.setProperty('--sway', sway + 'deg')
-        }
-        if (press !== obj.press) {
           obj.press = press
-          obj.el.style.setProperty('--flatten', String(1 - press / 100))
+          if (obj.scenery) {
+            obj.scenery.style.transform = sway || press
+              ? `skewX(${sway}deg) scaleY(${(1 - press / 100).toFixed(2)})`
+              : ''
+          }
         }
       }
     }
@@ -274,13 +277,12 @@ export const TerrainProps = React.memo(({ region, player, motion, follower, visi
     update()
     return () => {
       stride.updateCanopy = undefined
-      for (const obj of local) {
+      for (const obj of items) {
         if (obj.behind) obj.el.dataset.behind = 'false'
-        if (obj.sway) obj.el.style.setProperty('--sway', '0deg')
-        if (obj.press) obj.el.style.removeProperty('--flatten')
+        if ((obj.sway || obj.press) && obj.scenery) obj.scenery.style.transform = ''
       }
     }
-  }, [foliage, player.x, player.y, motion, follower])
+  }, [foliage, motion, follower])
 
   return useMemo(() => (
     <div ref={containerRef} className="terrain-props" aria-hidden="true" data-terrain={region.id}>
@@ -305,7 +307,6 @@ export const TerrainProps = React.memo(({ region, player, motion, follower, visi
 interface GrassProps {
   region: WorldRegion
   visible: (point: GridPoint) => boolean
-  player: GridPoint
   follower: boolean
   moving: boolean
   motion: React.RefObject<MapStride>
@@ -340,11 +341,13 @@ function scatterLeaf(patch: HTMLElement, side: number, dx: number, running: bool
   ], { duration: (running ? 480 : 385) + side * 45, easing: 'ease-out' })
 }
 
-export const GrassField = React.memo(({ region, player, follower, moving, motion, reduced, running, visible }: GrassProps) => {
+export const GrassField = React.memo(({ region, follower, moving, motion, reduced, running, visible }: GrassProps) => {
   const all = useMemo(() => grassRoots(region), [region])
   const roots = useMemo(() => all.filter(visible), [all, visible])
   const field = useRef<HTMLDivElement>(null)
   const lastStep = useRef(motion.current?.footfall)
+  const runningRef = useRef(running)
+  runningRef.current = running
 
   useLayoutEffect(() => {
     const step = motion.current
@@ -356,40 +359,49 @@ export const GrassField = React.memo(({ region, player, follower, moving, motion
         if (!root.press && !root.bend && !root.speed) return
         root.press = root.bend = root.speed = root.lastBend = root.lastPress = 0
         const patch = nodes[index] as HTMLElement
-        patch.style.removeProperty('--bend')
-        patch.style.removeProperty('--press')
+        const blades = patch.firstElementChild as HTMLElement | null
+        if (blades) {
+          blades.style.transform = ''
+          blades.style.opacity = ''
+        }
       })
       return
     }
-    const active = roots.flatMap((root, i) => {
-      if (!root.bend && !root.press && !root.speed && Math.hypot(root.x - player.x, root.y - player.y) > 3) return []
-      return [{ root, patch: nodes[i] as HTMLElement }]
+    const items = roots.map((root, i) => {
+      const patch = nodes[i] as HTMLElement
+      const blades = patch.firstElementChild as HTMLElement | null
+      return { root, patch, blades, density: root.side ? .82 : .94 }
     })
-    if (!active.length) return
+    if (!items.length) return
     let last = performance.now()
     let frame = requestAnimationFrame(tick)
     function tick(now: number) {
       const dt = Math.max(0, Math.min(.025, (now - last) / 1000))
       last = now
       if (!step) return
+      const isRun = runningRef.current
       const foot = step.footfall
       const landing = foot && foot !== lastStep.current
       lastStep.current = foot
       let activeMotion = step.moving
-      for (const { root, patch } of active) {
+      const hx = step.position.x + .5, hy = step.position.y + .75
+      for (const { root, patch, blades, density } of items) {
+        if (!root.bend && !root.press && !root.speed &&
+          (Math.abs(root.rootX - hx) > 2.6 || Math.abs(root.rootY - hy) > 2.6) &&
+          (!follower || !step.partner || Math.abs(root.rootX - step.partner.x - .5) > 1 || Math.abs(root.rootY - step.partner.y - .75) > 1)) continue
         let force = 0
         let press = 0
         if (landing && Math.hypot(root.rootX - foot.x, root.rootY - foot.y) < .58) {
-          root.speed += (root.side || -foot.dx) * (running ? 8 : 4)
-          if (root.side) scatterLeaf(patch, root.side, foot.dx, running)
+          root.speed += (root.side || -foot.dx) * (isRun ? 8 : 4)
+          if (root.side) scatterLeaf(patch, root.side, foot.dx, isRun)
         }
         const contact = (point: GridPoint, weight: number) => {
           const x = root.rootX - (point.x + .5)
           const y = root.rootY - (point.y + .75)
           const falloff = weight * Math.max(0, 1 - (x * x + y * y * 1.25) / .72)
-          force += falloff * (x * 1.88 + .1 * root.side)
+          force += falloff * (x * 1.88 + .1 * root.side + (step.moving && foot ? foot.dx * .32 : 0))
           const behindHeel = root.side && y < 0 ? Math.min(.32, -y * 1.12) : 0
-          press = Math.max(press, falloff * ((step.moving ? running ? .54 : .4 : .27) + behindHeel))
+          press = Math.max(press, falloff * ((step.moving ? isRun ? .54 : .4 : .27) + behindHeel))
         }
         contact(step.position, 1)
         if (follower && step.partner) contact(step.partner, .68)
@@ -406,15 +418,21 @@ export const GrassField = React.memo(({ region, player, follower, moving, motion
         }
         const bend = Math.round(Math.max(-1, Math.min(1, root.bend)) * 100)
         const depth = Math.round(root.press * 100)
-        if (bend !== root.lastBend) patch.style.setProperty('--bend', String(bend / 100))
-        if (depth !== root.lastPress) patch.style.setProperty('--press', String(depth / 100))
+        if (blades && (bend !== root.lastBend || depth !== root.lastPress)) {
+          blades.style.transform = bend || depth
+            ? `skewX(${(-40 * bend / 100).toFixed(2)}deg) scaleY(${(1 - depth / 100).toFixed(2)})`
+            : ''
+          if (depth !== root.lastPress) {
+            blades.style.opacity = depth ? String(Math.max(.44, density - (depth / 100) * .56).toFixed(2)) : ''
+          }
+        }
         root.lastBend = bend
         root.lastPress = depth
       }
       if (activeMotion) frame = requestAnimationFrame(tick)
     }
     return () => cancelAnimationFrame(frame)
-  }, [roots, player, follower, moving, motion, reduced, running])
+  }, [roots, follower, moving, motion, reduced])
 
   return useMemo(() => (
     <div ref={field} className="map-grass" data-grass={region.id} aria-hidden="true">

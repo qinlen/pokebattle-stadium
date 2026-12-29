@@ -104,12 +104,13 @@ function impact(f: MoveFrame, power: number) {
   const chip = type === 'Ice' || type === 'Rock' || type === 'Ground' || type === 'Steel'
   const liquid = type === 'Water' || type === 'Poison'
   const flash = Math.exp(-age * 13)
-  const intensity = 0.72 + Math.min(150, power) / 300
+  const compact = id === 'ember' || id === 'watergun' || id === 'scratch'
+  const intensity = (0.72 + Math.min(150, power) / 300) * (compact ? .68 : 1)
   ctx.scale(intensity, intensity)
   glow(ctx, 0, 0, 84, color, 0.19 + flash * 0.54)
   glow(ctx, 0, 0, 51, light, flash * 0.85)
   spark(ctx, 0, 0, 59, '#ffffff', flash)
-  if (pool.activeCount === 0) spawnImpact(pool, f, count(32))
+  if (pool.activeCount === 0) spawnImpact(pool, f, count(compact ? 18 : 32))
   pool.forEachActive((particle) => {
     const i = particle.index
     const u = (age - particle.delay) / particle.duration
@@ -201,7 +202,9 @@ export function MoveEffect({ cast, playerArt, foeArt, rank = 1 }: Props) {
     const pool = acquireParticlePool(poolKey)
     const dir = attackerSide === 'player' ? 1 : -1
     const ratio = Math.min(devicePixelRatio || 1, 1.75)
-    const opacity = prefersReducedMotion() ? 0.6 : 1
+    const reduced = prefersReducedMotion()
+    const opacity = reduced ? 0.72 : 1
+    const targetHeight = recipient.offsetHeight
     const seed = [...id].reduce((v, c) => (v * 31 + c.charCodeAt(0)) >>> 0, cast.seed)
     const rand = (i: number) => {
       let n = Math.imul(seed + i, 0x9e3779b1)
@@ -211,8 +214,8 @@ export function MoveEffect({ cast, playerArt, foeArt, rank = 1 }: Props) {
     let raf = 0
     const draw = (now: number) => {
       Q = vfxScale() * (1 + (stage - 1) * 0.35)
-      const elapsed = Math.max(0, now - cast.startedAt)
-      const age = contactAt === undefined ? -1 : Math.max(0, (now - contactAt) / 1000)
+      const elapsed = reduced ? MOVE_CONTACT_MS * .78 : Math.max(0, now - cast.startedAt)
+      const age = contactAt === undefined ? -1 : reduced ? .13 : Math.max(0, (now - contactAt) / 1000)
       ctx.resetTransform()
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       if (age >= 0.65 || (age < 0 && elapsed > MOVE_CONTACT_MS + 135)) {
@@ -223,10 +226,10 @@ export function MoveEffect({ cast, playerArt, foeArt, rank = 1 }: Props) {
       const size: ProjectilePoint = [canvas.clientWidth, canvas.clientHeight]
       if (!size[0] || !size[1]) return
       const bounds = canvas.getBoundingClientRect()
-      const width = Math.round(size[0] * ratio), height = Math.round(size[1] * ratio)
-      if (canvas.width !== width || canvas.height !== height) {
+      const width = Math.round(size[0] * ratio), pixelHeight = Math.round(size[1] * ratio)
+      if (canvas.width !== width || canvas.height !== pixelHeight) {
         canvas.width = width
-        canvas.height = height
+        canvas.height = pixelHeight
       }
       const scale = Math.max(0.7, Math.min(size[0] / 580, 1.04))
       const origin = projectileAnchor(caster, bounds, size, 0.5 + dir * 0.19, 0.44)
@@ -238,7 +241,8 @@ export function MoveEffect({ cast, playerArt, foeArt, rank = 1 }: Props) {
       const distance = Math.hypot(dx, dy) / scale
       const p = age >= 0 ? 1 : clamp(elapsed / MOVE_CONTACT_MS)
       const frame: MoveFrame = { ctx, id, kind, type: move.type, t: elapsed / 1000, p, age,
-        seed, light, color, dark, rand, distance, angle, pool }
+        seed, light, color, dark, rand, distance, angle, pool, density: Q,
+        statDrop: statusKind === 'statusDebuff', targetScale: Math.max(.68, Math.min(1.45, targetHeight / (100 * scale))) }
       ctx.save()
       ctx.lineJoin = ctx.lineCap = 'round'
       ctx.globalAlpha = opacity * (cast.willHit ? clamp((0.65 - age) / 0.28) : clamp((1 - p) * 3))
@@ -259,14 +263,21 @@ export function MoveEffect({ cast, playerArt, foeArt, rank = 1 }: Props) {
       ctx.restore()
       const active = String(pool.activeCount)
       if (canvas.dataset.poolActive !== active) canvas.dataset.poolActive = active
-      raf = requestAnimationFrame(draw)
+      if (!reduced) raf = requestAnimationFrame(draw)
     }
     draw(performance.now())
+    const clear = reduced ? window.setTimeout(() => {
+      ctx.resetTransform()
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      canvas.dataset.poolActive = '0'
+      releaseParticlePool(poolKey)
+    }, MOVE_CONTACT_MS) : undefined
     return () => {
+      window.clearTimeout(clear)
       cancelAnimationFrame(raf)
       releaseParticlePool(poolKey)
     }
-  }, [cast, attackerSide, color, contactAt, dark, drawEffect, id, kind, light, move, poolKey, self, source, status, target, stage])
+  }, [cast, attackerSide, color, contactAt, dark, drawEffect, id, kind, light, move, poolKey, self, source, status, statusKind, target, stage])
 
   return <canvas ref={layer} aria-hidden="true" data-move-effect={id} data-move-rank={stage} data-phase={contactAt === undefined ? 'cast' : 'impact'}
     data-pool-capacity={PARTICLE_POOL_CAPACITY} data-pool-active="0"

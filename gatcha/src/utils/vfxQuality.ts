@@ -19,6 +19,25 @@ function isQuality(value: unknown): value is VfxQuality {
   return value === 'low' || value === 'medium' || value === 'high'
 }
 
+export function isConstrainedDevice(): boolean {
+  if (typeof window === 'undefined') return false
+  const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
+  const touchTablet = (navigator.maxTouchPoints ?? 0) > 0 && Math.max(window.innerWidth, window.innerHeight) <= 1600
+  const lowCores = typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4
+  return coarse || touchTablet || lowCores
+}
+
+export function isBalancedPerf(): boolean {
+  return current === 'low' || (current === 'medium' && isConstrainedDevice())
+}
+
+export function syncVfxDocumentAttributes() {
+  if (typeof document === 'undefined') return
+  const root = document.documentElement
+  root.dataset.vfxQuality = current
+  root.dataset.perfMode = isBalancedPerf() ? 'balanced' : 'full'
+}
+
 if (typeof localStorage !== 'undefined') {
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
@@ -27,6 +46,8 @@ if (typeof localStorage !== 'undefined') {
     /* depolama kapalıysa varsayılan kalır */
   }
 }
+
+syncVfxDocumentAttributes()
 
 export function getVfxQuality(): VfxQuality {
   return current
@@ -39,6 +60,7 @@ export function vfxScale(): number {
 export function setVfxQuality(next: VfxQuality) {
   if (!isQuality(next) || next === current) return
   current = next
+  syncVfxDocumentAttributes()
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.setItem(STORAGE_KEY, next)

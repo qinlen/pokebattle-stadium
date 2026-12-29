@@ -8,7 +8,16 @@ export type AnnouncementSeverity = 'info' | 'event' | 'warning' | 'maintenance'
 export type AnnouncementCategory = 'general' | 'event' | 'update' | 'maintenance' | 'reward'
 export type AnnouncementPhase = 'upcoming' | 'active' | 'expired'
 
-export type EventKind = 'none' | 'shiny' | 'gold' | 'exp' | 'species' | 'rarity'
+export type EventKind = 'none' | 'shiny' | 'gold' | 'exp' | 'species' | 'rarity' | 'wild_species' | 'wild_rarity'
+
+export function isWild(kind?: EventKind) {
+  return kind === 'wild_species' || kind === 'wild_rarity'
+}
+
+export function targetNames(kind: EventKind, ids: string[], lang: AppLanguage) {
+  return ids.map(x => kind.endsWith('rarity') ? lang === 'tr' ? rarityStyle(x).label : x :
+    x.replace(/(^|-)[a-z]/g, s => s.toUpperCase()))
+}
 
 export type TranslationState = 'auto' | 'manual' | 'missing' | 'stale' | 'error'
 export type Translation = Record<'title' | 'body', TranslationState>
@@ -23,10 +32,14 @@ export function localizedNotice(ann: GameAnnouncement, lang: AppLanguage) {
   return { title: field('title', ann.titleEn, ann.titleTr), body: field('body', ann.bodyEn, ann.bodyTr) }
 }
 
-export function eventLabel(kind: EventKind | undefined, multiplier: number | undefined, lang: AppLanguage = 'tr') {
+export function eventLabel(kind: EventKind | undefined, multiplier: number | undefined, lang: AppLanguage = 'tr', targets: string[] = []) {
   if (!kind || kind === 'none') return ''
   if (kind === 'exp') return 'EXP ×' + multiplier
-  if (kind === 'species' || kind === 'rarity') return (lang === 'en' ? 'Summon weight' : 'Çağırma ağırlığı') + ' ×' + multiplier
+  if (isWild(kind) || kind === 'species' || kind === 'rarity') {
+    const scope = isWild(kind) ? lang === 'en' ? 'Map weight' : 'Harita ağırlığı' : lang === 'en' ? 'Summon weight' : 'Çağırma ağırlığı'
+    const first = targetNames(kind, targets, lang)[0]
+    return scope + ' ×' + multiplier + (first ? ' · ' + first + (targets.length > 1 ? ' +' + (targets.length - 1) : '') : '')
+  }
   return (kind === 'shiny' ? 'Shiny' : lang === 'en' ? 'Gold' : 'Altın') + ' ×' + multiplier
 }
 
@@ -158,8 +171,9 @@ export function announcementScopeLabel(
   lang: AppLanguage,
 ): string {
   if (ann.eventKind === 'exp') return lang === 'en' ? 'Battle and capture EXP · Highest bonus applies' : 'Savaş ve yakalama EXP’si · En yüksek bonus geçerli'
-  if (ann.eventKind === 'species' || ann.eventKind === 'rarity') {
-    const targets = ann.targets?.map(x => ann.eventKind === 'rarity' ? lang === 'tr' ? rarityStyle(x).label : x : x.replace(/(^|-)[a-z]/g, s => s.toUpperCase())).join(', ')
+  if (ann.eventKind && (isWild(ann.eventKind) || ann.eventKind === 'species' || ann.eventKind === 'rarity')) {
+    const targets = targetNames(ann.eventKind, ann.targets ?? [], lang).join(', ')
+    if (isWild(ann.eventKind)) return (lang === 'en' ? 'Normal map encounters · Highest weight bonus per Pokémon' : 'Normal harita araması · Pokémon başına en yüksek ağırlık bonusu') + ' · ' + targets
     return (lang === 'en' ? 'Summons · Highest weight bonus per Pokémon' : 'Çağırma · Pokémon başına en yüksek ağırlık bonusu') + ' · ' + targets
   }
   if (ann.eventKind === 'shiny') {
@@ -184,15 +198,16 @@ export function announcementScopeLabel(
 }
 
 export function eventRates(items: Pick<GameAnnouncement, 'startsAt' | 'endsAt' | 'multiplier' | 'eventKind' | 'targets'>[], now: number) {
-  const rates = { shiny: 1, gold: 1, exp: 1, boosts: {} as Record<string, number> }
+  const rates = { shiny: 1, gold: 1, exp: 1, wildBoosts: {} as Record<string, number>, boosts: {} as Record<string, number> }
   for (const item of items) {
     const { eventKind: kind, multiplier } = item
     if (kind && kind !== 'none' && multiplier && validMultiplier(kind, multiplier)
       && Date.parse(item.startsAt) <= now && (!item.endsAt || Date.parse(item.endsAt) > now)) {
-      if (kind === 'species' || kind === 'rarity') {
+      if (kind === 'species' || kind === 'rarity' || kind === 'wild_species' || kind === 'wild_rarity') {
+        const pool = isWild(kind) ? rates.wildBoosts : rates.boosts
         for (const target of item.targets ?? []) {
-          const key = kind + ':' + target
-          rates.boosts[key] = Math.max(rates.boosts[key] ?? 1, multiplier)
+          const key = kind.replace(/^wild_/, '') + ':' + target
+          pool[key] = Math.max(pool[key] ?? 1, multiplier)
         }
       } else rates[kind] = Math.max(rates[kind], multiplier)
     }
@@ -222,7 +237,7 @@ export async function fetchActiveAnnouncements() {
     const validCat = ['general', 'event', 'update', 'maintenance', 'reward']
     const items: GameAnnouncement[] = data.items.map((row: Record<string, unknown>) => ({
       id: String(row.id),
-      eventKind: ['shiny','gold','exp','species','rarity'].includes(String(row.event_kind)) ? row.event_kind as EventKind : 'none',
+      eventKind: ['shiny','gold','exp','species','rarity','wild_species','wild_rarity'].includes(String(row.event_kind)) ? row.event_kind as EventKind : 'none',
       targets: Array.isArray(row.event_targets) ? row.event_targets : [],
       translation: row.translation as Translation | undefined,
       multiplier: Number(row.event_multiplier ?? 1),

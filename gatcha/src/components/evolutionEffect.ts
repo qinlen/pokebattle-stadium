@@ -3,11 +3,13 @@ import { ease, lightTools, noise, setStage, tau, unit, type Artwork } from './ce
 const grid = 256
 const firstSize = 164
 const finalSize = 208
+const foot = 104
+const centerY = (art: Artwork, size: number) => foot - size * art.aspect / 2
 
 // İki formun dış hatlarına olan işaretli uzaklıklar yalnızca başlangıçta hesaplanır.
 function contour(ctx: CanvasRenderingContext2D, art: Artwork, size: number) {
   ctx.clearRect(-grid/2, -grid/2, grid, grid)
-  art.draw(ctx, size, 0, 1)
+  art.draw(ctx, size, centerY(art, size), 1)
   const alpha = ctx.getImageData(0, 0, grid, grid).data
   const distance = new Float32Array(grid * grid)
   const inside = (i: number) => alpha[4*i+3] >= 128
@@ -88,6 +90,7 @@ export function playTransformation(canvas: HTMLCanvasElement, before: Artwork, a
 
     // Kıvrımların öndeki yarısı silüetten sonra çizilir.
     function orbit(front: boolean) {
+      if (age >= .54) return
       c.save()
       c.lineCap = 'round'
       for (let band=0; band<3; band++) {
@@ -127,7 +130,7 @@ export function playTransformation(canvas: HTMLCanvasElement, before: Artwork, a
       c.stroke()
     }
     c.globalAlpha = 1
-    if (age > 0) {
+    if (age > 0 && age < .82) {
       const p = 1-(1-unit(age/.82))**3
       c.strokeStyle = 'white'
       c.lineWidth = 3-2*p
@@ -150,14 +153,14 @@ export function playTransformation(canvas: HTMLCanvasElement, before: Artwork, a
     c.save()
     c.globalCompositeOperation = 'source-over'
     c.globalAlpha = 1
-    c.translate(0,12*(1-ease(t/.95))-8*Math.sin(Math.PI*unit(age/.6)))
     const scale = 1 + .08*Math.sin(Math.PI*unit(age/.48))
+    c.translate(0, foot * (1-scale))
     c.scale(scale,scale)
     c.shadowColor = light
     c.shadowBlur = 8 + 15*energy
-    if (progress === 0) before.draw(c, firstSize, 0, ease((t-.56)/.52))
+    if (progress === 0) before.draw(c, firstSize, centerY(before, firstSize), ease((t-.56)/.52))
     else if (progress < 1) morph(c, mix)
-    else after.draw(c, finalSize, 0, 1-ease(age/.48))
+    else after.draw(c, finalSize, centerY(after, finalSize), 1-ease(age/.48))
     c.restore()
     orbit(true)
     bloom(0,0,260,7,'#ffffff',burst)
@@ -165,6 +168,7 @@ export function playTransformation(canvas: HTMLCanvasElement, before: Artwork, a
     for (let i=0; i<88; i++) {
       const a = i*2.4 + Math.min(t,2.44)*.8
       const p = age < 0 ? (noise(i+56)+t*.62)%1 : unit(age/(.65+noise(i)*1.29))
+      if (p >= 1) continue
       const r = age < 0 ? 216-150*p : 58 + (97+noise(i+11)*158)*(1-(1-p)**3)
       const x = r*Math.cos(a), y = r*Math.sin(a)*.72 + (age < 0 ? 0 : 116*p*p)
       c.globalAlpha = (age < 0 ? Math.sin(p*Math.PI) : 1-p)*unit((135-y)/23)

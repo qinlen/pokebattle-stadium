@@ -163,6 +163,8 @@ export const en: Record<TranslationKey, string> = {
   'settings.exitFullscreen': 'Exit full screen',
   'settings.fullscreenError': 'The browser blocked the full screen change.',
   'settings.vfxQuality': 'Effect quality',
+  'settings.fpsCounter': 'FPS & frame time counter',
+  'settings.fpsCounterHint': 'Shows live FPS and frame time (ms) on screen',
   'settings.battlePace': 'Battle speed',
   'settings.motion': 'Motion',
   'settings.motionSystem': 'System',

@@ -120,13 +120,33 @@ export function drawWaterMove(f: MoveFrame) {
       mote(c, Mote.ripple, x, y, q, q, 1, a)
       mote(c, Mote.star, x - q * .19, y - q * .18, q * .5, q * .5, .98, a)
     }
-  } else jet(f, head, tail, side, power * 15)
+  } else {
+    jet(f, head, tail, side, power * (id === 'watergun' ? 11 : 15))
+    if (id === 'hydropump') {
+      for (let i = 0; i < 4; i++) {
+        const u = (t * 2.8 + i / 4) % 1
+        if (u <= tail || u >= head) continue
+        const y = Math.sin(Math.PI * u) * (-side * (12 + distance * .036) + 4 * Math.sin(17 * u - 13 * t))
+        const radius = 15 + 23 * u
+        mote(c, Mote.ripple, distance * u, y, radius * 2.7, radius, .9, Math.PI / 2)
+      }
+    }
+  }
   if (age >= 0) {
     c.translate(distance, 0)
     c.rotate(-angle)
     const a = clamp01(age / .6)
     const energy = Math.sin(Math.PI * Math.sqrt(a))
-    c.scale(side * power, power)
+    const sizeFactor = power * (id === 'watergun' ? .75 : 1)
+    c.scale(side * sizeFactor, sizeFactor)
+    if (id === 'hydropump') {
+      for (const sign of [-1, 1]) for (let i = 0; i < 8; i++) {
+        const u = (i + 1) / 8 * Math.sqrt(a)
+        const reach = u * 108 * f.targetScale
+        mote(c, Mote.foam, sign * reach, -Math.sin(u * Math.PI) * 46 + u * 27,
+          54 - u * 21, 39 - u * 20, 1 - a, sign * (u * 3 - 1.2))
+      }
+    }
     ripple(c, 0, 32, 221, a, 1.35, .35)
     mote(c, Mote.splash, 12 * a, -9 * a, 98 + 192 * a, 94 + 133 * a, 1 - a)
     veil(c, Veil.mist, 23 * a, -27 * a, 120 + 194 * a, 67 + 130 * a, .66 * energy, -.17)

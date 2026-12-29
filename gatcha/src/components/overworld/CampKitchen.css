@@ -94,11 +94,10 @@
   opacity: 0.48;
 }
 
-.camp-berry-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  display: inline-block;
+.camp-berry-art {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
 }
 
 .camp-cooked-toast {
@@ -114,7 +113,7 @@
 .camp-recipe-list {
   display: grid;
   gap: 6px;
-  max-height: 152px;
+  max-height: 156px;
   overflow-y: auto;
   padding-right: 3px;
 }
@@ -149,7 +148,7 @@
 .camp-recipe-title {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
 }
 
@@ -308,7 +307,7 @@
 .camp-egg-slots {
   display: grid;
   gap: 6px;
-  max-height: 140px;
+  max-height: 168px;
   overflow-y: auto;
 }
 

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { supabase } from './supabaseClient'
 import { eventRates, fetchActiveAnnouncements, type GameAnnouncement } from './liveOps'
 
 const empty: GameAnnouncement[] = []
@@ -12,10 +13,12 @@ export function useLiveBulletin(enabled: boolean) {
     if (!enabled) return
     let alive = true
     let loading = false
+    let queued = false
     let poll = 0
     let boundary = 0
     const refresh = async () => {
-      if (loading || document.hidden) return
+      if (!alive || document.hidden) return
+      if (loading) { queued = true; return }
       loading = true
       const next = await fetchActiveAnnouncements()
       loading = false
@@ -37,14 +40,18 @@ export function useLiveBulletin(enabled: boolean) {
         if (Number.isFinite(next.nextStart)) delay = Math.min(delay, Math.max(250, next.nextStart - time() + 50))
       }
       window.clearTimeout(poll)
-      poll = window.setTimeout(refresh, delay)
+      poll = window.setTimeout(refresh, queued ? 0 : delay)
+      queued = false
     }
     const onVisible = () => { if (!document.hidden) void refresh() }
+    const channel = supabase?.channel('bulletin-updates').on('postgres_changes',
+      { event:'UPDATE', schema:'public', table:'bulletin_revision' }, onVisible).subscribe()
     void refresh()
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('online', onVisible)
     return () => {
       alive = false
+      if (channel) void supabase?.removeChannel(channel)
       window.clearTimeout(poll)
       window.clearTimeout(boundary)
       document.removeEventListener('visibilitychange', onVisible)

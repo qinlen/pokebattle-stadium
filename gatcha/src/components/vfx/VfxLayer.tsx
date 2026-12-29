@@ -2,7 +2,7 @@ import { BattleBall } from '../ItemIcon'
 import { drawCapture } from './capture'
 import { Mote, mote, veil, Veil } from './materials'
 import { useLayoutEffect, useRef, type RefObject } from 'react'
-import type { VfxEvent, VfxSide } from '../../types/vfx'
+import { CAPTURE_MS, type VfxEvent, type VfxSide } from '../../types/vfx'
 import { prefersReducedMotion } from '../../utils/accessibility'
 import { acquireParticlePool, clamp, glow, line, palettes, releaseParticlePool, shard, spark, type ParticlePool, type PooledParticle } from '../move-effects-core'
 import { vfxScale } from '../../utils/vfxQuality'
@@ -253,8 +253,11 @@ export function VfxLayer({ events, foeArt }: { events: VfxEvent[]; foeArt?: RefO
         }
         alive = true
         ctx.save()
-        if (ev.capture) drawCapture(ctx, ev, raw, w, h, actor, ball.current)
-        else drawEvent(ctx, ev, reduced ? 0.55 : raw, w, h, poolFor(ev))
+        if (ev.capture) {
+          // Azaltılmış harekette oyun doğrudan 320 ms'lik sonuç adımına geçer.
+          const still = CAPTURE_MS.verdict + (ev.duration - CAPTURE_MS.verdict) * (ev.capture.caught ? .26 : .78)
+          drawCapture(ctx, ev, reduced ? still / ev.duration : raw, w, h, actor, ball.current)
+        } else drawEvent(ctx, ev, reduced ? 0.55 : raw, w, h, poolFor(ev))
         ctx.restore()
       }
       if (alive && !reduced) raf = requestAnimationFrame(paint)

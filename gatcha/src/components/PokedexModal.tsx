@@ -43,6 +43,7 @@ import { PokemonSprite } from './PokemonSprite'
 import { PokemonComparison } from './PokemonComparison'
 import { ivQuality, statRows } from '../utils/pokemonStats'
 import { ItemBadgeIcon, TypeIcon } from './TypeIcons'
+import { useEventRates } from '../services/useLiveBulletin'
 import { habitatFor, habitatSummary, periodText, regionRequirement, regionUnlocked } from '../utils/habitat'
 import { chanceLabel, tierLabel } from '../data/encounters'
 import {
@@ -277,6 +278,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
 
   const masteredCount = useMemo(() => (research ? masteredSpeciesCount(research) : 0), [research])
 
+  const { wildBoosts } = useEventRates()
   if (!open) return null
 
   const assignToSlot = (template: PokemonTemplate) => {
@@ -308,7 +310,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
 
   const owned = [...party, ...pcBox].filter(p => p.speciesId === selectedMon.speciesId)
     .sort((a, b) => ivQuality(b.ivs).total - ivQuality(a.ivs).total)
-  const habitat = habitatFor(selectedMon.speciesId)
+  const habitat = habitatFor(selectedMon.speciesId, wildBoosts)
 
   const bs = selectedMon.baseStats || {
     hp: Math.round(selectedMon.maxHp / 2.5),

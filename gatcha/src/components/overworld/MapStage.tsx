@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { soundEngine } from '../../utils/soundEngine'
 import { prefersReducedMotion, watchReducedMotion } from '../../utils/accessibility'
+import { isConstrainedDevice } from '../../utils/vfxQuality'
 import { PartnerIcon } from './PartnerSite'
 import type { PartnerMission } from '../../data/partnerRoutes'
 import type { localClues } from '../../data/fieldStories'
@@ -199,11 +200,11 @@ function cameraPx(region: WorldRegion, { x, y }: GridPoint, vw: number, vh: numb
 const inactive: React.RefObject<MapStride> = { current: null }
 
 function useVisibleTiles(region: WorldRegion, playerPos: GridPoint, overview: boolean) {
-  // Görüş en fazla 12 × 9 karo. İki karoluk aralıklarla kenarın ötesini de hazırla.
-  const cameraX = Math.max(6, Math.min(region.width - 5, 2 * Math.round((playerPos.x + .5) / 2)))
-  const cameraY = Math.max(4.5, Math.min(region.height - 4.5, 2 * Math.round((playerPos.y + .5) / 2)))
+  // Görüş en fazla 12 × 9 karo. Dört karoluk adımlarla geniş tampon tutarak yürürken DOM churn'ü azalt.
+  const cameraX = Math.max(6, Math.min(region.width - 5, 4 * Math.round((playerPos.x + .5) / 4)))
+  const cameraY = Math.max(4.5, Math.min(region.height - 4.5, 4 * Math.round((playerPos.y + .5) / 4)))
   return useMemo(() => (p: GridPoint) => overview ||
-    (Math.abs(p.x - cameraX) < 9.35 && p.y > cameraY - 6.25 && p.y < cameraY + 8.5),
+    (Math.abs(p.x - cameraX) < 11.35 && p.y > cameraY - 8.25 && p.y < cameraY + 10.5),
   [cameraX, cameraY, overview])
 }
 
@@ -286,27 +287,36 @@ export const MapStage: React.FC<MapStageProps> = React.memo(({
     if (y >= 0) return { x: region.tiles[y].indexOf('portal'), y }
   }, [region])
   const nearGate = (point?: GridPoint) => !!point && Math.hypot(point.x - playerPos.x, point.y - playerPos.y) < 9
-  const [prepared, setPrepared] = useState(region.order === 1 ? 0 : -1)
-  const firstGate = region.order === 1 && gate.unlocked && prepared >= 0
+  const [firstVisit, setFirstVisit] = useState(region.order === 1)
+  const [prepared, setPrepared] = useState<{ target: WorldRegion; phase: number }>()
+  const firstGate = region.order === 1 && gate.unlocked && firstVisit
   const approaching = gate.unlocked && (firstGate || nearGate(gatePos)) ? WORLD_REGIONS[region.order]
     : nearGate(backPortal) ? WORLD_REGIONS[region.order - 2] : undefined
-  const buffer = prepared > 0 && firstGate && !overview ? approaching : undefined
+  const destination = approaching?.order === region.order + 1 ? gatePos : backPortal
+  const phase = prepared && prepared.target === approaching ? prepared.phase : 0
+  // Masaüstünde zemin önbelleği yeterli. Dokunmatik ve düşük çekirdekli cihazlarda dekoru da hazırla.
+  const stageArrival = !overview && (firstGate || phase > 0 ||
+    (!!destination && Math.hypot(destination.x - playerPos.x, destination.y - playerPos.y) <= Math.SQRT2 && isConstrainedDevice()))
+  const buffer = phase && !overview ? approaching : undefined
   const pier = buffer && fishingSpotFor(buffer.id)
   const spawnVisible = useVisibleTiles(buffer ?? region, (buffer ?? region).spawn, false)
   useEffect(() => {
-    if (!approaching) return
+    if (!approaching) {
+      setPrepared(undefined)
+      return
+    }
     if (approaching.biomeWeather === 'rain' && !prefersReducedMotion()) prepareLightning()
     let frame = 0
     const stop = warmLandscape(approaching, () => {
-      if (!firstGate) return
+      if (!stageArrival) return
       const prepare = (phase: number) => {
-        React.startTransition(() => setPrepared(phase))
+        React.startTransition(() => setPrepared({ target: approaching, phase }))
         if (phase < 3) frame = requestAnimationFrame(() => prepare(phase + 1))
       }
       frame = requestAnimationFrame(() => prepare(1))
     })
     return () => { stop(); cancelAnimationFrame(frame) }
-  }, [approaching, firstGate])
+  }, [approaching, stageArrival])
 
   const isDebugEnabled = useMemo(() => {
     if (!import.meta.env.DEV || typeof window === 'undefined') return false
@@ -365,7 +375,7 @@ export const MapStage: React.FC<MapStageProps> = React.memo(({
   useEffect(() => {
     if (bannerRegion.current === region.id) return
     bannerRegion.current = region.id
-    setPrepared(-1)
+    setFirstVisit(false)
     const wave = waveRef.current, hero = heroRef.current
     let placement: ResizeObserver | undefined
     if (wave && hero && waveAnimation.current?.playState === 'running') {
@@ -407,18 +417,34 @@ export const MapStage: React.FC<MapStageProps> = React.memo(({
 
   const [ambientActors, setAmbientActors] = useState<AmbientActor[]>([])
   const ambientSpecies = useMemo(() => ambientSpeciesFor(region, period), [region, period])
+  const offscreenObserverRef = useRef<{ observer: IntersectionObserver; seen: WeakSet<Element> } | null>(null)
 
   useEffect(() => {
     const stage = stageRef.current
-    if (!stage) return
+    if (!stage?.parentElement) return
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) entry.target.toggleAttribute('data-offscreen', !entry.isIntersecting)
     }, { root: stage.parentElement, rootMargin: '48px' })
-    stage.parentElement!
+    offscreenObserverRef.current = { observer, seen: new WeakSet() }
+    return () => {
+      observer.disconnect()
+      offscreenObserverRef.current = null
+    }
+  }, [region])
+
+  useEffect(() => {
+    const stage = stageRef.current
+    const tracker = offscreenObserverRef.current
+    if (!stage?.parentElement || !tracker) return
+    stage
       .querySelectorAll('.terrain-props > div, .map-blades, .lodge-flue, .map-shrine, .map-creature:not(.partner), .resident, .map-glint, .field-fishing, .field-berry, .field-loot, .night-sparks i')
-      .forEach(node => observer.observe(node))
-    return () => observer.disconnect()
-  }, [region, visible, buffer, prepared, nightActive, ambientActors.length])
+      .forEach(node => {
+        if (!tracker.seen.has(node)) {
+          tracker.seen.add(node)
+          tracker.observer.observe(node)
+        }
+      })
+  }, [region, visible, nightActive, ambientActors.length])
 
   // Seed initial ambient wild Pokémon when region changes
   useEffect(() => {
@@ -630,12 +656,17 @@ export const MapStage: React.FC<MapStageProps> = React.memo(({
   const followerDisplayPos = stride.current.partner ?? start
   const actorPosition = (point: GridPoint) => `translate(${point.x * 100}%, ${footY(region, point) * 100}%)`
 
+  const isRunningRef = useRef(isRunning)
+  isRunningRef.current = isRunning
+
   // The companion traces the same bends, falling back at speed and catching up on stops.
   useLayoutEffect(() => {
     const stage = stageRef.current!
     const hero = heroRef.current!
+    const courier = hero.querySelector<HTMLElement>('.courier')
     const figure = hero.querySelector<HTMLElement>('.map-figure')!
     const partner = partnerRef.current
+    const partnerPose = partner?.querySelector<HTMLElement>('.partner-pose') ?? null
     const motion = stride.current
     const dock = dockAt(region)
     const warp = stage.querySelector<HTMLElement>('.map-gate')
@@ -693,13 +724,19 @@ export const MapStage: React.FC<MapStageProps> = React.memo(({
     const draw = () => {
       const { position, travelled } = motion
       const { x, y } = position
+      const runningNow = isRunningRef.current
       const entry = energize(warp, gatePos, position)
       const pull = Math.max(entry, energize(back, backPortal, position))
       const pullVal = pull ? pull.toFixed(2) : ''
       if (pullVal !== lastHeroPull) {
         lastHeroPull = pullVal
-        if (pullVal) hero.style.setProperty('--pull', pullVal)
-        else hero.style.removeProperty('--pull')
+        if (pullVal) {
+          figure.style.transform = `scale(${(1 - pull * .36).toFixed(3)})`
+          figure.style.opacity = String((1 - pull * .74).toFixed(3))
+        } else {
+          figure.style.transform = ''
+          figure.style.opacity = ''
+        }
       }
       hero.style.transform = translate(x + offset * entry, footY(region, position))
       const heroZ = String(31 + Math.floor(y + .5) * 2)
@@ -720,7 +757,7 @@ export const MapStage: React.FC<MapStageProps> = React.memo(({
       const cycle = footCycle.current
       const onDock = dock && Math.abs(y - dock.y) < .28 && (x - dock.x) * dock.side >= -.05 && (x - dock.x) * dock.side <= dock.reach + .01
       const terrain = onDock ? 'bridge' : region.tiles[Math.round(y)]?.[Math.round(x)]
-      const strideLength = isRunning ? 2.35 : terrain === 'grass' ? 1.55 : terrain === 'stairs' ? 1.4 : terrain === 'bridge' ? 1.7 : 1.9
+      const strideLength = runningNow ? 2.35 : terrain === 'grass' ? 1.55 : terrain === 'stairs' ? 1.4 : terrain === 'bridge' ? 1.7 : 1.9
       const lateral = x - previous.x
       const vertical = y - previous.y
       const distance = Math.hypot(lateral, vertical)
@@ -738,24 +775,24 @@ export const MapStage: React.FC<MapStageProps> = React.memo(({
       if (!active || distance) {
         const dx = distance ? lateral / distance : 0
         const dy = distance ? vertical / distance : 0
-        const lean = active ? (dx * (isRunning ? 5 : 2)).toFixed(2) + 'deg' : '0deg'
+        const lean = active ? (dx * (runningNow ? 5 : 2)).toFixed(2) + 'deg' : '0deg'
         if (lean !== lastLean) {
           lastLean = lean
-          hero.style.setProperty('--lean', lean)
+          if (courier) courier.style.rotate = lean
         }
         if (contact && terrain) {
           soundEngine.playFootstep(terrain)
           if (!reduced && printsRef.current) {
             const side = cycle.phase < .5 ? 1 : -1
-            const step = { x: x + .5 + dy * side * .062, y: y + .63 - dx * side * .062, dx, dy, running: isRunning }
+            const step = { x: x + .5 + dy * side * .062, y: y + .63 - dx * side * .062, dx, dy, running: runningNow }
             motion.footfall = step
             const print = terrain === 'path' || (region.id === 'azure-coast' && terrain === 'ground')
-            const dust = isRunning && (terrain === 'path' || terrain === 'ground')
+            const dust = runningNow && (terrain === 'path' || terrain === 'ground')
             if (print || dust) {
               const slot = printsRef.current.children[cycle.id++ % 8] as HTMLElement
-              slot.style.left = 100 * step.x / region.width + '%'
-              slot.style.top = 100 * step.y / region.height + '%'
-              slot.style.rotate = Math.atan2(dx, -dy) + 'rad'
+              const angle = Math.atan2(dx, -dy)
+              // left/top yerine composited transform kullanarak her adımda Layout/UpdateLayoutTree tetiklenmesini önle.
+              slot.style.transform = `translate3d(${(step.x * 100).toFixed(2)}%, ${(step.y * 100).toFixed(2)}%, 0) rotate(${angle.toFixed(3)}rad)`
               const mark = slot.firstElementChild!
               if (print) mark.animate([{ opacity: .48 }, { opacity: 0 }], { duration: 1450, easing: 'ease-out' })
               if (dust) slot.lastElementChild!.animate([
@@ -773,9 +810,9 @@ export const MapStage: React.FC<MapStageProps> = React.memo(({
         history.push({ x: startRef.current.x, y: startRef.current.y, at: trailCursor.current })
       }
       if (travelled > history[history.length - 1].at) history.push({ x, y, at: travelled })
-      const gap = reduced || !travelled ? .85 : motion.moving ? isRunning ? 1.06 : .82 : .61
+      const gap = reduced || !travelled ? .85 : motion.moving ? runningNow ? 1.06 : .82 : .61
       const target = travelled - gap
-      const behind = Math.max(trailCursor.current, reduced ? target : Math.min(target, trailCursor.current + dt * (isRunning ? 11 : 7)))
+      const behind = Math.max(trailCursor.current, reduced ? target : Math.min(target, trailCursor.current + dt * (runningNow ? 11 : 7)))
       trailCursor.current = behind
       while (history.length > 2 && history[1].at <= behind) history.shift()
       const [a, b] = history
@@ -796,32 +833,31 @@ export const MapStage: React.FC<MapStageProps> = React.memo(({
         const back = dy < -Math.abs(dx) * .85
         const view = back ? 'back' : 'front'
         if (partner.dataset.view !== view) partner.dataset.view = view
-        if (Math.abs(dx) > .001) {
-          const face = (dx > 0) !== back ? '-1' : '1'
-          if (face !== lastFace) {
-            lastFace = face
-            partner.style.setProperty('--face', face)
+        if (partnerPose) {
+          if (Math.abs(dx) > .001) {
+            const face = (dx > 0) !== back ? '-1' : '1'
+            if (face !== lastFace) {
+              lastFace = face
+              partnerPose.style.scale = `${face} 1`
+            }
           }
-        }
-        const phase = behind * Math.PI * (gait === 'bound' ? 1.6 : 2.3)
-        const beat = walking && !reduced ? Math.sin(phase) : 0
-        const jump = gait === 'bound' ? Math.max(0, beat) * (isRunning ? 25 : 17)
-          : gait === 'trot' ? Math.abs(beat) * (isRunning ? 9 : 5) : 0
-        const hopVal = (-jump).toFixed(1) + '%'
-        if (hopVal !== lastHop) {
-          lastHop = hopVal
-          partner.style.setProperty('--hop', hopVal)
-        }
-        const bank = gait === 'fly' ? Math.max(-8, Math.min(8, -dx * 45)) : beat * (gait === 'glide' ? 7 : 3)
-        const bankVal = (walking ? bank : 0).toFixed(1) + 'deg'
-        if (bankVal !== lastBank) {
-          lastBank = bankVal
-          partner.style.setProperty('--bank', bankVal)
-        }
-        const driftVal = (gait === 'glide' ? beat * 8 : 0).toFixed(1) + '%'
-        if (driftVal !== lastDrift) {
-          lastDrift = driftVal
-          partner.style.setProperty('--drift', driftVal)
+          const phase = behind * Math.PI * (gait === 'bound' ? 1.6 : 2.3)
+          const beat = walking && !reduced ? Math.sin(phase) : 0
+          const jump = gait === 'bound' ? Math.max(0, beat) * (runningNow ? 25 : 17)
+            : gait === 'trot' ? Math.abs(beat) * (runningNow ? 9 : 5) : 0
+          const hopVal = (-jump).toFixed(1) + '%'
+          const driftVal = (gait === 'glide' ? beat * 8 : 0).toFixed(1) + '%'
+          if (hopVal !== lastHop || driftVal !== lastDrift) {
+            lastHop = hopVal
+            lastDrift = driftVal
+            partnerPose.style.translate = `${driftVal} ${hopVal}`
+          }
+          const bank = gait === 'fly' ? Math.max(-8, Math.min(8, -dx * 45)) : beat * (gait === 'glide' ? 7 : 3)
+          const bankVal = (walking ? bank : 0).toFixed(1) + 'deg'
+          if (bankVal !== lastBank) {
+            lastBank = bankVal
+            partnerPose.style.rotate = bankVal
+          }
         }
         if (!motion.moving && target - behind > .001 && !settling) {
           settling = requestAnimationFrame(() => { settling = 0; draw() })
@@ -830,8 +866,25 @@ export const MapStage: React.FC<MapStageProps> = React.memo(({
     }
     motion.draw = draw
     draw()
-    return () => { motion.draw = undefined; cancelAnimationFrame(settling) }
-  }, [stride, region, overview, leadMon, isMoving, isRunning, reduced, gatePos, gate.unlocked, backPortal])
+    return () => {
+      motion.draw = undefined
+      cancelAnimationFrame(settling)
+      if (courier) courier.style.rotate = ''
+      figure.style.transform = ''
+      figure.style.opacity = ''
+    }
+  }, [stride, region, overview, leadMon, reduced, gatePos, gate.unlocked, backPortal])
+
+  const stageStyle = useMemo(
+    () =>
+      ({
+        ...(overview ? { transform: 'translate(-50%, -50%)' } : {}),
+        '--step-ms': `${stepMs}ms`,
+        '--cols': region.width,
+        '--rows': region.height,
+      }) as React.CSSProperties,
+    [overview, stepMs, region.width, region.height],
+  )
 
   const world = (
     <div
@@ -840,26 +893,18 @@ export const MapStage: React.FC<MapStageProps> = React.memo(({
       onPointerMove={handlePointerMove}
       onPointerLeave={() => setHoverTile(null)}
       onClick={handleStageClick}
-      style={
-        {
-          transform: overview ? 'translate(-50%, -50%)' : undefined,
-          '--step-ms': `${stepMs}ms`,
-          '--cols': region.width,
-          '--rows': region.height,
-        } as React.CSSProperties
-      }
+      style={stageStyle}
       className="map-field map-world"
     >
       <Landscape key="ground" entrance={entrance} motion={stride} region={region} unlocked={gate.unlocked} />
       <div ref={printsRef} className="footprints" aria-hidden="true">
         {Array.from({ length: 8 }, (_, i) => <span key={i}><i className="field-print" /><i className="map-dust" /></span>)}
       </div>
-      <TerrainProps key="canopy" region={region} player={playerPos} motion={stride} follower={!!leadMon} visible={visible} />
+      <TerrainProps key="canopy" region={region} motion={stride} follower={!!leadMon} visible={visible} />
       <GrassField
         key="grass"
         region={region}
         visible={visible}
-        player={playerPos}
         follower={!!leadMon}
         moving={isMoving}
         motion={stride}
@@ -1143,16 +1188,16 @@ export const MapStage: React.FC<MapStageProps> = React.memo(({
       data-wild-memory={memoryCount ?? 0}
     >
       {world}
-      {/* İlk açık kapının varış katmanlarını ayrı karelerde kur. React geçişte aynı düğümleri kullanır. */}
+      {/* Geçidin varış katmanlarını ayrı karelerde hazırla. */}
       {buffer && (
         <div key={buffer.id} className="map-field map-buffer" aria-hidden="true" style={{
           '--cols': buffer.width, '--rows': buffer.height, '--step-ms': `${stepMs}ms`, transform: camera(buffer, buffer.spawn),
         } as React.CSSProperties}>
           <Landscape key="ground" region={buffer} motion={inactive} unlocked={false} />
-          {prepared >= 2 && <TerrainProps key="canopy" region={buffer} player={buffer.spawn} motion={inactive} follower={false} visible={spawnVisible} />}
-          {prepared >= 3 && <GrassField key="grass" region={buffer} player={buffer.spawn} motion={inactive} follower={false}
+          {phase >= 2 && <TerrainProps key="canopy" region={buffer} motion={inactive} follower={false} visible={spawnVisible} />}
+          {phase >= 3 && <GrassField key="grass" region={buffer} motion={inactive} follower={false}
             moving={false} running={false} reduced={reduced} visible={spawnVisible} />}
-          {prepared >= 2 && <MapLighting key="light" region={buffer} tint={tint} unlocked={false} />}
+          {phase >= 2 && <MapLighting key="light" region={buffer} tint={tint} unlocked={buffer.order < region.order} />}
           {pier && <MapPier key="pier" region={buffer} spot={pier} />}
         </div>
       )}

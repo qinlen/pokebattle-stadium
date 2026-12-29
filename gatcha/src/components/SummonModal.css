@@ -258,7 +258,8 @@
 .summon-iv th, .summon-iv td { height: 40px; position: relative; }
 .summon-iv td:last-child { color: var(--accent); }
 .summon-iv .odds-bar { position: absolute; inset: 32% auto 32% 6%; border-radius: 3px; background: #57cec58c; }
-.summon-odds [data-species] th img { height: 36px; width: 36px; }
+.summon-odds [data-species] th img:not(.weight-badge-icon) { height: 36px; width: 36px; }
+.summon-odds .weight-badge-icon { width: 14px; height: 14px; object-fit: contain; }
 @media (max-height: 770px) {
   .summon-hall { height: 98dvh; }
   .summon-header { padding-block: 7px; }

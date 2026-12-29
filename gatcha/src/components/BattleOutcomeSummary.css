@@ -468,8 +468,8 @@
   font-weight: 700;
 }
 
-/* Dar ekran düzeni */
-@media (max-width: 640px) {
+/* Dar ekran ve yatay telefon yan sütun düzeni */
+@media (max-width: 640px), (max-height: 555px) and (orientation: landscape) {
   .outcome-header {
     gap: 6px;
   }
@@ -509,7 +509,7 @@
   align-items: center;
   gap: 8px;
   width: min(510px, 53%);
-  max-height: calc(100% - 20px);
+  max-height: calc(100cqh - 16px);
   z-index: 16;
   pointer-events: none;
 }
@@ -521,13 +521,16 @@
 
 .battle-result-emblem {
   width: clamp(190px, 24cqw, 268px);
+  max-height: 36cqh;
   height: auto;
   flex-shrink: 0;
 }
 
 .battle-result-card {
   width: 100%;
-  max-height: calc(100% - 108px);
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: calc(100cqh - 110px);
   overflow-y: auto;
   padding: 12px 14px;
   border-radius: 16px;
@@ -762,8 +765,60 @@
   display: none;
 }
 
-/* Kısa arenalarda ödüller ve takım bilgisi komutların yerini alır. */
-@media (max-width: 740px), (max-height: 880px) {
+/* Savaş bittiğinde altta boş hamle satırı yüksekliği bırakma; alanı sahneye ver */
+.pb-game .battle-layout .move-deck:has(.move-head[data-finished=true]),
+.battle-layout .move-deck:has(.move-head[data-finished=true]) {
+  grid-template-rows: auto;
+  min-height: 0;
+  max-height: 56dvh;
+}
+
+.pb-game .battle-layout .move-deck:has(.move-head[data-finished=true] .outcome-desktop-bar),
+.battle-layout .move-deck:has(.move-head[data-finished=true] .outcome-desktop-bar) {
+  grid-template-rows: auto;
+  min-height: 0;
+}
+
+@media (max-height: 555px) and (orientation: landscape) {
+  .pb-game .battle-layout .move-deck:has(.move-head[data-finished=true]),
+  .battle-layout .move-deck:has(.move-head[data-finished=true]) {
+    grid-template-rows: minmax(0, 1fr);
+    max-height: none;
+  }
+  .battle-layout .battle-main .move-head[data-finished=true]:has(.battle-outcome) {
+    align-self: stretch;
+    align-content: start;
+    overflow-y: auto;
+  }
+}
+
+/* Kısa sahnelerde (ekran yüksekliği > 880px olsa bile) ödül kartı sahneye sıkışmasın */
+@container (height < 350px) {
+  .battle-result-stack {
+    position: static;
+    transform: none;
+    width: auto;
+    max-height: none;
+  }
+  .battle-result-emblem {
+    position: absolute;
+    top: 49%;
+    left: 70%;
+    width: 53%;
+    max-width: 312px;
+    max-height: 78cqh;
+    transform: translate(-50%, -50%);
+  }
+  .battle-result-stack[data-side="left"] .battle-result-emblem {
+    left: 30%;
+  }
+  .battle-result-card {
+    display: none !important;
+  }
+}
+
+/* Kısa/dar arenalarda ödüller ve takım bilgisi komutların yerini alır. */
+@media (max-width: 939px), (max-height: 880px) {
   .outcome-mobile-only {
     display: block;
   }

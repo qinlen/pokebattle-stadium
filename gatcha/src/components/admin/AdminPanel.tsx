@@ -18,13 +18,14 @@ import { AdminOperations } from './AdminOperations'
 import { AdminDialog, QueryStatus, errorText, formatDate, roleLabels, useAdminQuery, useSearch } from './AdminUI'
 import './AdminPanel.css'
 
-type AdminTab = 'overview' | 'players' | 'moderation' | 'logs' | 'gacha' | 'pokemon' | 'skills' | 'battles' | 'economy' | 'quests' | 'liveops' | 'announcements'
+type AdminTab = 'overview' | 'players' | 'moderation' | 'logs' | 'gacha' | 'pokemon' | 'skills' | 'battles' | 'economy' | 'quests' | 'liveops' | 'announcements' | 'events'
 type Page = { id: AdminTab; label: string; icon: LucideIcon; period?: boolean }
 const groups: { label: string; pages: Page[] }[] = [
   { label: 'Yönetim', pages: [
     { id: 'overview', label: 'Genel bakış', icon: LayoutDashboard, period: true },
     { id: 'players', label: 'Oyuncular', icon: Users },
     { id: 'moderation', label: 'Moderasyon', icon: ShieldCheck },
+    { id: 'events', label: 'Etkinlikler', icon: CalendarDays },
     { id: 'announcements', label: 'Duyurular', icon: Megaphone },
   ] },
   { label: 'Oyun verileri', pages: [
@@ -173,7 +174,7 @@ function Dashboard({ access, themeMode, onExit, onToggleTheme }: Pick<AdminPanel
     {groups.map(group => <div key={group.label}>
       <h2>{group.label}</h2>
       {group.pages.map(({ id, icon: Icon, label }) => {
-        if ((id === 'announcements' && access.role === 'moderator') || (id === 'moderation' && !access.moderation)) return null
+        if (((id === 'announcements' || id === 'events') && access.role === 'moderator') || (id === 'moderation' && !access.moderation)) return null
         return <button key={id} type="button" aria-current={id === tab ? 'page' : undefined} data-admin-tab={id}
           onClick={() => navigate(id)}><Icon size={19} /><span>{label}</span></button>
       })}
@@ -222,7 +223,7 @@ function Dashboard({ access, themeMode, onExit, onToggleTheme }: Pick<AdminPanel
       {tab === 'gacha' && <SummonLogs key={days} {...common} onInspectPlayer={setPlayer} />}
       {(tab === 'pokemon' || tab === 'skills' || tab === 'battles' || tab === 'economy' || tab === 'quests') &&
         <AdminReports key={tab} tab={tab} {...common} />}
-      {(tab === 'liveops' || tab === 'announcements') && <AdminOperations {...common} announcements={tab === 'announcements'}
+      {(tab === 'liveops' || tab === 'announcements' || tab === 'events') && <AdminOperations key={tab} {...common} events={tab === 'events'} announcements={tab === 'announcements'}
         onInspect={setPlayer} onToast={setToast} onRefresh={refresh} />}
     </main>
     {player && <PlayerInspector key={player} userId={player} revision={revision} access={access}

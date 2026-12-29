@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Egg, Flame, Sparkles } from 'lucide-react'
+import { Flame, Sparkles } from 'lucide-react'
 import {
   BERRY_DEFS,
   CAMP_RECIPES,
@@ -11,6 +11,7 @@ import {
   type BerryId,
   type BerryPouch,
   type CampBuffId,
+  type CampRecipe,
 } from '../../utils/campCooking'
 import {
   EGG_CARE_COST,
@@ -21,9 +22,9 @@ import {
   type MysteryEgg,
 } from '../../utils/eggIncubator'
 import type { EncounterPeriod } from '../../utils/dayNight'
-import { EGG_ART } from '../EggHatchModal'
+import { CampArt, EggArt } from '../CampArt'
 import { soundEngine } from '../../utils/soundEngine'
-import curryImg from '../../assets/ui/camp-curry.png'
+import potImg from '../../assets/ui/camp-pot.png'
 import basketImg from '../../assets/ui/camp-basket.png'
 import './CampKitchen.css'
 
@@ -53,7 +54,7 @@ export const CampKitchen: React.FC<CampKitchenProps> = ({
   onHatchEgg,
 }) => {
   const [tab, setTab] = useState<'cook' | 'eggs'>('cook')
-  const [cookedName, setCookedName] = useState<string | null>(null)
+  const [cooked, setCooked] = useState<CampRecipe | null>(null)
   const activeRecipe = activeBuff ? recipeById(activeBuff.recipeId) : null
   const berryCount = totalBerries(berries)
   const readyEggs = eggs.filter(e => e.stepsDone >= e.stepsRequired).length
@@ -64,10 +65,10 @@ export const CampKitchen: React.FC<CampKitchenProps> = ({
   const eggCost = firstFree ? 0 : EGG_CARE_COST
   const canAdopt = !!onAdoptEgg && eggs.length < MAX_EGG_SLOTS && gold >= eggCost
 
-  const handleCook = (recipeId: CampBuffId, name: string) => {
-    if (!onCook(recipeId)) return
+  const handleCook = (recipe: CampRecipe) => {
+    if (!onCook(recipe.id)) return
     soundEngine.playLevelUp()
-    setCookedName(name)
+    setCooked(recipe)
   }
 
   return (
@@ -81,7 +82,7 @@ export const CampKitchen: React.FC<CampKitchenProps> = ({
           onClick={() => setTab('cook')}
           data-camp-tab="cook"
         >
-          <Flame size={13} /> Kamp Mutfağı
+          <img src={potImg} className="size-5 shrink-0" alt="" draggable={false} /> Kamp Mutfağı
         </button>
         <button
           type="button"
@@ -91,7 +92,7 @@ export const CampKitchen: React.FC<CampKitchenProps> = ({
           onClick={() => setTab('eggs')}
           data-camp-tab="eggs"
         >
-          <Egg size={13} /> Kuluçka ({eggs.length}/{MAX_EGG_SLOTS})
+          <EggArt variant={nextVariant} className="size-5 shrink-0" /> Kuluçka ({eggs.length}/{MAX_EGG_SLOTS})
           {readyEggs > 0 && <span className="camp-tab-ping">!</span>}
         </button>
       </div>
@@ -114,7 +115,7 @@ export const CampKitchen: React.FC<CampKitchenProps> = ({
                       className={`camp-berry-chip ${count > 0 ? 'has-stock' : 'is-empty'}`}
                       title={`${def.name} · ${def.regionHint}`}
                     >
-                      <i className="camp-berry-dot" style={{ background: def.color }} />
+                      <CampArt id={def.id} className="camp-berry-art" />
                       {def.name.replace(' Meyvesi', '')} <b>{count}</b>
                     </span>
                   )
@@ -125,7 +126,7 @@ export const CampKitchen: React.FC<CampKitchenProps> = ({
 
           {activeRecipe && activeBuff && (
             <div className="camp-active-buff" data-active-camp-buff>
-              <img src={curryImg} alt={activeRecipe.name} className="camp-mini-art" />
+              <CampArt id={activeRecipe.id} className="camp-mini-art" />
               <div>
                 <strong><Sparkles size={13} /> Aktif Yemek: {activeRecipe.name}</strong>
                 <p>{activeRecipe.description} ({activeBuff.remainingBattles} savaş kaldı)</p>
@@ -133,9 +134,9 @@ export const CampKitchen: React.FC<CampKitchenProps> = ({
             </div>
           )}
 
-          {cookedName && (
+          {cooked && (
             <p className="camp-cooked-toast" role="status">
-              🔥 {cookedName} sıcak sıcak servis edildi! Takımın savaşa hazır.
+              <CampArt id={cooked.id} className="inline-block size-5 align-middle" /> {cooked.name} sıcak sıcak servis edildi! Takımın savaşa hazır.
             </p>
           )}
 
@@ -146,7 +147,9 @@ export const CampKitchen: React.FC<CampKitchenProps> = ({
                 <div key={recipe.id} className={`camp-recipe-card ${ready ? 'is-ready' : ''}`}>
                   <div className="camp-recipe-info">
                     <div className="camp-recipe-title">
-                      <strong>{recipe.name}</strong>
+                      <strong className="inline-flex items-center gap-1">
+                        <CampArt id={recipe.id} className="size-5 shrink-0" /> {recipe.name}
+                      </strong>
                       <span>{recipe.subtitle}</span>
                     </div>
                     <p>{recipe.description}</p>
@@ -156,7 +159,7 @@ export const CampKitchen: React.FC<CampKitchenProps> = ({
                         const have = berries[id] ?? 0
                         return (
                           <span key={id} className={have >= need ? 'is-ok' : 'is-low'}>
-                            <i className="camp-berry-dot" style={{ background: def.color }} />
+                            <CampArt id={def.id} className="camp-berry-art" />
                             {def.name.replace(' Meyvesi', '')} {have}/{need}
                           </span>
                         )
@@ -167,7 +170,7 @@ export const CampKitchen: React.FC<CampKitchenProps> = ({
                     type="button"
                     className="camp-cook-btn"
                     disabled={!ready}
-                    onClick={() => handleCook(recipe.id, recipe.name)}
+                    onClick={() => handleCook(recipe)}
                     data-cook-recipe={recipe.id}
                   >
                     <Flame size={14} /> Pişir
@@ -180,7 +183,7 @@ export const CampKitchen: React.FC<CampKitchenProps> = ({
       ) : (
         <div className="camp-eggs-view" data-camp-eggs>
           <div className="camp-origin-preview">
-            <img src={EGG_ART[nextVariant]} alt={nextVariantInfo.name} className="camp-mini-art" />
+            <EggArt variant={nextVariant} alt={nextVariantInfo.name} className="camp-mini-art" />
             <div>
               <strong>Şu anki Çatlatma Damgası: {originPreview.markLabel}</strong>
               <p>Bu bölgede ({period === 'night' ? 'Gece' : 'Gündüz'}) çatlayan yumurta özel <b>{originPreview.moveName}</b> hamlesiyle doğar!</p>
@@ -197,7 +200,7 @@ export const CampKitchen: React.FC<CampKitchenProps> = ({
                 const ready = egg.stepsDone >= egg.stepsRequired
                 return (
                   <div key={egg.id} className={`camp-egg-card ${ready ? 'is-ready' : ''}`} data-egg-card>
-                    <img src={EGG_ART[egg.variant]} alt={info.name} className="camp-egg-art" />
+                    <EggArt variant={egg.variant} alt={info.name} className="camp-egg-art" />
                     <div className="camp-egg-info">
                       <div className="camp-egg-head">
                         <strong>{info.name}</strong>
@@ -232,7 +235,7 @@ export const CampKitchen: React.FC<CampKitchenProps> = ({
             }}
             data-adopt-egg
           >
-            <Egg size={14} />
+            <EggArt variant={nextVariant} className="size-5 shrink-0" />
             {eggs.length >= MAX_EGG_SLOTS
               ? 'Kuluçka yuvaları dolu (3/3)'
               : firstFree

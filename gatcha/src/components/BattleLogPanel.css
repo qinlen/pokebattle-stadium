@@ -39,6 +39,7 @@
 .battle-event .positive, .battle-event[data-log-kind="win"] { color: var(--player-tone); }
 .battle-event .important, .battle-event[data-outcome="blocked"] .event-message, .battle-event[data-outcome="miss"] .event-message { color: var(--gold, #ffc85a); }
 .battle-event[data-log-kind="ability"] .event-message { color: #ddd3ff; }
+.battle-feed .event-message:has([data-camp-food]) { color: inherit; }
 .battle-event[data-log-kind="narrative"] .event-message { color: var(--hint-tone); }
 .battle-logbook.log-panel { padding: 0; box-shadow: var(--shadow); border-radius: var(--r-md, 16px); background: var(--panel, #13253c); }
 .battle-logbook .foe-roster, .battle-logbook .log-head {

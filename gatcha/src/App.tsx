@@ -45,6 +45,7 @@ import {
 import {
   createMysteryEgg,
   EGG_CARE_COST,
+  EGG_VARIANT_INFO,
   hatchMysteryEgg,
   MAX_EGG_SLOTS,
   restoreEggs,
@@ -175,7 +176,8 @@ import { MegaFormChoice } from './components/MegaFormChoice'
 import { StarterLabModal } from './components/StarterLabModal'
 import { useI18n } from './i18n'
 const MapScreen = lazyWithRetry(() => import('./components/MapScreen').then(m => ({ default: m.MapScreen })))
-const BattleScreen = lazyWithRetry(() => import('./components/BattleScreen').then(m => ({ default: m.BattleScreen })))
+const loadBattleScreen = () => import('./components/BattleScreen')
+const BattleScreen = lazyWithRetry(() => loadBattleScreen().then(m => ({ default: m.BattleScreen })))
 import {
   createPokemonAtLevel,
   evolvePokemonInstance,
@@ -213,7 +215,6 @@ import {
   ITEMS,
   OPPONENT_PRESETS,
   instantiateTeam,
-  battleSpritePath,
 } from './data/pokemonData'
 import { bossChallengeGate, regionGate, sanitizePlayerPos, WORLD_REGIONS } from './data/worldMaps'
 import {
@@ -252,7 +253,8 @@ import {
 import { soundEngine } from './utils/soundEngine'
 import type { AudioBus, AudioVolumes } from './utils/soundEngine'
 import { CAPTURE_MS, captureDuration, makeVfxEvent, type VfxEvent, type VfxKind, type VfxSide } from './types/vfx'
-import { prefetchSprite } from './utils/spriteLoader'
+import { prefetchSprite, spriteRequest } from './utils/spriteLoader'
+import { prepareBattleMaterials } from './components/vfx/materials'
 import { setVfxQuality, getVfxQuality, type VfxQuality } from './utils/vfxQuality'
 import { Moment } from './components/vfx/Moment'
 import { paintFlee } from './components/vfx/flee'
@@ -324,6 +326,14 @@ import {
   type RegionSeasons,
   type PersistedRpg,
 } from './utils/saveSchema'
+import {
+  cancelPendingSave,
+  commitScheduledSave,
+  createSaveScheduleState,
+  flushSaveOnLeave,
+  scheduleSave,
+  type SaveSchedulerEnv,
+} from './utils/saveScheduler'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from './services/supabaseClient'
 import { serverNow, syncServerTime } from './services/serverClock'
@@ -383,6 +393,21 @@ type SaveUpdate = Pick<PersistedRpg, 'journal' | 'inventory'>
 const FREE_ARENA_ENABLED = false
 const ABILITY_CHANGE_COST = 1
 const HELD_ITEM_CHANGE_COST = 250
+
+function prepareBattleArt(player: PokemonInstance[], foe: PokemonInstance[], lead = 0) {
+  const still = prefersReducedMotion()
+  const load = (mon: PokemonInstance, side: 'front' | 'back') => {
+    const { key, chain } = spriteRequest(mon.speciesId, side, mon.dexNumber, mon.shiny, true, still)
+    return prefetchSprite(key, chain)
+  }
+  const pair = Promise.all([load(player[lead], 'back'), load(foe[0], 'front')])
+  void loadBattleScreen().catch(() => undefined)
+  prepareBattleMaterials()
+  void pair.then(() => {
+    player.forEach((mon, i) => { if (i !== lead && !mon.fainted) void load(mon, 'back') })
+    foe.slice(1).forEach(mon => { if (!mon.fainted) void load(mon, 'front') })
+  })
+}
 
 function createInitialLogs(
   playerLead: PokemonInstance,
@@ -510,9 +535,11 @@ function AppInner({
   const [giantState, setGiantState] = useState<GiantState | null>(null)
   const giantStateRef = useRef<GiantState | null>(null)
   giantStateRef.current = giantState
+  const saveScheduleRef = useRef(createSaveScheduleState())
   const persistExploration = useCallback((map: ExplorationMap) => {
     if (saveBlocked) return false
     exploration.current = map
+    saveScheduleRef.current.dirty = true
     setExplored(map)
     return true
   }, [saveBlocked])
@@ -630,7 +657,7 @@ function AppInner({
     const byKind = new Map<string, { id: string; kind: Exclude<EventKind,'none'>; multiplier: number; label: string; remainingLabel: string }>()
     for (const ann of activeInGameAnnouncements) {
       if (!ann.eventKind || ann.eventKind === 'none') continue
-      const key = ann.eventKind === 'species' || ann.eventKind === 'rarity' ? ann.id : ann.eventKind
+      const key = ann.targets?.length ? ann.id : ann.eventKind
       if ((ann.multiplier ?? 1) <= 1) continue
       const timing = formatAnnouncementTimingLabel(ann, nowMs, language)
       if (timing.phase !== 'active') continue
@@ -641,7 +668,7 @@ function AppInner({
           id: ann.id,
           kind: ann.eventKind,
           multiplier: mult,
-          label: eventLabel(ann.eventKind, mult, language),
+          label: eventLabel(ann.eventKind, mult, language, ann.targets),
           remainingLabel: timing.label,
         })
       }
@@ -1008,6 +1035,8 @@ function AppInner({
     }
   }, [currentRegion, qaActive, qa, setEventSteps])
 
+  const lastCriticalRefs = useRef<readonly unknown[]>([])
+
   // Persist RPG Save automatically
   useEffect(() => {
     if (!playing || !rpgParty.length || saveBlocked || cloudConflict) return
@@ -1088,7 +1117,7 @@ function AppInner({
           setSaveError(true)
           return false
         }
-        const map = explored
+        const map = exploration.current ?? explored
         const fullPayload: PersistedRpg = { ...payload, ...update, exploration: map ?? undefined, playtimeMs: playtimeMs.current }
         if (cloudUser) fullPayload.cloudWriteId = crypto.getRandomValues(new Uint32Array(3)).join('-')
         localStorage.setItem(SAVE_KEY, JSON.stringify(fullPayload))
@@ -1111,27 +1140,65 @@ function AppInner({
         return false
       }
     }
-    // Her adımda yazmak yerine kısa bir gecikmeyle birleştirilir.
-    const timer = window.setTimeout(save, 400)
-    flushSave.current = update => {
-      window.clearTimeout(timer)
-      return save(update)
+    // Kritik ilerleme (envanter, rozet, gacha, görev tamamlanması/ödülü, savaş, bölge vb.) değiştiyse 400ms'de yaz;
+    // rutin yürüyüş adımları (playerPos, journal.steps, exploration) 900ms + idle (max 1800ms) ile kare bütçesini korur.
+    const journalCriticalSig = `${journal.tracked ?? ''};${Object.keys(journal.declined).length};`
+      + Object.keys(journal.charges).sort().map(k => `${k}:${journal.charges[k].wins}`).join('|') + ';'
+      + Object.keys(journal.entries).sort().map(k => {
+        const e = journal.entries[k]
+        return `${k}:${e.path}:${e.finished ? 1 : 0}:${e.claimed ? 1 : 0}:${e.won ? 1 : 0}`
+      }).join('|')
+    const eggsCriticalSig = eggs.map(e => `${e.id}:${e.stepsDone >= e.stepsRequired ? 1 : 0}`).join('|')
+    const criticalRefs = [
+      rpgParty, pcBox, inventory, badges, gacha, gachaHistory, defeatedNpcIds,
+      collectedLoot, fieldDrops, berries, eggsCriticalSig, eggsHatched, journal.partner, journalCriticalSig, stories,
+      pokedexDiscovery, worldMarks, research, tower, currentRegionId, trainerName,
+      endingSeen, claimedSecretShrines, claimedMilestones, mastery, watch,
+      outbreakProgress, roamingLegend, teamPresets, winStreak, trainerProfile,
+    ]
+    const criticalChanged = criticalRefs.length !== lastCriticalRefs.current.length
+      || criticalRefs.some((val, i) => val !== lastCriticalRefs.current[i])
+    lastCriticalRefs.current = criticalRefs
+
+    const env: SaveSchedulerEnv = {
+      now: () => Date.now(),
+      setTimeout: (fn, ms) => window.setTimeout(fn, ms),
+      clearTimeout: (id) => window.clearTimeout(id as unknown as number),
+      requestIdleCallback: typeof window.requestIdleCallback === 'function'
+        ? (fn, opts) => window.requestIdleCallback(fn, opts)
+        : undefined,
+      cancelIdleCallback: typeof window.cancelIdleCallback === 'function'
+        ? (id) => window.cancelIdleCallback(id)
+        : undefined,
     }
+    const sched = saveScheduleRef.current
+    scheduleSave(sched, env, criticalChanged, () => save())
+    flushSave.current = update => commitScheduledSave(sched, env, () => save(update))
     if (lastParty.current !== rpgParty) {
       lastParty.current = rpgParty
       flushSave.current()
     }
+    const flushOnLeave = () => {
+      flushSaveOnLeave(
+        sched,
+        env,
+        () => save(),
+        () => cloudDirty.current && !!cloudUser && !economyBusyRef.current,
+        () => { void pushCloudRef.current?.() },
+      )
+    }
     const saveOnHide = () => {
-      if (document.hidden) {
-        window.clearTimeout(timer)
-        if (save() && cloudUser && !economyBusyRef.current) void pushCloudRef.current?.()
-      }
+      if (document.hidden) flushOnLeave()
     }
     document.addEventListener('visibilitychange', saveOnHide)
+    window.addEventListener('pagehide', flushOnLeave)
+    window.addEventListener('beforeunload', flushOnLeave)
     return () => {
-      window.clearTimeout(timer)
+      cancelPendingSave(sched, env)
       flushSave.current = null
       document.removeEventListener('visibilitychange', saveOnHide)
+      window.removeEventListener('pagehide', flushOnLeave)
+      window.removeEventListener('beforeunload', flushOnLeave)
     }
   }, [
     playing,
@@ -2222,6 +2289,7 @@ function AppInner({
       })
 
       busyRef.current = false
+      prepareBattleArt(usableParty, foeInstances, leadIdx)
       setRpgEncounter(context)
       participants.current = new Set([usableParty[leadIdx].uid])
       setLevelUpSummary(null)
@@ -2258,7 +2326,7 @@ function AppInner({
           turn: 1,
           side: 'you',
           kind: 'ability',
-          text: `🍲 ${activeMeal.name} (${activeMeal.subtitle}) aktif!`,
+          text: `${activeMeal.name} (${activeMeal.subtitle}) aktif!`,
         })
       }
       setLogs(initialLogs)
@@ -2453,7 +2521,7 @@ function AppInner({
     setBerries(cooked.pouch)
     setCampBuff(buff)
     telemetry.track({ type: 'minigame_event', regionId: currentRegion.id, payload: { kind: 'camp_meal', recipeId } })
-    const msg = `🍲 ${cooked.recipe.name} pişirildi · ${cooked.recipe.subtitle} (${buff.remainingBattles} savaş)`
+    const msg = `${cooked.recipe.name} pişirildi · ${cooked.recipe.subtitle} (${buff.remainingBattles} savaş)`
     setMapBanner(msg)
     announce(msg)
     return true
@@ -2470,7 +2538,7 @@ function AppInner({
       : baseEgg
     if (cost > 0) setInventory(inv => ({ ...inv, gold: Math.max(0, inv.gold - cost) }))
     setEggs(list => [...list, egg])
-    const msg = `🥚 Yeni bölge yumurtası kuluçkaya alındı (${egg.stepsRequired} adım)!`
+    const msg = `${EGG_VARIANT_INFO[egg.variant].name} kuluçkaya alındı (${egg.stepsRequired} adım)!`
     setMapBanner(msg)
     announce(msg)
     return true
@@ -2827,7 +2895,7 @@ function AppInner({
           uid: source.uid, shiny, shieldBreaks: evt?.individual?.shieldBreaks ?? remembered?.shieldBreaks,
         }
       } else {
-        target = rollWildPokemonForRegion(currentRegion, isShrine, teamLevel, period, qaActive && qa.has('shiny'), wildShinyMult)
+        target = rollWildPokemonForRegion(currentRegion, isShrine, teamLevel, period, qaActive && qa.has('shiny'), wildShinyMult, rates.wildBoosts)
       }
       if (forced?.trace) {
         const next = spendTrace(traces, forced.trace)
@@ -2886,7 +2954,7 @@ function AppInner({
       )
       return true
     },
-    [rates.shiny, campBuff, currentRegion, readCycleMs, rpgParty, startRpgEncounter, tower.shinyCharm, wildMemory, traces, qaActive, qa],
+    [rates.wildBoosts, rates.shiny, campBuff, currentRegion, readCycleMs, rpgParty, startRpgEncounter, tower.shinyCharm, wildMemory, traces, qaActive, qa],
   )
 
   // Ödül ve çağrı hakkı, sonuç gösterilmeden önce aynı kayıt içinde kesinleşir.
@@ -3131,7 +3199,7 @@ function AppInner({
         if (!prev.length) return prev
         const { next, ready } = stepEggs(prev, 1)
         if (ready && prev.find(e => e.id === ready.id)!.stepsDone < ready.stepsRequired) {
-          setMapBanner('🥚 Gizemli Yumurta çatlamaya hazır! Aşağıdaki bildirime veya kampa tıkla!')
+          setMapBanner(`${EGG_VARIANT_INFO[ready.variant].name} hazır! Bildirime veya kampa tıkla.`)
           soundEngine.playCatch()
         }
         return next
@@ -3240,7 +3308,7 @@ function AppInner({
           if (planned) {
             const teamLevel = Math.max(1, ...rpgParty.filter(m => !m.fainted).map(m => m.level))
             const wildShinyMult = rates.shiny * (campBuff ? (recipeById(campBuff.recipeId)?.shinyMultiplier ?? 1) : 1) * (tower.shinyCharm ? 2 : 1)
-            const target = rollWildPokemonForRegion(currentRegion, false, teamLevel, period, false, wildShinyMult)
+            const target = rollWildPokemonForRegion(currentRegion, false, teamLevel, period, false, wildShinyMult, rates.wildBoosts)
             setTrail({ ...planned, speciesId: target.speciesId, individual: {
               level: target.level, shiny: !!target.shiny, ivs: target.ivs!,
             } })
@@ -3250,7 +3318,7 @@ function AppInner({
       }
     },
     [
-      rates.shiny,
+      rates.shiny, rates.wildBoosts,
       currentRegion,
       setJournal,
       badges,
@@ -3591,15 +3659,15 @@ function AppInner({
       const caught = Math.random() * 100 <= chance
       telemetry.recordBattleBall(ball, caught)
       const reduced = prefersReducedMotion()
+      emitVfx('catch', 'foe', { uid: target.uid, capture: { ball, caught } })
       if (!reduced) {
-        emitVfx('catch', 'foe', { uid: target.uid, capture: { ball, caught } })
         soundEngine.playBallThrow()
         await sleep(CAPTURE_MS.verdict)
       }
       if (caught) soundEngine.playCatch()
       else soundEngine.playSendOut()
       await sleep(reduced ? 320 : captureDuration(caught) - CAPTURE_MS.verdict)
-      if (!reduced) setVfxEvents(events => events.filter(event => event.kind !== 'catch'))
+      setVfxEvents(events => events.filter(event => event.kind !== 'catch'))
       if (caught) {
         settled.current = true
         setCapturedBall(ball)
@@ -4143,14 +4211,7 @@ function AppInner({
       }))
       const freshFoe = instantiateTeam(nextOpponent.team, true)
 
-      const still = prefersReducedMotion()
-      for (const [team, side] of [[freshPlayer, 'back'], [freshFoe, 'front']] as const) {
-        for (const mon of team) {
-          const path = battleSpritePath(mon.speciesId, side, mon.dexNumber, Boolean(mon.shiny))
-          const urls = still ? [path + '.png'] : [path + '.gif', path + '.png']
-          prefetchSprite('battle:' + urls[0], urls)
-        }
-      }
+      prepareBattleArt(freshPlayer, freshFoe)
 
       busyRef.current = false
       setRpgEncounter(null)
@@ -5679,7 +5740,8 @@ function AppInner({
     }
   }, [cloudUser, playing, ensureCloudSyncedBeforeAction, recordEconomyRevision, activeSlot, currentRegion.id])
 
-  const updateGuard = <LiveUpdateGuard
+  // Vite geliştirme sunucusunda yayın manifesti yok. Bulut girişi yine canSignIn ile doğrulanır.
+  const updateGuard = import.meta.env.PROD && <LiveUpdateGuard
     inBattle={screen === 'rpg-battle' || screen === 'free-arena'}
     onBeforeReload={() => !economyBusyRef.current && !awardingExp.current && (flushSave.current?.() ?? true)}
   />
@@ -6089,7 +6151,7 @@ function AppInner({
           })}
           bondComboArmed={bondComboArmed}
           bondPartnerName={findAlivePartner(playerTeam, journal.partner?.uid)?.name}
-          campBuffLabel={campBuff ? recipeById(campBuff.recipeId)?.name : undefined}
+          campMeal={campBuff ? recipeById(campBuff.recipeId) : undefined}
           quickBall={(() => {
             if (!isRpgBattle || rpgEncounter?.kind !== 'wild' || rpgEncounter?.watch?.modifier === 'no-bag' || !foeActive) return null
             const order: ('pokeball' | 'greatball' | 'ultraball')[] = [lastUsedBall, 'pokeball', 'greatball', 'ultraball']

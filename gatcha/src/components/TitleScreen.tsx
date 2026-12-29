@@ -61,6 +61,7 @@ import { AssetUpdaterCard } from './AssetUpdaterCard'
 import { AnnouncementText } from './AnnouncementText'
 import { BadgeIcon } from './BadgeIcon'
 import { BoostArrowIcon } from './BoostBadge'
+import { EventIcon } from './EventIcon'
 import { ItemIcon } from './ItemIcon'
 import { prefersReducedMotion } from '../utils/accessibility'
 import './TitleScreen.css'
@@ -320,7 +321,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     const boosted = (['gold', 'shiny'] as const)
       .map((kind) => activeByKind.get(kind))
       .filter((item): item is GameAnnouncement => Boolean(item))
-    boosted.push(...visibleAnnouncements.filter(a => ['species', 'rarity', 'exp'].includes(a.eventKind ?? '') && getAnnouncementPhase(a, nowMs) === 'active'))
+    boosted.push(...visibleAnnouncements.filter(a => ['species', 'rarity', 'wild_species', 'wild_rarity', 'exp'].includes(a.eventKind ?? '') && getAnnouncementPhase(a, nowMs) === 'active'))
     if (boosted.length > 0) return boosted
     return visibleAnnouncements.slice(0, 3)
   }, [visibleAnnouncements, nowMs])
@@ -344,11 +345,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     ? localizedNotice(activeFeatured, language).title
     : ''
   const activeFeaturedBadge = activeFeatured
-    ? eventLabel(activeFeatured.eventKind, activeFeatured.multiplier, language)
+    ? eventLabel(activeFeatured.eventKind, activeFeatured.multiplier, language, activeFeatured.targets)
     : ''
   const activeFeaturedIsBoost = Boolean(
     activeFeatured
-    && (activeFeatured.eventKind === 'gold' || activeFeatured.eventKind === 'shiny')
+    && activeFeatured.eventKind && activeFeatured.eventKind !== 'none'
     && (activeFeatured.multiplier ?? 1) > 1
     && activeFeaturedTiming?.phase === 'active',
   )
@@ -458,8 +459,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     onClick={jumpToAnnouncements}
                   >
                     <span className="title-news-icon" aria-hidden="true">
-                      {activeFeaturedIsBoost && (activeFeatured.eventKind === 'gold' || activeFeatured.eventKind === 'shiny') ? (
-                        <ItemIcon item={activeFeatured.eventKind} className="title-news-art" />
+                      {activeFeaturedIsBoost && activeFeatured.eventKind && activeFeatured.eventKind !== 'none' ? (
+                        <EventIcon kind={activeFeatured.eventKind} className="title-news-art" />
                       ) : (
                         <Megaphone size={17} />
                       )}
@@ -498,9 +499,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       {featuredItems.map((item, idx) => {
                         const itemTiming = formatAnnouncementTimingLabel(item, nowMs, language)
                         const isSelected = idx === safeFeaturedIdx
-                        const isKind = item.eventKind === 'gold' || item.eventKind === 'shiny'
+                        const isKind = item.eventKind && item.eventKind !== 'none'
                         const shortLabel = isKind
-                          ? eventLabel(item.eventKind, item.multiplier, language)
+                          ? eventLabel(item.eventKind, item.multiplier, language, item.targets)
                           : ((localizedNotice(item, language).title) || t('title.announcementsTab'))
                         return (
                           <button
@@ -512,7 +513,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                             className={`title-event-pill ${isSelected ? 'is-active' : ''}`}
                             onClick={() => setFeaturedIdx(idx)}
                           >
-                            {isKind && <ItemIcon item={item.eventKind as 'gold' | 'shiny'} className="title-event-pill-art" />}
+                            {isKind && <EventIcon kind={item.eventKind} className="title-event-pill-art" />}
                             <span>{shortLabel}</span>
                             <small>{itemTiming.label}</small>
                           </button>
@@ -1016,14 +1017,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                       className={`title-ann-item title-ann-item--${ann.severity} ${timing.phase === 'upcoming' ? 'is-upcoming' : ''}`}
                     >
                       <div className="title-ann-icon" aria-hidden="true">
-                        {ann.eventKind === 'shiny' || ann.eventKind === 'gold'
-                          ? <ItemIcon item={ann.eventKind} className="title-ann-art" />
+                        {ann.eventKind && ann.eventKind !== 'none'
+                          ? <EventIcon kind={ann.eventKind} className="title-ann-art" />
                           : ann.severity === 'warning' || ann.severity === 'maintenance'
                           ? <AlertTriangle size={24} /> : <Megaphone size={24} />}
                       </div>
                       <div className="title-ann-meta">
                         <span className={`title-ann-cat title-ann-cat--${ann.severity}`}>
-                          {eventLabel(ann.eventKind, ann.multiplier, language) || announcementCategoryLabel(ann.category, language)}
+                          {eventLabel(ann.eventKind, ann.multiplier, language, ann.targets) || announcementCategoryLabel(ann.category, language)}
                         </span>
                         {ann.isPinned && (
                           <span className="title-ann-pin">

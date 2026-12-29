@@ -115,7 +115,7 @@ export function drawCapture(ctx: CanvasRenderingContext2D, ev: VfxEvent, t: numb
   if (ball) {
     ball.toggleAttribute('data-escaped', escaping)
     ball.style.width = r*2.5+'px'
-    ball.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) rotate(${angle}rad) scale(${1+.48*(1-flight)+vanish*.42})`
+    ball.style.transform = `translate(${x}px,${y}px) rotate(${angle}rad) scale(${1+.48*(1-flight)+vanish*.42})`
     ball.style.opacity = String(1-vanish)
     ball.style.setProperty('--split',open*24+'%')
     ball.style.setProperty('--lit',String(verdict ? shine : Math.max(open, Math.sqrt(pulse))))
@@ -190,6 +190,29 @@ export function drawCapture(ctx: CanvasRenderingContext2D, ev: VfxEvent, t: numb
   const elapsed = ms-time.verdict
   glow(ctx,x,y,r*(4+3*flash),caught ? '#ffe397' : '#ff9262',flash*.85)
   glow(ctx,x,y,r*3,'#fffdf2',flash)
+  // Aynı iki yay kilitlenir ya da yanlara ayrılır. Renk olmadan da sonuç okunur.
+  const stroke = unit(elapsed / (caught ? 890 : 650))
+  if (stroke < 1) {
+    const p = ease(stroke / .65)
+    const radius = r * (caught ? 1.18 + 1.36 * (1-p) : 1.08 + .62 * p)
+    const arc = Math.PI * (caught ? .19 + .31 * p : .5 - .28 * p)
+    ctx.save()
+    ctx.globalAlpha = ease(stroke / .12) * (1 - ease((stroke - .68) / .32))
+    for (const dir of [-1, 1]) {
+      const cx = caught ? x : target + dir * r * 2.1 * p
+      const a = dir === 1 ? 0 : Math.PI
+      ctx.beginPath()
+      ctx.arc(cx, y, radius, a - arc, a + arc)
+      ctx.lineWidth = r * .19
+      ctx.strokeStyle = '#2518319c'
+      ctx.stroke()
+      ctx.lineWidth = r * .095
+      ctx.strokeStyle = '#fffef0'
+      ctx.stroke()
+      spark(ctx, cx + dir * radius * Math.cos(arc), y + dir * radius * Math.sin(arc), r * .34, '#fff')
+    }
+    ctx.restore()
+  }
   if (caught) {
     const wave = unit(elapsed/830)
     const spread = 1-(1-wave)**3

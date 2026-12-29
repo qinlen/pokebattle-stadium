@@ -23,7 +23,10 @@ import {
   StageKey,
   ThemeMode,
 } from '../types/battle'
-import { ItemBadgeIcon, PokeballIcon, TrainerAvatar, TypeIcon } from './TypeIcons'
+import { ItemBadgeIcon, PokeballIcon, TypeIcon } from './TypeIcons'
+import { TrainerAvatar } from './TrainerAvatar'
+import { CampArt } from './CampArt'
+import type { CampRecipe } from '../utils/campCooking'
 import { StatusBadge } from './StatusBadge'
 import { useI18n } from '../i18n'
 import { damageRange, getStageMultiplier, statNames } from '../utils/moveRules'
@@ -113,7 +116,8 @@ interface MatchupHeaderBarProps {
   rating: number
   isRpgBattle?: boolean
   battleKindLabel?: string
-  campBuffLabel?: string
+  campMeal?: CampRecipe
+  leaderRegionId?: string
   onOpenAvatarPicker?: () => void
 }
 
@@ -129,7 +133,7 @@ const STAGE_SHORT: Record<StageKey, string> = {
 
 export const MatchupHeaderBar: React.FC<MatchupHeaderBarProps> = ({
   trainerName, playerAvatarSpeciesId, playerTeam, foeTeam, opponent, difficulty, rating,
-  isRpgBattle = false, battleKindLabel, campBuffLabel, onOpenAvatarPicker,
+  isRpgBattle = false, battleKindLabel, campMeal, leaderRegionId, onOpenAvatarPicker,
 }) => (
   <div className="matchup">
     <button
@@ -153,14 +157,17 @@ export const MatchupHeaderBar: React.FC<MatchupHeaderBarProps> = ({
           <>
             <Trophy size={12} className="ml-1" aria-label="Puan" /> <span title="Eğitmen puanı">{rating}</span>
           </>
-        ) : campBuffLabel ? (
-          <span className="ml-1 text-[10px] font-bold text-amber-300 truncate" title={`Aktif yemek: ${campBuffLabel}`}>
-            🍲 {campBuffLabel}
+        ) : campMeal ? (
+          <span className="ml-1 text-[10px] font-bold text-amber-300 truncate" title={`Aktif yemek: ${campMeal.name}`}>
+            <CampArt id={campMeal.id} className="inline-block size-4 align-middle" /> {campMeal.name}
           </span>
         ) : null}
       </div>
     </div>
     <span className="matchup-vs">VS</span>
+    {leaderRegionId && (
+      <TrainerAvatar regionId={leaderRegionId} leader title={opponent.name} className="matchup-avatar shrink-0 hidden lg:flex" />
+    )}
     <div className="matchup-name min-w-0">
       <strong className="block truncate" title={opponent.name}>{opponent.name}</strong>
       <div className="matchup-row" title="Rakip takımı · Soru işareti henüz sahaya çıkmamış Pokémon’u gösterir">

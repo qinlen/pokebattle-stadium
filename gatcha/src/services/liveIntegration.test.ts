@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { emptyTranslation, sourceChanged, translateNotice, translateTexts } from './translation'
+import { eventDraft, emptyTranslation, sourceChanged, translateNotice, translateTexts } from './translation'
 import { eventRates, localizedNotice, type GameAnnouncement } from './liveOps'
 import { adjustedPool, rarityOdds, speciesShare } from '../utils/gacha'
 import { bundledNotes, englishNotes } from './releaseNotes'
@@ -46,11 +46,46 @@ describe('Duyuru ve sürüm çevirisi', () => {
     expect(localizedNotice({...ann,translation:{title:'auto',body:'manual'}},'en').body).toBe('Updated')
   })
   it('arşivde kaynak değiştiyse eski çeviriyi göstermez', () => {
-    expect(englishNotes(bundledNotes)[0].title).toContain('Announcement')
-    expect(englishNotes(bundledNotes)[1].title).toContain('Battle EXP')
+    const notes = englishNotes(bundledNotes)
+    expect(notes[0].title).toBe('New scenery across six regions and updated battle effects')
+    expect(notes.find(n => n.version === 'v0.82')?.title).toBe('Mobile and tablet map and battle layout')
+    expect(notes.find(n => n.version === 'v0.79')?.title).toBe('Live event updates')
+    expect(notes.find(n => n.version === 'v0.78')?.title).toContain('Map and summon')
+    expect(notes.find(n => n.version === 'v0.77')?.title).toContain('Announcement')
+    expect(notes.find(n => n.version === 'v0.76')?.title).toContain('Battle EXP')
     expect(englishNotes({})[0].title).toMatch(/^\[TR\]/)
   })
 })
+it('harita ve çağırma çarpanları başlangıç dahil, bitiş hariç bağımsızdır', () => {
+  const interval = { startsAt: new Date(10).toISOString(), endsAt: new Date(20).toISOString() }
+  const at = (now: number) => eventRates([
+    { ...interval, eventKind:'species', targets:['pikachu'], multiplier:2 },
+    { ...interval, eventKind:'wild_species', targets:['pikachu'], multiplier:4 },
+    { ...interval, eventKind:'wild_species', targets:['pikachu'], multiplier:3 },
+    { ...interval, eventKind:'wild_rarity', targets:['Rare'], multiplier:2.5 },
+    { ...interval, eventKind:'wild_rarity', targets:['Rare'], multiplier:11 },
+  ], now)
+  expect(at(9).wildBoosts).toEqual({})
+  expect(at(10).wildBoosts).toEqual({'species:pikachu':4, 'rarity:Rare':2.5})
+  expect(at(19).boosts).toEqual({'species:pikachu':2})
+  expect(at(20).wildBoosts).toEqual({})
+})
+
+it('taslaklar hedef, saat ve süreye uyar, özel gün uydurmaz', () => {
+  const start = '2027-01-02T01:00:00+03:00'
+  const end = '2027-01-02T05:30:00+03:00'
+  const exp = eventDraft('exp', 2, [], start, end)
+  expect(exp.tr[0]).toBe('2 kat EXP şenliği!')
+  for (const [, body] of [exp.tr, exp.en]) {
+    expect(body).toMatch(/22:00.*02:30 UTC/)
+    expect(body).not.toMatch(/Noel|Christmas/)
+  }
+  const map = eventDraft('wild_rarity', 4, ['Rare'], null, null, 6 * 3600000)
+  expect(map.tr[1]).toMatch(/6 saat[\s\S]*Nadir[\s\S]*4 katına/)
+  expect(map.en[1]).toMatch(/6 hours[\s\S]*Rare[\s\S]*×4/)
+  expect(eventDraft('species', 2, ['pikachu'], start, null).en[1]).toContain('Pikachu')
+})
+
 it('aynı anda iki etkinliği birleştirmez, sıfır olasılığı ve toplamı korur', () => {
   const interval = {startsAt:new Date(10).toISOString(), endsAt:new Date(20).toISOString()}
   const at = (now:number) => eventRates([

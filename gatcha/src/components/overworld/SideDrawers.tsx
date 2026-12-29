@@ -1,3 +1,4 @@
+import { WeightBadge } from '../EventIcon'
 import { useEventRates } from '../../services/useLiveBulletin'
 import { useI18n } from '../../i18n'
 import { MoveText } from '../MoveIcon'
@@ -614,10 +615,10 @@ const RegionTrainersTab: React.FC<{
 }
 
 const RegionWildTab = React.memo(({ region, period }: { region: WorldRegion; period: EncounterPeriod }) => {
-  const { shiny } = useEventRates()
+  const { shiny, wildBoosts } = useEventRates()
   const [preview, setPreview] = React.useState<EncounterPeriod | null>(null)
   const shown = preview ?? period
-  const table = encountersFor(region, shown)
+  const table = encountersFor(region, shown, wildBoosts)
   return (
     <div className="region-section-body" role="tabpanel" aria-label="Vahşi Türler">
       <div className="region-wild-intro">
@@ -671,11 +672,20 @@ const RegionWildTab = React.memo(({ region, period }: { region: WorldRegion; per
             </tr>
           </thead>
           <tbody>
-            {table.map(({ mon, tier, availability, normal, shrine }, i) => (
+            {table.map(({ mon, tier, availability, normal, shrine }, i) => {
+              const tierBoost = wildBoosts['rarity:' + tier] ?? 1
+              const speciesBoost = wildBoosts['species:' + mon.speciesId] ?? 1
+              const rowBoost = speciesBoost > tierBoost ? speciesBoost : 1
+              return (
               <React.Fragment key={mon.speciesId}>
                 {table[i - 1]?.tier !== tier && (
                   <tr className="region-encounter-tier">
-                    <th colSpan={4}>{tierLabel[tier]}</th>
+                    <th colSpan={4}>
+                      <span className="inline-flex items-center gap-2">
+                        {tierLabel[tier]}
+                        {tierBoost > 1 && <WeightBadge wild factor={tierBoost} />}
+                      </span>
+                    </th>
                   </tr>
                 )}
                 <tr>
@@ -696,11 +706,17 @@ const RegionWildTab = React.memo(({ region, period }: { region: WorldRegion; per
                       {availability === 'both' ? 'Ortak' : PHASE_LABEL[availability]}
                     </span>
                   </td>
-                  <td>{chanceLabel(normal)}</td>
+                  <td>
+                    <span className="inline-flex items-center gap-1.5">
+                      {chanceLabel(normal)}
+                      {rowBoost > 1 && <WeightBadge wild factor={rowBoost} />}
+                    </span>
+                  </td>
                   <td>{chanceLabel(shrine)}</td>
                 </tr>
               </React.Fragment>
-            ))}
+              )
+            })}
           </tbody>
         </table>
       </div>

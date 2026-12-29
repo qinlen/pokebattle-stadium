@@ -6,6 +6,7 @@ import { StadiumViewport } from './StadiumViewport'
 import { ChronoTimelineBar } from './ChronoTimelineBar'
 import { MoveDeck, type MegaStatPreview } from './MoveDeck'
 import type { BattleOutcomeReport } from '../utils/battleOutcome'
+import type { CampRecipe } from '../utils/campCooking'
 import { TeamRosterPanel } from './TeamRosterPanel'
 import { BattleLogPanel, BattleTicker } from './BattleLogPanel'
 import type { Daylight } from './Daylight'
@@ -119,7 +120,7 @@ export interface BattleScreenProps {
   bondComboReady?: boolean
   bondComboArmed?: boolean
   bondPartnerName?: string
-  campBuffLabel?: string
+  campMeal?: CampRecipe
   quickBall?: { ball: 'pokeball' | 'greatball' | 'ultraball'; count: number; chance: number } | null
   onQuickThrowBall?: () => void
   onToggleBondCombo?: () => void
@@ -234,7 +235,7 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
   bondComboReady,
   bondComboArmed,
   bondPartnerName,
-  campBuffLabel,
+  campMeal,
   quickBall = null,
   onQuickThrowBall,
   onToggleBondCombo,
@@ -303,7 +304,8 @@ export const BattleScreen: React.FC<BattleScreenProps> = ({
           rating={rating}
           isRpgBattle={isRpgBattle}
           battleKindLabel={battleKindLabel}
-          campBuffLabel={campBuffLabel}
+          campMeal={campMeal}
+          leaderRegionId={isRpgBattle && rpgEncounter?.kind === 'boss' ? rpgEncounter.regionId : undefined}
           onOpenAvatarPicker={onOpenAvatarPicker}
         />
         <TopUtilityBar

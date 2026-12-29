@@ -1,5 +1,6 @@
 import type { WeatherBiome } from '../../types/battle'
 import type { WorldRegion } from '../../types/rpg'
+import { isBalancedPerf } from '../../utils/vfxQuality'
 import { fract, mote, Mote, smooth, tau, veil, Veil, type Brush } from './materials'
 
 export interface Sky {
@@ -17,7 +18,8 @@ const seeds = Array.from({ length: 520 }, (_, i) => ({
 function rain(c: Brush, sky: Sky, w: number, h: number, t: number, scale: number, ox: number, oy: number, tile: number) {
   const { region } = sky
   const shear = .23 + .055 * Math.sin(t * 1.75) + .026 * Math.cos(t * 3.6)
-  const number = Math.min(seeds.length, Math.round((region ? 80 : 110) + w * h / 3390))
+  const densityScale = isBalancedPerf() ? 0.6 : 1
+  const number = Math.min(seeds.length, Math.round(((region ? 80 : 110) + w * h / 3390) * densityScale))
   const width = w + .43 * h
   const periodY = region ? h * 1.91 + 100 : h + 60
   c.globalCompositeOperation = 'lighter'
@@ -104,7 +106,7 @@ function landscapeLight(c: Brush, sky: Sky, w: number, h: number, t: number, ox:
     })
     c.globalCompositeOperation = 'source-over'
   }
-  if (storm || mine || fire || apex || weather === 'aether') {
+  if (storm || mine || fire || apex) {
     if (mine) {
       // Yeraltı kristal madeni: gece yapay turuncu/bej katman yerine çok hafif, serin mağara hava akımı.
       const dayDust = .15 * (1 - night)
@@ -121,7 +123,7 @@ function landscapeLight(c: Brush, sky: Sky, w: number, h: number, t: number, ox:
     } else {
       const fog = fire ? Veil.smoke : Veil.mist
       const wind = storm ? -.87 : .49
-      const density = fire ? .38 : weather === 'aether' ? .059 : .25
+      const density = fire ? .38 : .25
       bands(11.5, 3.34, wind, (x, y, phase) => {
         const drift = Math.sin(phase + .41 * t)
         veil(c, fog, x, y, tile * 13, tile * (3.64 + .72 * drift), density * (.84 + .15 * drift), -.12 + .09 * drift)
@@ -194,7 +196,8 @@ export function paintSky(c: Brush, sky: Sky, w: number, h: number, t: number, ox
     // Damlalar ve sıçramalar aynı dünya noktasını kullanır.
     rain(c, sky, w, h, t, scale, ox, oy, tile)
   }
-  const count = Math.min(285, Math.round((32 + w * h / 14000) * (mine ? .62 : fire ? 1.4 : storm ? .22 : ether && region ? .45 : .93)))
+  const densityScale = isBalancedPerf() ? 0.55 : 1
+  const count = Math.min(285, Math.round((32 + w * h / 14000) * (mine ? .62 : fire ? 1.4 : storm ? .22 : ether && region ? .45 : .93) * densityScale))
   for (let i = 0; i < count; i++) {
     const { u, v, z, p } = seeds[i]
     const k = t * (.65 + z * .89) + p * tau

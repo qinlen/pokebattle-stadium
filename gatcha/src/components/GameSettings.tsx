@@ -6,6 +6,7 @@ import { useI18n } from '../i18n'
 import { CLOUD_STATUS_KEY } from '../i18n/enContent'
 import { soundEngine, type AudioBus, type AudioVolumes } from '../utils/soundEngine'
 import { VFX_QUALITY_LABEL, VFX_QUALITY_ORDER, type VfxQuality } from '../utils/vfxQuality'
+import { getFpsCounterEnabled, setFpsCounterEnabled, subscribeFpsCounter } from '../utils/fpsMeter'
 import { battlePaces, getBattlePace, setBattlePace, type BattlePace } from '../utils/battlePace'
 import {
   getAccessibilitySettings, setMotionPreference, setTextSizePreference,
@@ -94,6 +95,8 @@ export function GameSettings({
   const [startMuted, setStartMuted] = useState(() => soundEngine.startMuted)
   const [pace, setPace] = useState<BattlePace>(() => getBattlePace())
   const [a11y, setA11y] = useState(() => getAccessibilitySettings())
+  const [showFps, setShowFps] = useState(getFpsCounterEnabled)
+  useEffect(() => subscribeFpsCounter(setShowFps), [])
   const [code, setCode] = useState('')
   const [codeError, setCodeError] = useState<string | null>(null)
   if (!open) return null
@@ -146,6 +149,25 @@ export function GameSettings({
               ))}
             </div>
           </fieldset>
+          <div className="rounded-xl border border-[var(--rule)] bg-[var(--soft)] px-3 py-2">
+            <label className="flex min-h-9 cursor-pointer items-center justify-between gap-3">
+              <span>
+                {t('settings.fpsCounter')}
+                <small className="block text-xs font-medium text-[var(--muted)]">{t('settings.fpsCounterHint')}</small>
+              </span>
+              <input
+                type="checkbox"
+                checked={showFps}
+                aria-label={t('settings.fpsCounter')}
+                data-fps-toggle={showFps ? 'on' : 'off'}
+                className="h-5 w-5 shrink-0 accent-[var(--accent)]"
+                onChange={event => {
+                  setFpsCounterEnabled(event.target.checked)
+                  setShowFps(event.target.checked)
+                }}
+              />
+            </label>
+          </div>
           <fieldset>
             <legend className="mb-2">{t('settings.battlePace')}</legend>
             <div className="flex gap-2">

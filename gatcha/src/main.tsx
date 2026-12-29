@@ -8,6 +8,7 @@ import { I18nProvider, readStoredLanguage, translate } from './i18n'
 import { telemetry } from './services/telemetry'
 import { applyPendingUpdate, canAutoReloadForBuild, markAutoReloadAttempt } from './utils/assetPreloader'
 import { isChunkLoadError, lazyWithRetry, recoverFromChunkError } from './utils/lazyWithRetry'
+import { FpsCounter } from './components/FpsCounter'
 
 // Zorunlu güncelleme sonrası eklenen geçici ?v= önbellek kırma parametresini adres çubuğundan temizle.
 if (typeof window !== 'undefined' && window.location.search.includes('v=')) {
@@ -175,6 +176,7 @@ createRoot(document.getElementById('root')!).render(
         <Suspense fallback={<BrandedSplash />}>
           <App />
         </Suspense>
+        <FpsCounter />
       </I18nProvider>
     </GameErrorBoundary>
   </StrictMode>,

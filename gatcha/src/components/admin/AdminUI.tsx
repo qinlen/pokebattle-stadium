@@ -9,6 +9,8 @@ export const roleLabels: Record<AccountRole, string> = {
   player: 'Oyuncu', moderator: 'Moderatör', admin: 'Yönetici', super_admin: 'Üst yönetici',
 }
 export const actionLabels: Record<string, string> = {
+  event_cancel: 'Etkinlik iptal edildi', event_restore: 'Etkinlik geri alındı', event_delete: 'Etkinlik silindi',
+  event_pause: 'Etkinlik duraklatıldı', event_resume: 'Etkinlik etkinleştirildi',
   event_settings: 'Etkinlik ayarları', ban: 'Hesap yasaklandı', unban: 'Yasak kaldırıldı', role: 'Yetki değişti', note: 'Ekip notu',
   flag_slot: 'İncelemeye alındı', unflag_slot: 'İnceleme kapatıldı', send_gift: 'Hediye gönderildi',
   access_granted: 'Panel girişi', access_denied: 'Giriş reddedildi', purge_telemetry: 'Eski veriler temizlendi',

@@ -6,6 +6,7 @@ import { ChartNoAxesColumn, ChevronRight, Search, X } from 'lucide-react'
 import type { EncounterTier } from '../types/battle'
 import { findPokedexTemplate } from '../data/fullPokedexDb'
 import { CRYSTAL_SHINY_ODDS, ORB_SHINY_ODDS, SHINY_ODDS } from '../data/encounters'
+import { WeightBadge } from './EventIcon'
 import { adjustedPool, speciesShare, guaranteedPool, rarityOdds, rarityStyle, GACHA_PITY_LIMIT, type GachaCost, type GachaState } from '../utils/gacha'
 import { buildGachaPool } from '../utils/gachaPool'
 import { summonIvBandsFor, summonIvChance } from '../utils/pokemonStats'
@@ -150,11 +151,13 @@ export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: Gac
         {groups.map(row => {
           const style = rarityStyle(row.rarity)
           const active = row.rarity === selected
+          const tierBoost = boosts['rarity:' + row.rarity] ?? 1
           return <button key={row.rarity} type="button" data-tier={row.rarity} aria-pressed={active}
             disabled={!row.entries.length || row.chance <= 0} onClick={() => setIvTier(row.rarity)}
             style={{ '--tier': style.border, '--shade': style.bg } as CSSProperties}>
             <b>{row.entries.length && row.chance > 0 ? pct(row.chance) : pct(0)}</b>
-            <span>{rarityLabel(row.rarity)}</span>
+            <span className="inline-flex items-center gap-1">{rarityLabel(row.rarity)}</span>
+            {tierBoost > 1 && <WeightBadge factor={tierBoost} />}
             <small>{t('odds.speciesCount', { count: row.entries.length })}</small>
           </button>
         })}
@@ -207,6 +210,7 @@ export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: Gac
           const style = rarityStyle(row.rarity)
           const available = row.entries.length > 0 && row.chance > 0
           const expanded = available && (term ? row.filteredCount > 0 : Boolean(openTiers[row.rarity]))
+          const rarityBoost = boosts['rarity:' + row.rarity] ?? 1
           return (
             <div
               key={row.rarity}
@@ -227,6 +231,7 @@ export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: Gac
                 <span className="odds-acc-left">
                   <ChevronRight size={17} aria-hidden="true" className="odds-acc-chevron" />
                   <span className="odds-acc-pill">{rarityLabel(row.rarity)}</span>
+                  {rarityBoost > 1 && <WeightBadge factor={rarityBoost} />}
                   <span className="odds-acc-count">
                     {t('odds.speciesCount', { count: term ? row.filteredCount : row.entries.length })}
                   </span>
@@ -255,6 +260,8 @@ export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: Gac
                     <tbody>
                       {row.rows.map(({ mon: chosen, share, chance }) => {
                         const open = id === chosen.speciesId
+                        const speciesBoost = boosts['species:' + chosen.speciesId] ?? 1
+                        const rowBoost = speciesBoost > rarityBoost ? speciesBoost : 1
                         return <Fragment key={chosen.speciesId}>
                           <tr data-species={chosen.speciesId} className="border-t border-[var(--rule)] hover:bg-[var(--soft)]">
                             <th scope="row" className="text-left">
@@ -262,7 +269,7 @@ export function SummonOdds({ gacha, payment }: { gacha: GachaState; payment: Gac
                                 className="flex min-h-12 w-full items-center gap-1.5 px-2 text-left font-bold [overflow-wrap:anywhere]">
                                 <span aria-hidden="true" className="text-[var(--accent)]">{open ? '−' : '+'}</span>
                                 <SummonPortrait id={chosen.speciesId} name={chosen.name} />
-                                <span className="min-w-0">{chosen.name}</span>
+                                <span className="min-w-0 inline-flex flex-wrap items-center gap-1.5">{chosen.name}{rowBoost > 1 && <WeightBadge factor={rowBoost} />}</span>
                               </button>
                             </th>
                             <td>{pct(share)}</td>

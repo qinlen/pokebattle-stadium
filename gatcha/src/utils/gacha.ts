@@ -61,10 +61,14 @@ export const GACHA_ORB_WEIGHTS: Record<EncounterTier, number> = {
 export type SummonBoosts = Record<string, number>
 
 // Kademe toplamı da aynı oranda değişir. Böylece tür ve nadirlik bonusları çarpılmaz.
+export function weightBoost(boosts: SummonBoosts, speciesId?: string, tier?: string) {
+  return Math.max(1, boosts['species:' + speciesId] ?? 1, boosts['rarity:' + tier] ?? 1)
+}
+
 export function adjustedPool<T extends SummonCandidate>(pool: T[], boosts: SummonBoosts) {
   if (!Object.keys(boosts).length) return pool
   return pool.map(mon => {
-    const factor = Math.max(1, boosts['species:' + mon.speciesId] ?? 1, boosts['rarity:' + mon.rarity] ?? 1)
+    const factor = weightBoost(boosts, mon.speciesId, mon.rarity)
     return { ...mon, baseWeight: weightOf(mon, 'gold'), baseCrystal: weightOf(mon, 'crystal'),
       summonWeight: weightOf(mon, 'gold') * factor, crystalWeight: weightOf(mon, 'crystal') * factor }
   })

@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo } from 'react'
-import { battleSpritePath, getSpriteUrls } from '../data/pokemonData'
-import { markSpriteBroken, spriteKey, useSpriteSource } from '../utils/spriteLoader'
+import { markSpriteBroken, spriteRequest, useSpriteSource } from '../utils/spriteLoader'
 import { AVATAR_FILL_TARGET, useSpriteFillScale } from '../utils/spriteFill'
 import { soundEngine } from '../utils/soundEngine'
 
@@ -44,17 +43,10 @@ export const PokemonSprite: React.FC<PokemonSpriteProps> = ({
     soundEngine.playShiny()
   }, [shiny, side, speciesId, still])
 
-  const battlePath = battle && side !== 'icon' ? battleSpritePath(speciesId, side, dexNumber, shiny) : ''
-  const urls = useMemo(() => {
-    if (!battlePath) return getSpriteUrls(speciesId, side, dexNumber, shiny)
-    const staticFallback = getSpriteUrls(speciesId, side, dexNumber, shiny).primary
-    return { primary: battlePath + (still ? '.png' : '.gif'), fallback: still ? '' : battlePath + '.png', tertiary: staticFallback }
-  }, [battlePath, dexNumber, side, speciesId, shiny, still])
-  const chain = useMemo(
-    () => [urls.primary, urls.fallback, urls.tertiary].filter(Boolean),
-    [urls],
+  const { key, chain, battlePath } = useMemo(
+    () => spriteRequest(speciesId, side, dexNumber, shiny, battle, still),
+    [speciesId, side, dexNumber, shiny, battle, still],
   )
-  const key = battlePath ? 'battle:' + urls.primary : spriteKey(speciesId, side, shiny, dexNumber)
   const { src, status } = useSpriteSource(key, chain)
   const fillScale = useSpriteFillScale(
     side === 'icon' && fillTarget ? src : null,

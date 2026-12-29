@@ -70,7 +70,7 @@ function trainerTransfer(body: HTMLDivElement, ball: HTMLDivElement, returning: 
     const bx = dir*reach*(1-scale)
     const by = -lift*(1-scale) + (fainted ? size*.1*scale : -size*.09*Math.sin(scale*PI))
     const angle = -dir*(Math.atan2(lift,reach)+TAU*(retreat-travel))
-    ball.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px) rotate(${angle}rad)`
+    ball.style.transform = `translate(${x}px,${y}px) rotate(${angle}rad)`
     ball.style.opacity = String(ease(t/.1)*(returning ? 1-retreat : 1-ease((t-.75)/.14)))
     ball.style.setProperty('--split',open*24+'%')
     ball.style.setProperty('--lit',String(open))

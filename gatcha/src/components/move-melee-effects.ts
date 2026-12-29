@@ -193,6 +193,24 @@ export function drawMelee(f: MoveFrame) {
         ctx.translate(i ? -26 : 26, 0)
       }
       ctx.rotate(a)
+      if (id === 'scratch' || id === 'dragonclaw') {
+        const dragon = id === 'dragonclaw'
+        ctx.scale(f.targetScale, f.targetScale)
+        if (dragon) ctx.rotate((i - 1) * .34 + (u - .5) * .78)
+        ctx.translate(0, (i - 1) * (dragon ? 21 : 13))
+        ctx.globalAlpha *= 1 - u
+        if (dragon) {
+          crescent(f, 0, -12, 0, 61 + 47 * Math.sqrt(u), 22 * (1 - u))
+          crescent(f, 0, -9, 0, 58 + 40 * Math.sqrt(u), 6 * (1 - u))
+        } else {
+          const edge = Math.min(1, u * 3) * 86 - 43
+          line(ctx, -43, 0, edge, 0, 7, dark)
+          line(ctx, -43, 0, edge, 0, 4, '#fff4ce')
+          spark(ctx, edge, 0, 9 * (1 - u), light)
+        }
+        ctx.restore()
+        continue
+      }
       if (count === 3) ctx.translate(0, (i - 1) * 16)
       ctx.globalAlpha *= (1 - u) ** 0.6
       crescent(f, 0, u * 11, 0, 42 + 52 * Math.sqrt(u), (cut ? 10 : 24) * (1 - u))

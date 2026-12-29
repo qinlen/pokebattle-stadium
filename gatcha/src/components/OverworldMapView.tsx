@@ -3,8 +3,12 @@ import { MoveIcon, MoveText } from './MoveIcon'
 import { QuestTracker } from './overworld/QuestTracker'
 import './overworld/Exploration.css'
 import { ItemIcon } from './ItemIcon'
+import { EventIcon } from './EventIcon'
+import type { EventKind } from '../services/liveOps'
 import { BoostArrowIcon } from './BoostBadge'
 import { RegionBadge, Altar } from './AdventureArt'
+import { CampArt, EggArt } from './CampArt'
+import bobberImg from '../assets/ui/fishing-bobber.png'
 import { useMenuLayer } from '../hooks/useMenuLayer'
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { lazyWithRetry } from '../utils/lazyWithRetry'
@@ -130,7 +134,7 @@ const AMBIENCE_BY_REGION: Record<string, AmbienceKind> = {
 
 export interface ActiveEventSummaryItem {
   id: string
-  kind: 'gold' | 'shiny' | 'exp' | 'species' | 'rarity'
+  kind: Exclude<EventKind, 'none'>
   multiplier: number
   label: string
   remainingLabel: string
@@ -962,7 +966,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
 
   return (
     <div className="game-layout world-layout">
-      <header className="game-bar">
+      <header className="game-bar" data-has-event={activeAnnouncementsCount > 0 && !!onReopenAnnouncements || undefined}>
         <div className="trainer-profile" title={trainerName + " · " + inventory.gold + " altın"}>
           <button
             type="button"
@@ -1088,7 +1092,7 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
             const goldEvt = activeEventItems.find((e) => e.kind === 'gold')
             const shinyEvt = activeEventItems.find((e) => e.kind === 'shiny')
             const hasBoost = activeEventItems.length > 0
-            const boostMode = goldEvt && shinyEvt ? 'both' : goldEvt ? 'gold' : shinyEvt ? 'shiny' : 'notice'
+            const boostMode = goldEvt && shinyEvt ? 'both' : goldEvt ? 'gold' : shinyEvt ? 'shiny' : activeEventItems[0]?.kind ?? 'notice'
             const boostTooltip = hasBoost
               ? activeEventItems.map((e) => `${e.label} (${e.remainingLabel})`).join(' · ')
                 + (lang === 'en' ? ' — Open event details' : ' — Etkinlik bilgilerini aç')
@@ -1110,9 +1114,8 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
                 {hasBoost ? (
                   <>
                     <span className="nav-boost-icons" aria-hidden="true">
-                      {!goldEvt && !shinyEvt && <Megaphone size={17} />}
-                      {goldEvt && <ItemIcon item="gold" className="nav-boost-art" />}
-                      {shinyEvt && <ItemIcon item="shiny" className="nav-boost-art" />}
+                      {Array.from(new Set(activeEventItems.map(e => e.kind))).slice(0, 2).map(kind =>
+                        <EventIcon key={kind} kind={kind} className="nav-boost-art" />)}
                     </span>
                     <BoostArrowIcon size={12} className="nav-boost-arrow" />
                     {singleMult && <em className="nav-boost-mult">{singleMult}</em>}
@@ -1370,22 +1373,32 @@ export const OverworldMapView: React.FC<OverworldMapViewProps> = ({
             <div className="field-chips">
               {campBuff && (() => {
                 const meal = recipeById(campBuff.recipeId)
-                return meal ? <span className="field-chip" data-camp-buff-banner>🍲 {meal.name} ({campBuff.remainingBattles})</span> : null
+                return meal ? (
+                  <span className="field-chip inline-flex items-center gap-1" data-camp-buff-banner>
+                    <CampArt id={meal.id} className="size-5 shrink-0" /> {meal.name} ({campBuff.remainingBattles})
+                  </span>
+                ) : null
               })()}
               {fishingChain > 0 && (
-                <span className="field-chip" data-fishing-chain-banner>🎣 Zincir ×{fishingChain}</span>
+                <span className="field-chip inline-flex items-center gap-1" data-fishing-chain-banner>
+                  <img src={bobberImg} className="size-5 shrink-0" alt="" draggable={false} /> Zincir ×{fishingChain}
+                </span>
               )}
               {eggs.length > 0 && (() => {
                 const readyEgg = eggs.find(e => e.stepsDone >= e.stepsRequired)
                 if (readyEgg && onHatchEgg) {
                   return (
-                    <button type="button" className="field-repair" onClick={() => onHatchEgg(readyEgg.id)} data-hatch-banner>
-                      🥚 Yumurta hazır · Çatlat!
+                    <button type="button" className="field-repair inline-flex items-center gap-1" onClick={() => onHatchEgg(readyEgg.id)} data-hatch-banner>
+                      <EggArt variant={readyEgg.variant} className="size-5 shrink-0" /> Yumurta hazır · Çatlat!
                     </button>
                   )
                 }
                 const closest = [...eggs].sort((a, b) => (b.stepsDone / b.stepsRequired) - (a.stepsDone / a.stepsRequired))[0]
-                return <span className="field-chip" data-egg-progress-banner>🥚 {closest.stepsDone}/{closest.stepsRequired} adım</span>
+                return (
+                  <span className="field-chip inline-flex items-center gap-1" data-egg-progress-banner>
+                    <EggArt variant={closest.variant} className="size-5 shrink-0" /> {closest.stepsDone}/{closest.stepsRequired} adım
+                  </span>
+                )
               })()}
               {outbreak?.regionId === region.id && onHuntOutbreak && (() => {
                 const rem = outbreakProgress?.slot === outbreak.slot ? outbreakProgress.remaining : OUTBREAK_MAX_ENCOUNTERS

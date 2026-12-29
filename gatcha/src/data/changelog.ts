@@ -15,6 +15,47 @@ export const LATEST_VISIBLE_UPDATES = 5
 /** Tüm geçmiş sürümler (en yeniden eskiye doğru). */
 export const CHANGELOG_ENTRIES: readonly ChangelogEntry[] = [
   {
+    version: 'v0.91', date: '29.12.2026', category: 'world',
+    title: 'Altı bölgede yeni ayrıntılar ve savaş efektleri',
+    summary: 'Harita geçişleri ve savaş görsellerinin yüklenmesi iyileştirildi. Kamp, rozet ve eğitmen çizimleri yenilendi.',
+    highlights: [
+      'Çayırdan zirveye kadar her bölgeye yeni çevre ayrıntıları eklendi.',
+      'Ateş, su ve pençe saldırılarının yanı sıra iyileştirme ve güç değişimleri de farklı izler bırakıyor.',
+      'Poké Ball ışığı beyaz düğmeye bağlanıyor. Üç yıldızlı çağırmaların yeni bir açılışı var ve evrim sonucunda Shiny bilgisi görünüyor.',
+    ],
+  },
+  {
+    version: 'v0.82', date: '29.12.2026', category: 'fix',
+    title: 'Mobil ve tablette harita ile savaş ekranı düzeni',
+    summary: 'Telefon ve tabletlerde savaş sahnesi belirgin biçimde büyütüldü, zafer ekranı düzenlendi ve harita katmanlarının sıfırlanma sonrası bozulması giderildi.',
+    highlights: [
+      'Dikey/yatay telefon ve yatay tabletlerde üst çubuk, can paneli ve komut alanı dengelenerek savaş alanına daha geniş yer açıldı.',
+      'Zafer ve yakalama özeti dar sahnelerde kesilmeden alt panele yerleşir; masaüstünde alt çubuktaki boş alan kaldırıldı.',
+      'Tarayıcı arka plandan döndüğünde veya yön değiştiğinde zemin, su, mini harita ve yağmur katmanı temiz biçimde yenilenir; 4 Pokémonlu takımda kenar taşması önlendi.',
+    ],
+  },
+  {
+    version: 'v0.80', date: '29.12.2026', category: 'fix',
+    title: 'Tablet harita akıcılığı, FPS sayacı ve gece aydınlatması',
+    summary: 'Dokunmatik cihazlarda harita yürüyüşü akıcılaştırıldı, Ayarlar’a isteğe bağlı FPS sayacı eklendi ve mobil gece aydınlatması yenilendi.',
+    highlights: [
+      'Ayarlar’dan açılıp kapatılabilen gerçek zamanlı FPS sayacı eklendi.',
+      'Gece aydınlatması mobil GPU uyumlu katman yapısına geçirildi; boosted etkinlik rozetleri sadeleştirildi.',
+    ],
+  },
+  {
+    version: 'v0.79', date: '29.12.2026', category: 'feature',
+    title: 'Etkinliklerde anlık güncellemeler',
+    summary: 'Etkinlikler değiştiğinde duyurular ve bonuslar oyun açıkken yenilenir. Kazandığın ödüller sende kalır.',
+    highlights: [],
+  },
+  {
+    version: 'v0.78', date: '29.12.2026', category: 'feature',
+    title: 'Harita ve çağırma etkinlikleri',
+    summary: 'Hangi Pokémon’ların normal aramada veya çağırmada daha sık çıkabileceğini bonus simgelerinden görebilirsin.',
+    highlights: [],
+  },
+  {
     version: 'v0.77', date: '29.12.2026', category: 'feature',
     title: 'Duyuru ve güncelleme çevirileri',
     summary: 'İngilizce duyurular ve sürüm notları artık yönetici cihazında çevrilebiliyor.',

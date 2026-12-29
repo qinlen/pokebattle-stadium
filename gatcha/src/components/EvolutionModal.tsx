@@ -95,6 +95,7 @@ export const EvolutionModal: React.FC<EvolutionModalProps> = ({ fromMon, toMon, 
   if (!fromMon || !toMon) return null
 
   const origin = originOf(fromMon)
+  const still = prefersReducedMotion()
   const fromBst = STAT_ROWS.reduce((sum, row) => sum + statValue(fromMon, row.key), 0)
   const toBst = STAT_ROWS.reduce((sum, row) => sum + statValue(toMon, row.key), 0)
 
@@ -112,7 +113,7 @@ export const EvolutionModal: React.FC<EvolutionModalProps> = ({ fromMon, toMon, 
           style={{ '--light': '#a5f3ff', '--glow': color } as React.CSSProperties}>
           <canvas ref={canvas} aria-hidden="true" />
           <div className="summon-caption" role="status">
-            <strong>{stage === 'formed' ? 'Evrim tamamlandı' : 'Evrim'}</strong>
+            <strong>{stage === 'formed' ? 'Evrim tamamlandı' : 'Evrim'}{toMon.shiny && ' · ✦ Shiny'}</strong>
             <h3>{stage === 'formed' ? toMon.name : fromMon.name + ' evrimleşiyor…'}</h3>
           </div>
           <button type="button" data-back onClick={() => setStage('reveal')}>
@@ -125,7 +126,7 @@ export const EvolutionModal: React.FC<EvolutionModalProps> = ({ fromMon, toMon, 
         onClick={(e) => e.stopPropagation()}
       >
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--warn-soft)] border border-[var(--warn-line)] text-[var(--warn)] text-xs font-extrabold mb-3">
-          <Sparkles className="w-3.5 h-3.5" /> EVRİM TAMAMLANDI!
+          <Sparkles className="w-3.5 h-3.5" /> EVRİM TAMAMLANDI!{toMon.shiny && ' · Shiny'}
         </div>
 
         <h2 className="text-xl font-black tracking-tight">
@@ -137,13 +138,13 @@ export const EvolutionModal: React.FC<EvolutionModalProps> = ({ fromMon, toMon, 
         </p>}
         <div className="my-5 flex items-center justify-center gap-2 sm:gap-5 text-balance [overflow-wrap:anywhere]">
           <div className="flex min-w-0 flex-col items-center opacity-60 scale-90">
-            <PokemonSprite speciesId={fromMon.speciesId} shiny={fromMon.shiny} name={fromMon.name} side="front" className="w-20 h-20" />
+            <PokemonSprite speciesId={fromMon.speciesId} shiny={fromMon.shiny} name={fromMon.name} side="front" still={still} className="w-20 h-20" />
             <span className="text-xs font-bold mt-1">{fromMon.name}</span>
           </div>
           <ArrowRight className="w-6 h-6 shrink-0 text-[var(--warn)] animate-pulse" />
           <div className="flex min-w-0 flex-col items-center relative">
             <div className="absolute inset-x-0 top-0 bottom-5 rounded-full bg-[var(--warn)] blur-md animate-pulse" />
-            <PokemonSprite speciesId={toMon.speciesId} shiny={toMon.shiny} name={toMon.name} side="front" className="size-24 sm:size-28 relative z-10" />
+            <PokemonSprite speciesId={toMon.speciesId} shiny={toMon.shiny} name={toMon.name} side="front" still={still} className="size-24 sm:size-28 relative z-10" />
             <span className="text-sm font-extrabold text-[var(--warn)] mt-1">{toMon.name}</span>
           </div>
         </div>

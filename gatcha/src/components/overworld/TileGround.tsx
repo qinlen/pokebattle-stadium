@@ -1,4 +1,5 @@
-import { memo, useLayoutEffect, useRef } from 'react'
+import { memo, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import sceneryUrl from '../../assets/maps/route-scenery.webp'
 import { useCanvasRecovery } from './useCanvasRecovery'
 import { cottageAt, dockAt, gateAt, terrainCode as cell, treeAt } from './fieldScenery'
 import type { WorldRegion } from '../../types/rpg'
@@ -314,6 +315,14 @@ function paintTile(ctx: Context, region: WorldRegion, x: number, y: number, scal
   let seed = Math.floor(hash(x+31,y+region.order)*1e6)
   const rand = () => hash(++seed, 291)
   const meadow = region.order < 3
+  if (coast && (nw || ew || sw || ww) && !rock) {
+    for (let i = 0; i < 18; i++) {
+      const u = 5 + 38 * hash(ax + i, ay), v = 5 + 38 * hash(ay + i, ax)
+      if (Math.min(nw ? v : 48, ew ? 48 - u : 48, sw ? 48 - v : 48, ww ? u : 48) > 13) continue
+      ctx.fillStyle = i % 3 ? '#ac6b434f' : '#fff2beae'
+      ctx.fillRect(u, v, 1 + hash(i, ax) * 1.6, .8)
+    }
+  }
   for (let k = 0; k < (path ? 14 : 21); k++) {
     const u = 3+Math.floor(rand()*41), v = 3+Math.floor(rand()*40)
     if (rock && s !== 'R' && v > 24) continue
@@ -351,6 +360,64 @@ function paintTile(ctx: Context, region: WorldRegion, x: number, y: number, scal
       ctx.fill()
     }
   }
+  if (region.order === 1 && tile === 'g' && hasGrassBoundary) {
+    for (let i = 0; i < 4; i++) {
+      if (!road([n, e, s, w][i])) continue
+      for (let j = 0; j < 4; j++) {
+        const along = 6 + hash(ax + j, ay + i) * 36, inset = 4 + hash(ay + j, ax + i) * 5
+        const u = i % 2 ? (i === 1 ? size - inset : inset) : along
+        const v = i % 2 ? along : i === 2 ? size - inset : inset
+        for (let k = -1; k <= 1; k++) {
+          ctx.fillStyle = k === 0 ? '#c6db6acc' : '#54813ebb'
+          ctx.beginPath()
+          ctx.moveTo(u - 1, v)
+          ctx.quadraticCurveTo(u, v - 3, u + 3.6 * k, v - 4.5 + k * k)
+          ctx.lineTo(u + 1, v)
+          ctx.fill()
+        }
+      }
+    }
+  }
+  if (region.order === 4 && anyWet) {
+    for (let i = 0; i < 4; i++) {
+      if ([n, e, s, w][i] !== '~') continue
+      ctx.save()
+      ctx.translate(24, 24)
+      ctx.rotate(i * Math.PI / 2)
+      ctx.translate(-24, -24)
+      for (let j = 0; j < 9; j++) {
+        const u = 3 + j * 5.2, v = 3 + hash(ax + j, ay + i) * 4
+        ctx.fillStyle = j % 2 ? '#602739b0' : '#402036b0'
+        ctx.beginPath()
+        ctx.moveTo(u - 3, 1)
+        ctx.lineTo(u + 2.5, 1)
+        ctx.lineTo(u + 2, v)
+        ctx.lineTo(u - 2, v + .6)
+        ctx.fill()
+        ctx.fillStyle = '#ff982bbd'
+        ctx.fillRect(u - 2, 1, 3.7, .8)
+      }
+      ctx.restore()
+    }
+  }
+  if (region.order === 5 && (path || rock)) {
+    const u = 9 + hash(x, y) * 29, v = rock ? 34 : 4 + hash(y, x) * 39
+    ctx.strokeStyle = '#69577770'
+    ctx.lineWidth = .7
+    ctx.beginPath()
+    ctx.moveTo(u - 6, v - 3)
+    ctx.lineTo(u, v)
+    ctx.lineTo(u - 1, v + 2)
+    ctx.lineTo(u + 5, v + 4)
+    ctx.stroke()
+    for (let i = 0; i < (rock ? 8 : 3); i++) {
+      const px = u + hash(ax + i, ay) * 13 - 6, py = v + hash(ay + i, ax) * 7 - 3
+      ctx.fillStyle = '#675a7480'
+      ctx.fillRect(px, py, 2.4, 1.5)
+      ctx.fillStyle = '#fff0c9b8'
+      ctx.fillRect(px, py, 2, .65)
+    }
+  }
   const hasDecor = rock && decorTileKeys(region).has(`${x},${y}`)
   if (rock && hasDecor) {
     // Dekorun oturduğu karede üst üste gevşek kaya çizilmez; doğal düz taş/kül tabanı bırakılır.
@@ -359,7 +426,26 @@ function paintTile(ctx: Context, region: WorldRegion, x: number, y: number, scal
     ctx.ellipse(24, 31, 15, 7, 0, 0, Math.PI * 2)
     ctx.fill()
   }
-  if (rock && !hasDecor && (region.order === 3 || region.order === 4)) {
+  if (rock && !hasDecor && region.order >= 3 && scenery?.naturalWidth) {
+    // Atlasın ilk iki sırası maden ve kaldera, üçüncü sırası harabe ve zirve için.
+    if (!sky || s !== 'R') {
+      const row = sky ? 2 : region.order - 3
+      const col = sky ? 2 * (region.order - 5) + Math.floor(rand() * 2) : Math.floor(rand() * 4)
+      const width = sky ? 31 + rand() * 8 : 24 + rand() * 21
+      const left = 1 + rand() * (size - width - 2)
+      const base = sky ? 33 : s === 'R' ? 30 + rand() * 16 : 23 + rand() * 8
+      if (!sky && (width < 33 || s === 'R')) {
+        const rear = 14 + rand() * 14
+        const offset = left + width / 2 < 24 ? 47 - rear : 1
+        ctx.drawImage(scenery, ((col + 1) % 4) * 192, row * 192, 192, 192, offset, base - rear - rand() * 11, rear, rear)
+      }
+      ctx.fillStyle = sky ? '#36295255' : '#1c112b70'
+      ctx.beginPath()
+      ctx.ellipse(left + width * .52, base - 3, width * .47, 4, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.drawImage(scenery, col * 192, row * 192, 192, 192, left, base - width, width, width)
+    }
+  } else if (rock && !hasDecor && (region.order === 3 || region.order === 4)) {
     const depth = s === 'R' ? 46 : 25
     const volcanic = region.order === 4
     const start = 9 + rand()*24
@@ -369,8 +455,7 @@ function paintTile(ctx: Context, region: WorldRegion, x: number, y: number, scal
     }
     outcrop(ctx,volcanic,rand,start,h,10+rand()*7)
     if (rand() > .38) outcrop(ctx,volcanic,rand,start+5,h+5,4+rand()*5)
-  }
-  if (rock && !hasDecor && sky && s !== 'R') column(ctx,rand)
+  } else if (rock && !hasDecor && sky && s !== 'R') column(ctx,rand)
   if (region.order === 3 && tile === '.') {
     track(ctx, [n,e,s,w].map(neighbour => neighbour === '.' || neighbour === '='))
   }
@@ -430,6 +515,11 @@ function track(ctx: Context, exits: boolean[]) {
     ctx.lineWidth = width
     ctx.stroke(path)
   }
+  ctx.save()
+  ctx.translate(0, 1.8)
+  stroke(ties, 6, '#291a3877')
+  stroke(rails, 6, '#21162d83')
+  ctx.restore()
   stroke(ties,5,'#633d38')
   stroke(ties,3,'#a87755')
   stroke(rails,4,'#3d3446')
@@ -453,6 +543,41 @@ function paintBridge(ctx: Context, region: WorldRegion, x: number, y: number) {
   ctx.fillRect(0,top-1,48,length+8)
   ctx.fillStyle = '#1a172d8c'
   ctx.fillRect(0,top,48,length+4)
+  if (scenery?.naturalWidth) {
+    // Her köprü şeridi üç karoluk. Açık kavşaklarda yalnızca ilgili korkuluğu kırp.
+    const row = sky ? 6 : region.order === 3 ? 5 : 4
+    const sx = ((vertical ? y : x) % 3) * 256
+    const sy = row * 192
+    ctx.drawImage(scenery, sx, sy, 256, 192, 0, 0, size, size)
+    if (!upper) ctx.drawImage(scenery, sx, sy + 44, 256, 48, 0, 0, size, 12)
+    if (!lower) ctx.drawImage(scenery, sx, sy + 100, 256, 48, 0, 36, size, 12)
+  } else {
+    paintPlanks(ctx, x, y, sky, top, length, upper, lower)
+  }
+  if (region.order === 4) {
+    for (const end of [0, 48]) {
+      if ((vertical ? (end ? s : n) : (end ? e : w)) === '=') continue
+      const char = ctx.createLinearGradient(end, 0, end ? 34 : 14, 0)
+      char.addColorStop(0, '#381423ab')
+      char.addColorStop(1, '#45152700')
+      ctx.fillStyle = char
+      ctx.fillRect(end ? 34 : 0, top, 14, length)
+    }
+  }
+  if (region.order === 3) {
+    for (const y of [16,32]) {
+      ctx.fillStyle = '#22152d77'
+      ctx.fillRect(0, y, size, 4)
+      ctx.fillStyle = '#3d3446'
+      ctx.fillRect(0,y-2,size,4)
+      ctx.fillStyle = '#d3c1aa'
+      ctx.fillRect(0,y-1,size,2)
+    }
+  }
+  ctx.restore()
+}
+
+function paintPlanks(ctx: Context, x: number, y: number, sky: boolean, top: number, length: number, upper: boolean, lower: boolean) {
   ctx.fillStyle = sky ? '#88738e' : '#57342e'
   ctx.fillRect(0,top,48,length)
   for (let i = 0; i < 48; i+=8) {
@@ -501,15 +626,6 @@ function paintBridge(ctx: Context, region: WorldRegion, x: number, y: number) {
       ctx.fill()
     }
   }
-  if (region.order === 3) {
-    for (const y of [16,32]) {
-      ctx.fillStyle = '#3d3446'
-      ctx.fillRect(0,y-2,size,4)
-      ctx.fillStyle = '#d3c1aa'
-      ctx.fillRect(0,y-1,size,2)
-    }
-  }
-  ctx.restore()
 }
 
 function shore(ctx: Context, region: WorldRegion, x: number, y: number) {
@@ -532,14 +648,29 @@ function shore(ctx: Context, region: WorldRegion, x: number, y: number) {
       }
       if (lava || sky) {
         const shade = ctx.createLinearGradient(0,-24,0,dy < 0 ? -12 : -18)
-        shade.addColorStop(0, lava ? '#ffed5c' : '#523c7199')
+        shade.addColorStop(0, lava ? '#ffa124b0' : '#41336570')
         shade.addColorStop(1,'transparent')
         ctx.fillStyle = shade
-        ctx.fillRect(-24,-24,48,13)
+        const edge = (side: number) => {
+          const px = x - side * dy, py = y + side * dx
+          return cell(region,px,py) === liquid && !wet(cell(region,px+dx,py+dy)) ? 0 : 9
+        }
+        ctx.beginPath()
+        ctx.moveTo(-24,-24)
+        ctx.lineTo(24,-24)
+        ctx.lineTo(24 - edge(1),-11)
+        ctx.lineTo(-24 + edge(-1),-11)
+        ctx.fill()
       }
       if (lava) {
-        ctx.fillStyle = '#ffdb54'
-        for (let i=-24;i<24;i+=3) if (hash(x*48+i,y*7+dx+dy) > .18) ctx.fillRect(i,-23,3,1)
+        if (scenery?.naturalWidth) {
+          for (let i = -24; i < 24; i += 8) {
+            const seed = hash(x * 48 + i, y * 19 + dx + 3 * dy)
+            const w = 6 + seed * 13
+            const col = Math.floor(hash(i + 30 * y, x + 2 * dy) * 4)
+            ctx.drawImage(scenery, col * 192, 192, 192, 192, i + 4 - w / 2, -21 - w + seed * 3, w, w)
+          }
+        }
       } else if (!sky) {
         const seed = x*73 + y*91 + dx*11 + dy*29
         const pier = dock && dock.x === x+dx && dock.y === y+dy
@@ -627,7 +758,7 @@ function shore(ctx: Context, region: WorldRegion, x: number, y: number) {
 }
 
 // Draw the same terrain cells once for the field and the small navigation chart.
-const cache = new WeakMap<WorldRegion, HTMLCanvasElement>()
+let cache = new WeakMap<WorldRegion, HTMLCanvasElement>()
 const detailedCache = new Map<WorldRegion, HTMLCanvasElement>()
 
 function createGround(region: WorldRegion, scale: number) {
@@ -809,8 +940,33 @@ function mirrorGroundMargins(ctx: Context, region: WorldRegion) {
 
 let preview: { region: WorldRegion; ctx: Context; index: number; finishing: number } | undefined
 
+// Yavaş bağlantıda ilk harita eski çizimlerle açılabilir. Atlas geldiğinde yalnızca zeminleri yenile.
+const scenery = typeof Image === 'undefined' ? undefined : new Image()
+if (scenery) {
+  scenery.onload = () => {
+    cache = new WeakMap()
+    detailedCache.clear()
+    preview = undefined
+  }
+  scenery.src = sceneryUrl
+}
+const hasScenery = () => !!scenery?.naturalWidth
+function onSceneryLoad(redraw: () => void) {
+  scenery?.addEventListener('load', redraw)
+  return () => scenery?.removeEventListener('load', redraw)
+}
+
+function isUsableCanvas(canvas: HTMLCanvasElement | undefined): canvas is HTMLCanvasElement {
+  return !!canvas && canvas.width > 0 && canvas.height > 0 && !canvas.getContext('2d')?.isContextLost?.()
+}
+
 export function prepareGround(region: WorldRegion, deadline = Infinity) {
-  if (cache.has(region)) return true
+  const cached = cache.get(region)
+  if (cached) {
+    if (isUsableCanvas(cached)) return true
+    cache.delete(region)
+  }
+  if (preview?.region === region && !isUsableCanvas(preview.ctx.canvas)) preview = undefined
   if (preview?.region !== region) preview = { region, ctx: createGround(region, 1), index: 0, finishing: 0 }
   const { ctx } = preview
   const total = region.width * region.height
@@ -836,10 +992,15 @@ function landscape(region: WorldRegion) {
 }
 
 function drawField(host: HTMLDivElement, region: WorldRegion) {
-  const cachedDetail = detailedCache.get(region)
+  let cachedDetail = detailedCache.get(region)
   if (cachedDetail) {
-    detailedCache.delete(region)
-    detailedCache.set(region, cachedDetail)
+    if (!isUsableCanvas(cachedDetail)) {
+      detailedCache.delete(region)
+      cachedDetail = undefined
+    } else {
+      detailedCache.delete(region)
+      detailedCache.set(region, cachedDetail)
+    }
   }
   let canvas = cachedDetail ?? landscape(region)
   host.replaceChildren(canvas)
@@ -852,14 +1013,14 @@ function drawField(host: HTMLDivElement, region: WorldRegion) {
     cancelAnimationFrame(frame)
     const width = entry.contentRect.width * window.devicePixelRatio
     const scale = Math.min(maxScale, Math.ceil(width / ((region.width + 2) * size) - .1))
-    if (scale <= 1 || canvas.width >= (region.width + 2) * size * scale) return
+    if (scale <= 1 || (canvas.width >= (region.width + 2) * size * scale && isUsableCanvas(canvas))) return
     const surface = createGround(region, scale)
     let lost = false
     surface.canvas.addEventListener('contextlost', () => { lost = true }, { once: true })
     let index = 0
     let finishing = 0
     const paint = () => {
-      if (lost) {
+      if (lost || surface.isContextLost?.()) {
         observer.unobserve(host)
         observer.observe(host)
         return
@@ -900,7 +1061,15 @@ function drawField(host: HTMLDivElement, region: WorldRegion) {
 export const TileGround = memo(({ region, chart = false }: { region: WorldRegion; chart?: boolean }) => {
   const ref = useRef<HTMLDivElement>(null)
   const revision = useCanvasRecovery(ref)
+  const artReady = useSyncExternalStore(onSceneryLoad, hasScenery, hasScenery)
   useLayoutEffect(() => {
+    if (revision > 0) {
+      const active = ref.current?.querySelector('canvas') ?? undefined
+      if (!isUsableCanvas(active)) {
+        cache.delete(region)
+        detailedCache.delete(region)
+      }
+    }
     if (!chart) return drawField(ref.current!, region)
     const canvas = document.createElement('canvas')
     canvas.width = region.width * size
@@ -924,7 +1093,7 @@ export const TileGround = memo(({ region, chart = false }: { region: WorldRegion
       ctx.fill()
     }))
     ref.current!.replaceChildren(canvas)
-  }, [region, chart, revision])
+  }, [region, chart, revision, artReady])
   return <div aria-hidden="true" className={chart ? 'tile-ground' : 'field-surface'} ref={ref} />
 })
 

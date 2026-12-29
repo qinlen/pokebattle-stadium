@@ -26,9 +26,16 @@ function atlas(url: string) {
 }
 const veils = atlas(veilsUrl)
 const motes = atlas(motesUrl)
-const radiance = atlas(radianceUrl)
-const ribbons = atlas(foilUrl)
-const glass = atlas(fractureUrl)
+let radiance: HTMLImageElement | undefined
+let ribbons: HTMLImageElement | undefined
+let glass: HTMLImageElement | undefined
+export function prepareBattleMaterials() {
+  if (radiance && ribbons && glass) return
+  radiance ??= atlas(radianceUrl)
+  ribbons ??= atlas(foilUrl)
+  glass ??= atlas(fractureUrl)
+  for (const image of [radiance, ribbons, glass]) void image?.decode?.().catch(() => undefined)
+}
 export const particlesReady = Promise.all([veils?.decode?.(), motes?.decode?.()]).catch(() => undefined)
 
 export const Veil = { sun: 0, cloud: 1, dust: 2, mist: 3, aurora: 4, smoke: 5 } as const
@@ -74,17 +81,17 @@ export function mote(c: Brush, cell: number, x: number, y: number, w: number, h 
 }
 
 export function ray(c: Brush, cell: number, x: number, y: number, w: number, h = w, alpha = 1, angle = 0) {
-  stamp(c, radiance, 384, 4, cell, x, y, w, h, alpha, angle)
+  stamp(c, radiance ??= atlas(radianceUrl), 384, 4, cell, x, y, w, h, alpha, angle)
 }
 
 export function foil(c: Brush, cell: number, x: number, y: number, w: number, h: number, alpha: number, angle: number) {
-  stamp(c, ribbons, 128, 4, cell, x, y, w, h, alpha, angle)
+  stamp(c, ribbons ??= atlas(foilUrl), 128, 4, cell, x, y, w, h, alpha, angle)
 }
 
 export function fracture(c: Brush, x: number, y: number, span: number, alpha: number) {
-  stamp(c, glass, 512, 2, 0, x, y, span, span, alpha, 0)
+  stamp(c, glass ??= atlas(fractureUrl), 512, 2, 0, x, y, span, span, alpha, 0)
 }
 
 export function splinter(c: Brush, cell: number, x: number, y: number, w: number, h: number, alpha: number, angle: number) {
-  stamp(c, glass, 256, 4, [2, 3, 6, 7][cell], x, y, w, h, alpha, angle)
+  stamp(c, glass ??= atlas(fractureUrl), 256, 4, [2, 3, 6, 7][cell], x, y, w, h, alpha, angle)
 }

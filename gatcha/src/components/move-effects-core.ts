@@ -17,6 +17,9 @@ export interface MoveFrame {
   rand: (i: number) => number
   distance: number
   angle: number
+  targetScale: number
+  statDrop: boolean
+  density: number
   pool: ParticlePool
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { fetchAdminSecurityHealth } from '../../services/adminService'
+import { fetchAdminEvents, fetchAdminSecurityHealth } from '../../services/adminService'
 import { ReleaseTranslations } from './ReleaseTranslations'
 import { AdminAnnouncementStudio } from './AdminAnnouncementStudio'
 import { DecisionDetails, ReviewReason } from './AdminModeration'
@@ -7,6 +7,7 @@ import { Card, DataTable, Item, QueryStatus, SearchBox, actionLabels, formatDate
 
 interface Props {
   announcements: boolean
+  events: boolean
   revision: number
   days: number
   onInspect: (id: string) => void
@@ -14,16 +15,20 @@ interface Props {
   onRefresh: () => void
 }
 
-export function AdminOperations({ announcements, days, revision, onInspect, onToast, onRefresh }: Props) {
+export function AdminOperations({ announcements, events, days, revision, onInspect, onToast, onRefresh }: Props) {
   const [search, setSearch] = useState('')
   const [action, setAction] = useState('')
   const request = useCallback(() => fetchAdminSecurityHealth(days), [days])
-  const { data, error, loading } = useAdminQuery(request, revision)
+  const { data, error, loading } = useAdminQuery(request, revision, !events)
+  const list = useAdminQuery(fetchAdminEvents, revision, events)
+  if (events) return list.data ? <AdminAnnouncementStudio events announcements={list.data}
+    onSaved={async () => onRefresh()} onToast={onToast} /> : <QueryStatus error={list.error} loading={list.loading} />
   if (!data) return <QueryStatus error={error} loading={loading} />
   const player = (id?: string | null, name?: string | null) => id ?
     <button className="adm-link-btn" onClick={() => onInspect(id)}>{name || id.slice(0,8)}</button> : '—'
   if (announcements) return <>
-    <AdminAnnouncementStudio announcements={data.announcements} onSaved={async () => onRefresh()} onToast={onToast} />
+    <AdminAnnouncementStudio events={false} announcements={data.announcements.filter(a => (a.event_kind ?? 'none') === 'none')}
+      onSaved={async () => onRefresh()} onToast={onToast} />
     <ReleaseTranslations />
     <Card title="Gönderilen hediyeler" hint="Son 30 teslimat · TSİ">
       <DataTable label="Gönderilen hediyeler" rows={data.gifts} rowKey={g => g.id} columns={[

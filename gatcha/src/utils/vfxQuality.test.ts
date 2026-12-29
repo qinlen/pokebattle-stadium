@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   cycleVfxQuality,
   getVfxQuality,
+  isBalancedPerf,
   scaledCount,
   setVfxQuality,
   subscribeVfxQuality,
@@ -78,5 +79,12 @@ describe('VFX kalite kademesi', () => {
     setVfxQuality('medium')
     expect(seen).toHaveLength(0)
     off()
+  })
+
+  it('düşük kalitede balanced, yüksek kalitede full performans modu döndürür', () => {
+    setVfxQuality('low')
+    expect(isBalancedPerf()).toBe(true)
+    setVfxQuality('high')
+    expect(isBalancedPerf()).toBe(false)
   })
 })

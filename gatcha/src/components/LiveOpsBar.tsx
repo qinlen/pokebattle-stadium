@@ -14,7 +14,7 @@ import {
 import { useEventRates } from '../services/useLiveBulletin'
 import { AnnouncementText } from './AnnouncementText'
 import { BoostArrowIcon } from './BoostBadge'
-import { ItemIcon } from './ItemIcon'
+import { EventIcon } from './EventIcon'
 
 interface LiveOpsBarProps {
   themeMode: string
@@ -156,15 +156,15 @@ export function LiveOpsBar({
   const timing = topAnn ? formatAnnouncementTimingLabel(topAnn, nowMs, language) : null
   const en = language === 'en'
   const topTitle = topAnn ? localizedNotice(topAnn, language).title : ''
-  const topEventBadge = topAnn ? eventLabel(topAnn.eventKind, topAnn.multiplier, language) : ''
+  const topEventBadge = topAnn ? eventLabel(topAnn.eventKind, topAnn.multiplier, language, topAnn.targets) : ''
   const topScope = topAnn ? announcementScopeLabel(topAnn, language) : ''
   const topIsBoost = Boolean(
     topAnn
-    && (topAnn.eventKind === 'gold' || topAnn.eventKind === 'shiny')
+    && topAnn.eventKind && topAnn.eventKind !== 'none'
     && (topAnn.multiplier ?? 1) > 1
     && timing?.phase === 'active',
   )
-  const topKind = topIsBoost ? (topAnn?.eventKind as 'gold' | 'shiny') : 'none'
+  const topKind = topIsBoost ? topAnn?.eventKind : 'none'
 
   return (
     <div className="pb-live" data-theme={themeMode}>
@@ -179,7 +179,7 @@ export function LiveOpsBar({
             <div className="pb-notice-head">
               <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
                 {topIsBoost ? (
-                  <ItemIcon item={topKind as 'gold' | 'shiny'} className="pb-notice-art" />
+                  <EventIcon kind={topKind} className="pb-notice-art" />
                 ) : (
                   <Megaphone size={17} />
                 )}
@@ -233,10 +233,10 @@ export function LiveOpsBar({
                   <div className="pb-notice-tabs" role="group" aria-label={en ? 'Active events' : 'Aktif etkinlikler'}>
                     {visibleAnnouncements.map((ann, idx) => {
                       const annTiming = formatAnnouncementTimingLabel(ann, nowMs, language)
-                      const annIsBoost = (ann.eventKind === 'gold' || ann.eventKind === 'shiny')
+                      const annIsBoost = ann.eventKind && ann.eventKind !== 'none'
                         && (ann.multiplier ?? 1) > 1
                         && annTiming.phase === 'active'
-                      const annLabel = eventLabel(ann.eventKind, ann.multiplier, language)
+                      const annLabel = eventLabel(ann.eventKind, ann.multiplier, language, ann.targets)
                         || localizedNotice(ann, language).title
                         || announcementCategoryLabel(ann.category, language)
                       return (
@@ -248,7 +248,7 @@ export function LiveOpsBar({
                           className={`pb-notice-tab ${idx === safeIdx ? 'is-active' : ''}`}
                           onClick={() => setActiveIdx(idx)}
                         >
-                          {annIsBoost && <ItemIcon item={ann.eventKind as 'gold' | 'shiny'} className="pb-notice-tab-art" />}
+                          {annIsBoost && <EventIcon kind={ann.eventKind} className="pb-notice-tab-art" />}
                           <span>{annLabel}</span>
                           <small>{annTiming.label}</small>
                         </button>
@@ -260,7 +260,7 @@ export function LiveOpsBar({
                 <div className={`pb-notice-hero pb-notice-hero--${topKind}`}>
                   <div className="pb-notice-hero-icon" aria-hidden="true">
                     {topIsBoost ? (
-                      <ItemIcon item={topKind as 'gold' | 'shiny'} className="pb-notice-hero-art" />
+                      <EventIcon kind={topKind} className="pb-notice-hero-art" />
                     ) : (
                       <Megaphone size={22} />
                     )}

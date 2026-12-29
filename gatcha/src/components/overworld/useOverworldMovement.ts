@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { marginApproach, movementCell, slide, steeringPath } from './fieldMotion'
 import { dockAt } from './fieldScenery'
 import type { WorldRegion } from '../../types/rpg'
@@ -53,13 +53,14 @@ export function useOverworldMovement({
   const [runToggle, setRunToggle] = useState(false)
   const [isMoving, setIsMoving] = useState(false)
   const [pathPreview, setPathPreview] = useState<GridPoint[]>([])
-  const [visited, setVisited] = useState<Set<string>>(
-    () => new Set(readExploration()?.[region.id]?.tiles ?? []),
+  const visitedRef = useRef<Set<string>>(
+    new Set(readExploration()?.[region.id]?.tiles ?? []),
   )
-  const [visitedRegion, setVisitedRegion] = useState(region.id)
+  const visitedRegionRef = useRef(region.id)
   const [exploredPercent, setExploredPercent] = useState(() =>
-    explorationPercent(region, visited),
+    explorationPercent(region, visitedRef.current),
   )
+  const [visitedCount, setVisitedCount] = useState(() => visitedRef.current.size)
 
   const stepMs = shiftHeld || runToggle ? RUN_STEP_MS : WALK_STEP_MS
 
@@ -118,6 +119,7 @@ export function useOverworldMovement({
     keys.current.clear()
     input.current = null
     stride.current.moving = false
+    stride.current.draw?.()
     setIsMoving(false)
     clearRoute()
     setNotice('')
@@ -153,45 +155,94 @@ export function useOverworldMovement({
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
   }, [])
 
+  const explorationDirtyRef = useRef(false)
+  const explorationTimerRef = useRef<number | null>(null)
+  const readExplorationRef = useRef(readExploration)
+  readExplorationRef.current = readExploration
+  const onSaveExplorationRef = useRef(onSaveExploration)
+  onSaveExplorationRef.current = onSaveExploration
+
+  const flushExploration = useCallback((targetRegion?: WorldRegion) => {
+    if (explorationTimerRef.current !== null) {
+      window.clearTimeout(explorationTimerRef.current)
+      explorationTimerRef.current = null
+    }
+    const reg = targetRegion ?? regionRef.current
+    if (visitedRegionRef.current !== reg.id) return
+    if (!explorationDirtyRef.current) return
+    const map = readExplorationRef.current()
+    if (!map) return
+    const set = visitedRef.current
+    const entry = map[reg.id] ?? { tiles: [], rewarded: false }
+    const tiles = [...set]
+    const { complete } = explorationProgress(reg, set)
+    const completed = complete && !entry.rewarded
+    if (entry.tiles.length !== tiles.length || completed) {
+      const next = { ...map, [reg.id]: { tiles, rewarded: entry.rewarded || completed } }
+      if (onSaveExplorationRef.current(next)) {
+        explorationDirtyRef.current = false
+        if (completed) onRegionExploredRef.current?.(reg.id)
+      }
+    } else {
+      explorationDirtyRef.current = false
+    }
+  }, [])
+
   // Bölge keşfi: ziyaret edilen karolar kalıcı, %100'de tek seferlik kristal ödülü.
   useEffect(() => {
-    const stored = readExploration()?.[region.id]
+    const stored = readExplorationRef.current()?.[region.id]
     const next = new Set(stored?.tiles ?? [])
-    setVisitedRegion(region.id)
-    setVisited(next)
+    visitedRegionRef.current = region.id
+    visitedRef.current = next
+    explorationDirtyRef.current = false
+    // Portal/bölge girişindeki başlangıç karosunu hemen keşfe ekle ve kaydet.
+    const entryKey = tileKey(playerPosRef.current.x, playerPosRef.current.y)
+    if (!next.has(entryKey)) {
+      next.add(entryKey)
+      explorationDirtyRef.current = true
+    }
+    setVisitedCount(next.size)
     setExploredPercent(explorationPercent(region, next))
-  }, [region, readExploration])
+    if (explorationDirtyRef.current) flushExploration(region)
+    return () => {
+      flushExploration(region)
+    }
+  }, [region, flushExploration])
 
+  // Sayfa gizlenirken, kapanırken veya yenilenirken bekleyen keşif karolarını App.tsx flush'ından ÖNCE yaz (capture: true).
   useEffect(() => {
-    const key = tileKey(playerPos.x, playerPos.y)
-    setVisited((prev) => (prev.has(key) ? prev : new Set(prev).add(key)))
-  }, [playerPos.x, playerPos.y, region.id])
+    const onLeave = () => flushExploration()
+    const onVisibility = () => {
+      if (document.hidden) flushExploration()
+    }
+    window.addEventListener('pagehide', onLeave, true)
+    window.addEventListener('beforeunload', onLeave, true)
+    document.addEventListener('visibilitychange', onVisibility, true)
+    return () => {
+      window.removeEventListener('pagehide', onLeave, true)
+      window.removeEventListener('beforeunload', onLeave, true)
+      document.removeEventListener('visibilitychange', onVisibility, true)
+      flushExploration()
+    }
+  }, [flushExploration])
 
   useEffect(() => {
     // Bölge değişiminde önceki haritanın karelerini yeni kayda yazma.
-    if (visitedRegion !== region.id) return
-    const { percent, complete } = explorationProgress(region, visited)
-    setExploredPercent(percent)
-    const flush = () => {
-      const map = readExploration()
-      if (!map) return
-      const entry = map[region.id] ?? { tiles: [], rewarded: false }
-      const tiles = [...visited]
-      const completed = complete && !entry.rewarded
-      if (entry.tiles.length !== tiles.length || completed) {
-        const next = { ...map, [region.id]: { tiles, rewarded: entry.rewarded || completed } }
-        if (onSaveExploration(next) && completed) onRegionExploredRef.current?.(region.id)
-      }
-    }
-    if (complete) {
-      flush()
-      return
-    }
-    const timer = window.setTimeout(flush, 350)
-    return () => {
-      window.clearTimeout(timer)
-    }
-  }, [visited, visitedRegion, region, readExploration, onSaveExploration])
+    if (visitedRegionRef.current !== region.id) return
+    const key = tileKey(playerPos.x, playerPos.y)
+    const set = visitedRef.current
+    if (set.has(key)) return
+    set.add(key)
+    explorationDirtyRef.current = true
+    const { percent } = explorationProgress(region, set)
+    startTransition(() => {
+      setVisitedCount(set.size)
+      setExploredPercent(percent)
+    })
+    // Yeni karoyu anında exploration.current'a aktar (diske yazımı App.tsx saveScheduler yönetir).
+    // Böylece 450 ms içinde export/import veya geri dönüş/reload yapılsa bile karo kaybolmaz.
+    flushExploration(region)
+  }, [playerPos.x, playerPos.y, region, flushExploration])
 
   const wake = useCallback(() => {
     if (lockedRef.current || frameRef.current !== null) return
@@ -203,6 +254,7 @@ export function useOverworldMovement({
     const finish = () => {
       frameRef.current = null
       body.moving = false
+      body.draw?.()
       setIsMoving(false)
       const target = pendingRef.current
       pendingRef.current = null
@@ -310,7 +362,9 @@ export function useOverworldMovement({
           input.current = null
           pendingRef.current = place
         }
-        onMoveStepRef.current(next.x - cell.x, next.y - cell.y)
+        startTransition(() => {
+          onMoveStepRef.current(next.x - cell.x, next.y - cell.y)
+        })
       }
       frameRef.current = requestAnimationFrame(tick)
     }
@@ -476,7 +530,7 @@ export function useOverworldMovement({
     setRunToggle,
     pathPreview,
     exploredPercent,
-    visitedCount: visited.size,
+    visitedCount,
     walkableCount: walkableTileKeys(region).length,
     steer,
     walkTo,

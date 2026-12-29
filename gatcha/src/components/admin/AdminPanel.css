@@ -442,7 +442,17 @@ body:has(.adm-dialog[open]) { overflow: hidden; }
 .adm-ann-preview--maintenance { border-left-color: var(--adm-danger); }
 .adm-ann-row { display: flex; gap: var(--s3); align-items: center; justify-content: space-between; flex-wrap: wrap; padding: var(--s4); border: 1px solid var(--adm-line); border-radius: .875rem; overflow-wrap: anywhere; }
 .adm-ann-row > div:first-child { flex-basis: 17rem !important; }
-.adm-ann-row .adm-btn { width: var(--control); padding: 0; }
+.adm-ann-row:not([data-event-row]) .adm-btn { width: var(--control); padding: 0; }
+.adm-event-list { display: grid; gap: var(--s3); max-height: 62vh; overflow: auto; }
+.adm-event-info { display: grid; flex: 1; min-width: 0; gap: var(--s1); }
+.adm-event-info .adm-pill img { width: 1.125rem; height: 1.125rem; }
+.adm-event-info summary { color: var(--adm-accent); font-weight: 700; cursor: pointer; }
+.adm-event-list .adm-controls { max-width: 100%; }
+.adm-event-list .adm-btn { padding-inline: var(--s3); }
+@media (max-width: 640px) {
+  .adm-event-list .adm-controls { width: 100%; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .adm-event-list .adm-btn { padding-inline: var(--s1); }
+}
 .adm-gate { display: grid; place-items: center; padding: var(--s6) var(--s4); background: radial-gradient(ellipse at top left,var(--adm-accent-bg),transparent 75%),var(--adm-bg); }
 .adm-gate-card { width: min(100%,28rem); overflow: hidden; }
 .adm-gate-card .adm-landscape { min-height: 9rem; background-position: center 35%; }

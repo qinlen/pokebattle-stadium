@@ -161,6 +161,8 @@ export const tr = {
   'settings.exitFullscreen': 'Tam ekrandan çık',
   'settings.fullscreenError': 'Tarayıcı tam ekran değişikliğine izin vermedi.',
   'settings.vfxQuality': 'Efekt kalitesi',
+  'settings.fpsCounter': 'FPS ve kare süresi sayacı',
+  'settings.fpsCounterHint': 'Ekranda anlık FPS ve kare süresini (ms) gösterir',
   'settings.battlePace': 'Savaş hızı',
   'settings.motion': 'Hareket',
   'settings.motionSystem': 'Sistem',

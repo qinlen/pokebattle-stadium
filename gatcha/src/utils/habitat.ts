@@ -37,7 +37,7 @@ for (const mon of FULL_POKEDEX) {
   }
 }
 
-export function habitatFor(speciesId: string): HabitatInfo {
+export function habitatFor(speciesId: string, boosts?: Record<string, number>): HabitatInfo {
   const regions: HabitatRegion[] = []
   for (const region of WORLD_REGIONS) {
     let tier: EncounterTier | null = null
@@ -45,7 +45,7 @@ export function habitatFor(speciesId: string): HabitatInfo {
     let shrine = 0
     const periods: HabitatPeriod[] = []
     for (const period of ['day', 'night'] as const) {
-      const row = encountersFor(region, period).find(entry => entry.mon.speciesId === speciesId)
+      const row = encountersFor(region, period, boosts).find(entry => entry.mon.speciesId === speciesId)
       if (!row) continue
       periods.push(period)
       tier = row.tier

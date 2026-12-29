@@ -96,7 +96,11 @@
   box-shadow: none;
 }
 .pb-game .world-layout .game-bar {
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
+  overflow-x: clip;
+  overflow-y: visible;
   gap: 16px;
   padding-block: max(12px,env(safe-area-inset-top)) 12px;
   padding-inline: max(20px,env(safe-area-inset-left)) max(20px,env(safe-area-inset-right));
@@ -144,7 +148,14 @@
 .pb-game .world-layout .game-nav button[aria-expanded], .pb-game .world-layout .field-dock :is(.field-tool,.map-tool) { border-color: var(--rule); }
 .pb-game .world-layout .field-dock .wild-search { color: var(--on-primary); background: var(--primary); }
 .pb-game .world-layout .field-dock .wild-search:hover { filter: brightness(1.09); }
-.pb-game .world-layout .field-dock { border-top: 1px solid var(--rule); border-bottom: 0; }
+.pb-game .world-layout .field-dock {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: clip;
+  border-top: 1px solid var(--rule);
+  border-bottom: 0;
+}
 .pb-game .field-member { color: var(--ink); border-color: var(--rule); background: var(--soft); border-radius: 12px; }
 .pb-game .field-member[data-active=true] { border-color: var(--accent-line); background: var(--accent-soft); }
 .pb-game .field-member[data-active=true]::before { display: none; }
@@ -196,6 +207,14 @@
   .pb-game .field-party, .pb-game .field-tools { gap: 8px; }
   .pb-game .field-member { padding: 4px 8px; }
 }
+@media (min-width: 961px) and (max-width: 1120px) {
+  .pb-game .world-layout .field-dock {
+    padding: 6px max(12px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+    gap: 8px;
+  }
+  .pb-game .field-party, .pb-game .field-tools { gap: 6px; }
+  .pb-game .field-member { padding: 2px 5px 2px 2px; }
+}
 @media (max-width: 1300px) {
   .pb-game .world-layout .game-bar { padding: 8px 12px; gap: 8px; }
   .pb-game .world-layout .game-nav button { font-size: 13px; }
@@ -209,8 +228,8 @@
   .pb-game .world-layout .field-dock :is(.field-tool,.map-tool,.wild-search) { font-size: 12px; }
 }
 @media (max-width: 759px), (max-height: 500px) {
-  .pb-game .world-layout .tracker-strip .tracker-focus { min-height: 36px; }
-  .pb-game .world-layout .game-bar .quest-tracker[data-folded=true] .tracker-focus { min-height: 28px; }
+  .pb-game .world-layout .tracker-strip .tracker-focus { min-height: 34px; }
+  .pb-game .world-layout .game-bar .quest-tracker[data-folded=true] .tracker-focus { min-height: 26px; }
   .pb-game .field-region { padding-left: 0; }
   .pb-game .world-layout .game-bar .region-name { font-size: 12px; }
   .pb-game .world-layout .game-bar .region-level { letter-spacing: -.02em; }
@@ -506,32 +525,64 @@
   .pb-game .world-layout .game-nav button { padding-inline: 0; }
 }
 @media (max-width: 759px), (max-height: 500px) {
-  .pb-game .world-layout .game-bar { gap: 4px; padding: max(4px,env(safe-area-inset-top)) 4px 4px; }
-  .pb-game .world-layout .game-bar .tracker-strip .tracker-focus { min-height: 40px; }
+  .pb-game .world-layout .game-bar { gap: 2px 4px; padding: max(2px,env(safe-area-inset-top)) var(--rim-end) 2px var(--rim); }
+  .pb-game .world-layout .game-bar .tracker-strip .tracker-focus { min-height: 34px; padding: 2px 6px; }
+  .pb-game .world-layout .field-dock { padding: 2px var(--rim-end) max(2px,env(safe-area-inset-bottom)) var(--rim); }
   .pb-game .world-layout .field-region { border: 0; padding-left: 4px; }
   .pb-game .world-layout .game-nav button { min-width: var(--tap); }
   .pb-game .world-layout .game-nav button, .pb-game .world-layout .field-dock :is(.field-tool,.map-tool,.wild-search) { min-height: var(--tap); }
 }
+@media (max-height: 500px) {
+  .pb-game .world-layout .game-bar { padding-block: max(1px,env(safe-area-inset-top)) 1px; }
+  .pb-game .world-layout .game-bar .tracker-strip .tracker-focus { min-height: 32px; }
+  .pb-game .world-layout .field-dock { padding-block: 1px max(1px,env(safe-area-inset-bottom)); }
+  .pb-game .field-member { min-height: 36px; padding: 1px 2px 2px; }
+}
 @media (min-width: 760px) and (max-width: 960px) {
-  .pb-game .world-layout .game-bar .quest-tracker { min-width: 204px; flex-basis: 248px; }
-  .pb-game .world-layout .game-bar .field-region { min-width: 0; flex: 1 1 156px; }
+  .pb-game .world-layout .game-bar .quest-tracker { min-width: clamp(140px,20vw,204px); flex: 1 1 168px; max-width: 256px; }
+  .pb-game .world-layout .game-bar .field-region { min-width: 0; flex: 1 1 130px; max-width: 220px; }
   .pb-game .world-layout .game-bar .region-name { width: 100%; max-width: 100%; }
 }
-@media (max-width: 1120px) and (min-height: 501px) {
-  .pb-live { height: 52px; flex: none; background: var(--paper); }
+@media (max-width: 1120px) and (min-height: 561px) {
+  .pb-live { height: 46px; flex: none; background: var(--paper); }
   .pb-notices { top: 0; max-width: 100%; width: 100%; }
-  .pb-notice-head button { min-height: 40px; }
-  .pb-notice-head button:first-child { margin-right: 4px; }
-  .pb-notice-head button:first-child > span { text-align: left; }
-  .pb-notice { border-radius: 0; border: none; padding: 4px 8px 8px; box-shadow: var(--shadow-1); }
+  .pb-notice-head { flex-wrap: nowrap; min-width: 0; }
+  .pb-notice-head button { min-height: 36px; min-width: 36px; }
+  .pb-notice-head button:first-child { flex: 1 1 auto; min-width: 0; margin-right: 4px; overflow: hidden; }
+  .pb-notice-head button:first-child > span { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pb-notice { border-radius: 0; border: none; padding: 3px 8px 5px; box-shadow: var(--shadow-1); }
   .pb-notice:has(.pb-notice-body) { box-shadow: var(--shadow-2); border-radius: 0 0 16px 16px; }
-  .pb-notice-head button:first-child { flex: auto; }
-  .pb-notice-head button:first-child > span { flex: 1; }
   .pb-notice-body { width: 100%; padding: 12px; }
   .pb-notices > div { justify-self: end; }
 }
-@media (max-height: 500px) {
-  .pb-notices { top: 4px; }
+@media (max-width: 759px) and (min-height: 561px) {
+  .pb-live { height: 42px; }
+  .pb-notice { padding: 2px 6px 4px; }
+}
+@media (max-height: 560px) {
+  .pb-live { height: 0; flex: none; background: transparent; }
+  .pb-notices {
+    top: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(380px, calc(100vw - 256px));
+  }
+  .pb-notice { padding: 2px 4px; border-radius: 12px; }
+  .pb-notice-head { flex-wrap: nowrap; min-width: 0; }
+  .pb-notice-head button { min-height: 32px; min-width: 32px; font-size: .75rem; border-radius: 9px; }
+  .pb-notice-head button:first-child { gap: 4px; padding: 2px 8px; margin-right: 2px; min-width: 0; }
+  .pb-notice-art { width: 16px; height: 16px; }
+  .pb-notice-badge { font-size: .6875rem; padding: 1px 6px; }
+  .pb-notice-head button small, .pb-notice-toggle { display: none; }
+  .pb-notice-body { max-height: min(260px, 60dvh); width: min(440px, calc(100vw - 32px)); padding: 10px 12px; }
+}
+@media (max-width: 590px) and (max-height: 560px) {
+  .pb-notices {
+    left: max(6px, env(safe-area-inset-left));
+    transform: none;
+    max-width: calc(100vw - 124px);
+  }
 }
 /* İlk partner ve eğitmen */
 .pb-game .starter-scene { padding: 20px; }
@@ -744,7 +795,8 @@
   .pb-game .battle-layout .move-dock button { height: 44px; font-size: .8125rem; }
 }
 [data-text-size="large"] .pb-game .world-layout .game-bar .quest-tracker {
-  flex-basis: 380px;
+  flex: 1 1 200px;
+  max-width: 380px;
 }
 [data-text-size="large"] .pb-game .battle-layout .move-deck {
   gap: 8px;

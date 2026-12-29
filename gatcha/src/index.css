@@ -362,16 +362,12 @@
 .map-lighting canvas, .map-lighting::after {
   z-index: 10;
 }
-.moon-color { mix-blend-mode: color; opacity: calc(.71 * var(--night) * var(--night)); }
-[data-lighting="verdant-meadow"] .moon-color { opacity: calc(.73 * var(--night) * var(--night)); }
-[data-lighting="obsidian-mines"] .moon-color, [data-lighting="crimson-caldera"] .moon-color { opacity: calc(.53 * var(--night) * var(--night)); }
-.map-lighting .moon-shade { z-index: 76; mix-blend-mode: multiply; opacity: calc(var(--night) * var(--night)); }
-.map-lighting .moon-bloom { z-index: 77; mix-blend-mode: screen; opacity: var(--night); }
+.map-lighting .moon-shade { z-index: 76; opacity: calc(var(--night) * var(--night)); }
+.map-lighting .moon-bloom { z-index: 77; opacity: var(--night); }
 .map-lighting::after {
   content: "";
   background: linear-gradient(155deg, var(--map-tint), transparent 64%);
-  mix-blend-mode: soft-light;
-  opacity: calc(.48 * var(--twilight));
+  opacity: calc(.22 * var(--twilight));
 }
 .map-window[data-map-phase=dusk] .map-lighting::after { transform: scaleX(-1); }
 
@@ -416,7 +412,6 @@
   z-index: 40;
   pointer-events: none;
   transition: background-color 1.2s ease-out, opacity 1.2s ease-out;
-  mix-blend-mode: multiply;
   background: var(--map-tint, #ffffff);
 }
 .map-tint-layer[data-tint-idle="true"] { display: none; }
@@ -1307,7 +1302,7 @@
   touch-action: none;
 }
 .map-buffer { z-index: -2; pointer-events: none; }
-.map-buffer :is([data-prop],.map-blades,.lodge-flue i,.night-sparks i,.pier-bobber,.pier-ripple,.map-badge) {
+.map-buffer :is([data-prop],.map-blades,.lodge-flue i,.night-sparks i,.pier-bobber,.pier-ripple,.map-badge,.biome-fx-layer i) {
   animation-play-state: paused !important;
 }
 .map-buffer :is(.map-prop,.map-badge,.pier-preview) { pointer-events: none !important; }
@@ -1329,6 +1324,9 @@
   overflow: visible;
   left: max(0px, (100cqw - var(--map-width)) / 2);
   will-change: transform;
+  contain: layout style;
+}
+.map-window {
   contain: layout style;
 }
 .map-field .field-surface,
@@ -1365,8 +1363,8 @@
 .map-crystals.ore-2 .map-scenery { scale: 1 .83; filter: hue-rotate(23deg) drop-shadow(0 2px 2px #39236388); }
 .map-window[data-overview=true] .map-prop .map-badge { width: calc(var(--tile) * .46); height: auto; aspect-ratio: 1; }
 .map-window[data-overview=true] .map-prop .map-badge > * { max-width: 100%; max-height: 100%; }
-.footprints { pointer-events: none; }
-.footprints > span { position: absolute; z-index: 3; }
+.footprints { position: absolute; inset: 0; pointer-events: none; contain: layout style; }
+.footprints > span { position: absolute; left: 0; top: 0; width: calc(100% / var(--cols)); height: calc(100% / var(--rows)); z-index: 3; }
 .field-print {
   position: absolute; width: calc(var(--tile) * .1);
   aspect-ratio: .68; translate: -50% -50%;
@@ -1762,6 +1760,28 @@
 }
 .biome-glint.g2 { left: 66%; top: 44%; width: 6px; height: 6px; }
 .biome-glint.is-gold { box-shadow: 0 0 8px #fde047; }
+.crystal-facet {
+  position: absolute; inset: 17% 27% 25% 28%;
+  clip-path: polygon(0 51%, 17% 36%, 32% 54%, 46% 3%, 60% 24%, 58% 61%, 88% 28%, 100% 45%, 73% 91%, 35% 100%);
+  background: linear-gradient(110deg, transparent 32%, #bbfaff45 44%, #fff 50%, #93f9ff66 55%, transparent 67%) 100% 0 / 340% 100%;
+}
+.biome-prop:nth-child(odd) .crystal-facet { scale: -1 1; }
+.terrain-props > div.biome-prop:is(.biome-rune,.biome-obelisk)::before {
+  background: radial-gradient(ellipse, #fce4ffc9 0%, #b075ff80 35%, transparent 72%);
+}
+[data-biome="apex-sanctum"] .trail-stairs {
+  filter: saturate(.43) contrast(1.18) brightness(.94) drop-shadow(0 2px 1px #4d396969);
+}
+.map-window[data-lighting="apex-sanctum"] .warp-fx::before {
+  content: ''; position: absolute; inset: 76% 15% 5%; border-radius: 50%;
+  background: radial-gradient(ellipse, #90f7ff80, #7487b744 55%, transparent 70%);
+  border-bottom: 2px solid #edcc82;
+}
+@keyframes facetSweep { 0%, 58% { background-position-x: 100%; } 86%, 100% { background-position-x: 0%; } }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.a11y-reduce-motion) .map-world .crystal-facet { animation: facetSweep 4.8s ease-in-out infinite; }
+  html:not(.a11y-reduce-motion) .biome-flame-glow.is-sky { animation-duration: 2.35s; }
+}
 .terrain-props [data-prop=log]::before { bottom: 23%; }
 .map-glint.ore { z-index: 61; width: calc(var(--tile) * .12); }
 .map-glint.ore::after { content: ''; position: absolute; inset: 0; transform: rotate(90deg); background: white; border-radius: 100%; }
@@ -1999,6 +2019,68 @@
 .map-window[data-overview=false] .map-field [data-offscreen],
 .map-window[data-overview=false] .map-field [data-offscreen] * {
   animation: none !important;
+}
+/* Dokunmatik/tablet (balanced) ve Düşük VFX modunda 100+ dekoratif rüzgar/parıltı animasyonunu kapatarak 60 FPS kare bütçesini koru */
+[data-perf-mode="balanced"] .map-field :is(
+  .terrain-props [data-prop="tree"],
+  .terrain-props [data-prop="bush"],
+  .map-blades,
+  .field-berry .field-find,
+  .field-berry .map-plant,
+  .field-find::after,
+  .lodge-flue i,
+  .night-sparks i,
+  .map-glint,
+  .biome-smoke,
+  .biome-ember,
+  .biome-glint
+) {
+  animation: none !important;
+}
+.dex-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 112px 136px;
+}
+.fps-meter-badge {
+  position: fixed;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  pointer-events: none;
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(11, 18, 32, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f1f5f9;
+  font: 700 11px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  contain: layout style paint;
+}
+body:has(.battle-layout) .fps-meter-badge {
+  bottom: auto;
+  top: max(4px, env(safe-area-inset-top));
+}
+.fps-meter-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  flex-shrink: 0;
+}
+.fps-meter-badge[data-tier="warn"] .fps-meter-dot { background: #fbbf24; }
+.fps-meter-badge[data-tier="poor"] .fps-meter-dot { background: #fb7185; }
+@media (max-width: 620px) {
+  .fps-meter-badge {
+    font-size: 10px;
+    padding: 2px 7px;
+  }
 }
 @keyframes meadowWind {
   0%, 100% { rotate: -.6deg; }
@@ -2560,15 +2642,19 @@
   .battle-landscape { object-fit: fill; height: min(41.26cqw, 115cqh); }
 }
 .capture-ball {
+  /* Çizimdeki beyaz düğme ve kabukların birleştiği çizgi. */
+  --button-y: 54.5%;
+  translate: -50% calc(-1 * var(--button-y));
+  transform-origin: 50% var(--button-y);
   position: absolute; top: 0; left: 0; z-index: 31; opacity: 0; pointer-events: none;
   aspect-ratio: 1; filter: drop-shadow(0 2px 2px #09133780); will-change: transform;
 }
 .capture-ball > div { position: absolute; inset: 0; }
-.capture-ball > div:first-child { clip-path: inset(0 0 45.5% 0); transform: translateY(calc(-1 * var(--split))); }
-.capture-ball > div:nth-child(2) { clip-path: inset(54.5% 0 0 0); transform: translateY(var(--split)); }
+.capture-ball > div:first-child { clip-path: inset(0 0 calc(100% - var(--button-y)) 0); transform: translateY(calc(-1 * var(--split))); }
+.capture-ball > div:nth-child(2) { clip-path: inset(var(--button-y) 0 0 0); transform: translateY(var(--split)); }
 .capture-ball .item-icon { width: 100%; height: 100%; display: block; }
 .capture-ball > i {
-  position: absolute; inset: 42.5% 38% 33.5%; border-radius: 50%;
+  position: absolute; top: var(--button-y); left: 38%; width: 24%; height: 24%; translate: 0 -50%; border-radius: 50%;
   background: radial-gradient(circle, white 42%, currentColor 75%);
   box-shadow: 0 0 3px 1px white, 0 0 8px 4px currentColor, 0 0 18px 7px currentColor;
   opacity: var(--lit, 0); transform: scale(calc(.75 + .45 * var(--lit, 0)));
@@ -2576,6 +2662,10 @@
 .capture-ball > i::after {
   content: ''; position: absolute; inset: 32% -220%;
   background: radial-gradient(ellipse, white 12%, currentColor 35%, transparent 70%);
+}
+.capture-ball > i::before {
+  content: ''; position: absolute; z-index: 1; inset: 10%; border-radius: 50%;
+  background: white; box-shadow: 0 0 0 1px #45193296, 0 0 4px white;
 }
 .capture-ball.presence-ball {
   left: 50%; top: 50%; width: clamp(40px, 8cqw, 60px); --split: 0%;
@@ -3492,7 +3582,7 @@
   margin: 0;
 }
 :is(.pokemon-inspector, [data-evo-cost]) .evolution-art > span,
-.evolution-art:has(> :nth-child(2)) > span {
+.evolution-art > span:not(:only-child) {
   flex-flow: column nowrap;
   justify-content: center;
   gap: 2px;

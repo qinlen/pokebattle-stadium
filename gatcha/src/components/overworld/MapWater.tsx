@@ -6,12 +6,14 @@ import type { MapStride } from './useOverworldMovement'
 import type { GridPoint } from './pathfinding'
 import { prepareGround } from './TileGround'
 import { dockAt } from './fieldScenery'
-import { fract, mote, Mote, particlesReady, setBrushBase } from '../vfx/materials'
+import { fract, mote, Mote, particlesReady, setBrushBase, veil, Veil } from '../vfx/materials'
 import { refraction, ripple, waterReady } from '../vfx/water'
 import { prefersReducedMotion, watchReducedMotion } from '../../utils/accessibility'
+import { isBalancedPerf, subscribeVfxQuality } from '../../utils/vfxQuality'
+import surfaceArt from '../../assets/maps/lava-clouds.webp'
 
 const size = 48
-const bedScale = 2
+const bedScale = 1
 type Surface = 'water' | 'lava' | 'sky'
 const colors = {
   water: ['#12518b','#14629c','#1576ab','#1689b9','#219ec4','#29b3c7','#39c6cc','#62d9cf','#94e5d0'],
@@ -66,6 +68,7 @@ interface WaterBed {
   bed: HTMLCanvasElement
   lights: (GridPoint & { surface: Surface; phase: number })[]
   lake: Path2D
+  gaps: Path2D
   banks: (GridPoint & { dx: number; dy: number; angle: number; phase: number })[]
   field: (Surface | null)[][]
   liquidBox: Bounds | null
@@ -98,6 +101,7 @@ function* makeSurface(region: WorldRegion): Generator<void, WaterBed> {
   const step = 1 / bedScale
   const lights: WaterBed['lights'] = []
   const lake = new Path2D()
+  const gaps = new Path2D()
   const banks: WaterBed['banks'] = []
   let lMinX = Infinity, lMaxX = -Infinity, lMinY = Infinity, lMaxY = -Infinity
   let wMinX = Infinity, wMaxX = -Infinity, wMinY = Infinity, wMaxY = -Infinity
@@ -121,6 +125,8 @@ function* makeSurface(region: WorldRegion): Generator<void, WaterBed> {
         const px = u + size * (.5 + dx * .5), py = v + size * (.5 + dy * .5)
         banks.push({ x: px, y: py, dx, dy, angle: Math.atan2(dy, dx) + Math.PI * .5, phase: px * .016 + py * .022 })
       }
+    } else {
+      gaps.rect(u - 6, v - 6, size + 12, size + 12)
     }
     // Extend beneath the rounded corners of the land above. Only exposed edges are shallow.
     const left = row[x - 1] !== surface, right = row[x + 1] !== surface
@@ -168,6 +174,10 @@ function* makeSurface(region: WorldRegion): Generator<void, WaterBed> {
         data[k+3] = 255
       }
     }
+    if (surface === 'lava' && region.tiles[y][x] === 'bridge') {
+      yield
+      continue
+    }
     for (let i = 0; i < (surface === 'water' ? 12 : surface === 'lava' ? 7 : 4); i++) {
       const phase = hash(x * 17 + i, y + 1) * 31
       lights.push({ x: u + 6 + 36 * hash(i + v, u + 5), y: v + 5 + 38 * hash(u + i, v + 3), phase, surface })
@@ -183,6 +193,38 @@ function* makeSurface(region: WorldRegion): Generator<void, WaterBed> {
     }
   }
   ctx.putImageData(image, 0, 0)
+  if (gap !== 'water') {
+    // Tek parça doku bölge boyunca devam eder. Göllerin yüzeyi ve hareketli katmanlar ayrı kalır.
+    const art = new Image()
+    art.onload = () => {
+      if (ctx.isContextLost?.()) return
+      const mask = new Path2D(lake)
+      mask.rect(-size, 0, width / bedScale, height / bedScale)
+      const side = art.naturalHeight
+      ctx.save()
+      ctx.translate(margin, 0)
+      ctx.scale(bedScale, bedScale)
+      ctx.clip(mask, 'evenodd')
+      if (gap === 'lava') ctx.clip(gaps)
+      ctx.globalCompositeOperation = 'source-atop'
+      ctx.globalAlpha = gap === 'lava' ? .96 : .88
+      if (gap === 'sky') {
+        ctx.drawImage(art, side, 0, side, side, -size, 0, width / bedScale, height / bedScale)
+      } else {
+        // Dar lav kanallarında çatlaklar görünür kalsın.
+        const halfWidth = width / (2 * bedScale), halfHeight = height / (2 * bedScale)
+        ctx.translate(halfWidth - size, halfHeight)
+        for (const [x, y] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+          ctx.save()
+          ctx.scale(x, y)
+          ctx.drawImage(art, 0, 0, side, side, 0, 0, halfWidth, halfHeight)
+          ctx.restore()
+        }
+      }
+      ctx.restore()
+    }
+    art.src = surfaceArt
+  }
   const liquidBox = lMinX <= lMaxX ? {
     minX: Math.max(0, lMinX - 1),
     maxX: Math.min(region.width, lMaxX + 2),
@@ -195,20 +237,29 @@ function* makeSurface(region: WorldRegion): Generator<void, WaterBed> {
     minY: wMinY * size,
     maxY: (wMaxY + 1) * size,
   } : null
-  return { bed, lights, lake, banks, field, liquidBox, waterBox }
+  return { bed, lights, lake, gaps, banks, field, liquidBox, waterBox }
 }
 
 const surfaces = new Map<WorldRegion, WaterBed>()
 let pending: { region: WorldRegion; painter: ReturnType<typeof makeSurface> } | undefined
 
+function isUsableCanvas(canvas: HTMLCanvasElement | undefined): canvas is HTMLCanvasElement {
+  return !!canvas && canvas.width > 0 && canvas.height > 0 && !canvas.getContext('2d')?.isContextLost?.()
+}
+
 function prepareWater(region: WorldRegion, deadline = Infinity) {
-  if (surfaces.has(region)) return true
+  const cached = surfaces.get(region)
+  if (cached) {
+    if (isUsableCanvas(cached.bed)) return true
+    surfaces.delete(region)
+  }
   if (pending?.region !== region) pending = { region, painter: makeSurface(region) }
   do {
     const next = pending.painter.next()
     if (next.done) {
-      surfaces.set(region, next.value)
       pending = undefined
+      if (!isUsableCanvas(next.value.bed)) return false
+      surfaces.set(region, next.value)
       if (surfaces.size > 2) surfaces.delete(surfaces.keys().next().value!)
       return true
     }
@@ -235,11 +286,17 @@ export function MapWater({ region, motion }: { region: WorldRegion; motion: RefO
     const canvas = ref.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx || !base.current) return
+    if (revision > 0) {
+      const activeBed = base.current.querySelector('canvas') ?? undefined
+      if (!isUsableCanvas(activeBed) || !isUsableCanvas(surfaces.get(region)?.bed)) {
+        surfaces.delete(region)
+      }
+    }
     prepareWater(region)
     const surface = surfaces.get(region)!
     surfaces.delete(region)
     surfaces.set(region, surface)
-    const { bed, lights, lake, field, banks, liquidBox, waterBox } = surface
+    const { bed, lights, lake, gaps, field, banks, liquidBox, waterBox } = surface
     base.current.replaceChildren(bed)
     if (!motion.current || !liquidBox) {
       canvas.width = 1
@@ -274,13 +331,15 @@ export function MapWater({ region, motion }: { region: WorldRegion; motion: RefO
     }
     let disposed = false
     let reduced = prefersReducedMotion()
+    let balanced = isBalancedPerf()
     let frame = 0, last = 0, visible = false
     let previous = motion.current?.footfall
     const ripples: (GridPoint & { start: number; dx: number; dy: number; strength: number })[] = []
     function draw(now: number) {
-      if (!ctx || !canvas || !liquidBox) return
+      if (!ctx || !canvas || !liquidBox || ctx.isContextLost?.()) return
       if (visible && !reduced) frame = requestAnimationFrame(draw)
-      if (last && (now - last < 1000 / 60 - 1 || document.hidden || worldMain?.dataset.covered === 'true')) return
+      const minInterval = balanced ? 1000 / 30 - 1 : 1000 / 60 - 1
+      if (last && (now - last < minInterval || document.hidden || worldMain?.dataset.covered === 'true')) return
       last = now
       const t = now / 1000
       const foot = motion.current?.footfall
@@ -313,9 +372,10 @@ export function MapWater({ region, motion }: { region: WorldRegion; motion: RefO
       const rows = Math.min(liquidBox.maxY - liquidBox.minY, full ? region.height : Math.ceil(viewRows) + 2)
       const x = Math.max(liquidBox.minX, Math.min(liquidBox.maxX - cols, Math.floor((focus?.x ?? 0) - viewCols / 2)))
       const y = Math.max(liquidBox.minY, Math.min(liquidBox.maxY - rows, Math.floor((focus?.y ?? 0) - viewRows / 2)))
-      if (canvas.width !== cols * size * bedScale || canvas.height !== rows * size * bedScale) {
-        canvas.width = cols * size * bedScale
-        canvas.height = rows * size * bedScale
+      const animScale = balanced ? 1 : 1.5
+      if (canvas.width !== Math.round(cols * size * animScale) || canvas.height !== Math.round(rows * size * animScale)) {
+        canvas.width = Math.round(cols * size * animScale)
+        canvas.height = Math.round(rows * size * animScale)
         canvas.style.width = `${cols / region.width * 100}%`
         canvas.style.height = `${rows / region.height * 100}%`
       }
@@ -326,9 +386,20 @@ export function MapWater({ region, motion }: { region: WorldRegion; motion: RefO
       }
       const dLeft = originX, dTop = originY
       const dRight = dLeft + cols * size, dBottom = dTop + rows * size
-      setBrushBase(ctx, bedScale, bedScale, -originX * bedScale, -originY * bedScale)
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.globalAlpha = 1
-      ctx.clearRect(dLeft, dTop, cols * size, rows * size)
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      setBrushBase(ctx, animScale, animScale, -originX * animScale, -originY * animScale)
+      if (region.order === 5) {
+        ctx.save()
+        ctx.clip(gaps)
+        for (let row = Math.floor(dTop / 144); row <= Math.ceil(dBottom / 144); row++) {
+          const drift = Math.sin(row * 7 + t * .37)
+          const span = size * region.width
+          veil(ctx, Veil.mist, span * (.5 + .13 * drift), row * 144, span * 1.44, 198, .24, .09 * drift)
+        }
+        ctx.restore()
+      }
 
       while (ripples.length && t - ripples[0].start >= 1) ripples.shift()
       const hasWaterInView = !!waterBox && dRight >= waterBox.minX && dLeft <= waterBox.maxX && dBottom >= waterBox.minY && dTop <= waterBox.maxY
@@ -361,6 +432,10 @@ export function MapWater({ region, motion }: { region: WorldRegion; motion: RefO
           if (x >= wLeft - size && x <= wRight + size && y >= wTop - size && y <= wBottom + size) {
             const bob = x + .27 * dock.side * size
             const phase = fract(t / 2.35)
+            if (region.order === 2) {
+              const swell = Math.sin(t * 2.8)
+              mote(ctx, Mote.foam, x + 1.8 * swell, y + .985 * size, 31 + 4 * swell, 7, .68 + .16 * swell)
+            }
             ripple(ctx, x, y + .97 * size, 36, fract(t * .72), .97)
             ripple(ctx, x, y + .34 * size, 30, fract(t * .72 + .54), .72)
             ripple(ctx, bob, y + .65 * size + Math.cos(phase * Math.PI * 2), 30, fract(phase + .22), .85)
@@ -391,7 +466,8 @@ export function MapWater({ region, motion }: { region: WorldRegion; motion: RefO
         const lava = surface === 'lava'
         const age = fract(phase + t * (lava ? .48 : .11))
         const peak = Math.sin(age * Math.PI)
-        const u = x + 3 * Math.sin(t + phase), v = y + (lava ? -age * 12 : Math.sin(t - phase))
+        const u = x + 3 * Math.sin(t + phase), v = y + (lava ? -age * 19 : Math.sin(t - phase))
+        if (lava && phase > 24) mote(ctx, Mote.fire, x, y, 13, 17, .66 * peak)
         mote(ctx, lava ? Mote.ember : Mote.star, u, v, 5 + 4 * peak, 6 + 5 * peak, peak ** 3)
       }
     }
@@ -408,12 +484,14 @@ export function MapWater({ region, motion }: { region: WorldRegion; motion: RefO
     observer.observe(viewport ?? canvas)
     canvas.addEventListener('contextrestored', sync)
     const stopMotion = watchReducedMotion(value => { reduced = value; sync() })
+    const stopVfx = subscribeVfxQuality(() => { balanced = isBalancedPerf(); sync() })
     return () => {
       disposed = true
       canvas.removeEventListener('contextrestored', sync)
       bounds.disconnect()
       observer.disconnect()
       stopMotion()
+      stopVfx()
       cancelAnimationFrame(frame)
     }
   }, [region, motion, revision])

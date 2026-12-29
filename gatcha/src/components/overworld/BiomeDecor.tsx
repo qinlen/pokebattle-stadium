@@ -3,6 +3,7 @@ import { FIELD_NOTES } from '../../data/fieldNotes'
 import { tileCode } from '../../data/worldMaps'
 import type { WorldRegion } from '../../types/rpg'
 import biomePropsSheet from '../../assets/maps/biome-props.webp'
+import routeScenery from '../../assets/maps/route-scenery.webp'
 
 type DecorKind =
   | 'lantern'
@@ -136,26 +137,14 @@ export function decorTileKeys(region: WorldRegion): Set<string> {
   return keys
 }
 
-function GroundAccent({ kind }: { kind: 'flowers' | 'shells' }) {
-  if (kind === 'flowers') {
-    return (
-      <svg viewBox="0 0 48 48" aria-hidden="true">
-        <circle cx="15" cy="28" r="5" fill="#fda4af" />
-        <circle cx="15" cy="28" r="2" fill="#fef08a" />
-        <circle cx="29" cy="22" r="4.5" fill="#fde047" />
-        <circle cx="29" cy="22" r="1.8" fill="#f97316" />
-        <circle cx="24" cy="34" r="4" fill="#e0f2fe" />
-        <circle cx="24" cy="34" r="1.6" fill="#facc15" />
-      </svg>
-    )
-  }
-  return (
-    <svg viewBox="0 0 48 48" aria-hidden="true">
-      <path d="M16 32c0-7 5-12 10-12s10 5 10 12z" fill="#fde68a" stroke="#92400e" strokeWidth="1.8" strokeLinejoin="round" />
-      <path d="M26 20v12M21 22l4 10M31 22l-4 10" stroke="#b45309" strokeWidth="1.2" />
-      <path d="M11 21l2.2 4.5 5 .7-3.6 3.5.8 5-4.4-2.3-4.4 2.3.8-5-3.6-3.5 5-.7z" fill="#fb7185" stroke="#881337" strokeWidth="1.2" />
-    </svg>
-  )
+function GroundAccent({ item }: { item: DecorItem }) {
+  const variant = seedHash(item.tileX, item.tileY, 5) % 2
+  const col = (item.kind === 'flowers' ? 0 : 2) + variant
+  return <span className="biome-sheet-sprite" aria-hidden="true" style={{
+    backgroundImage: `url(${routeScenery})`, backgroundSize: '400% 700%',
+    transform: item.kind === 'flowers' ? `rotate(${seedHash(item.tileX, item.tileY, 8) % 27 - 13}deg)` : undefined,
+    backgroundPosition: `${100 * col / 3}% 50%`, filter: 'drop-shadow(0 2px 3px #140f2266)',
+  }} />
 }
 
 function LivingEffects({ kind }: { kind: DecorKind }) {
@@ -193,6 +182,7 @@ function LivingEffects({ kind }: { kind: DecorKind }) {
     const gold = kind === 'sky-rune'
     return (
       <span className="biome-fx-layer" aria-hidden="true">
+        {kind === 'mine-crystal' && <i className="crystal-facet" />}
         <i className={`biome-glint g1 ${gold ? 'is-gold' : ''}`} />
         <i className={`biome-glint g2 ${gold ? 'is-gold' : ''}`} />
       </span>
@@ -236,7 +226,7 @@ export const BiomeDecor = React.memo(({ region }: { region: WorldRegion }) => {
                 <LivingEffects kind={item.kind} />
               </>
             ) : (
-              <GroundAccent kind={item.kind as 'flowers' | 'shells'} />
+              <GroundAccent item={item} />
             )}
           </div>
         )

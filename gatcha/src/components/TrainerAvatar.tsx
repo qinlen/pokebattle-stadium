@@ -1,6 +1,11 @@
 import React from 'react'
 import { trainerAvatarFor, type TrainerAccessory } from '../data/worldMaps'
 import { PokemonSprite } from './PokemonSprite'
+import trainerPortraits from '../assets/ui/trainer-portraits.webp'
+
+const leaderPortrait: Record<TrainerAccessory, number> = {
+  leaf: 1, wave: 2, crystal: 3, ember: 4, gear: 5, crown: 6,
+}
 
 export type TrainerRole = 'player' | 'rick' | 'cynthia'
 
@@ -42,6 +47,7 @@ export const TrainerAvatar: React.FC<TrainerAvatarProps> = ({
   const accessory = variant?.accessory ?? (role === 'cynthia' ? 'crown' : role === 'rick' ? 'gear' : 'leaf')
   const label = variant?.label ?? (role === 'player' ? 'Eğitmen' : role === 'rick' ? 'Profesör' : 'Şampiyon')
 
+  const portrait = leader && variant ? leaderPortrait[accessory] : 0
   if (role === 'player' && speciesId) {
     return (
       <div
@@ -83,13 +89,10 @@ export const TrainerAvatar: React.FC<TrainerAvatarProps> = ({
       role="img"
       aria-label={`${label} avatarı${leader ? ', lider' : ''}`}
     >
-      <svg viewBox="0 0 40 40" className="w-full h-full" aria-hidden="true">
-        <path d="M9 38c0-7 5-11 11-11s11 4 11 11" fill="rgba(15,23,42,0.55)" />
-        <circle cx="20" cy="18" r="7.2" fill="#FDE68A" />
-        <path d="M11.5 16.5c1-5.5 4.5-9 8.5-9s7.5 3.5 8.5 9c-2-2.3-4.8-2.8-8.5-2.8s-6.5.5-8.5 2.8z" fill="rgba(15,23,42,0.75)" />
-        <circle cx="17.4" cy="18.6" r="1.1" fill="#1E293B" />
-        <circle cx="22.6" cy="18.6" r="1.1" fill="#1E293B" />
-      </svg>
+      <span className="w-full h-full" aria-hidden="true" style={{
+        backgroundImage: `url(${trainerPortraits})`, backgroundSize: '700% 100%',
+        backgroundPosition: `${portrait * 100 / 6}% 0`, backgroundRepeat: 'no-repeat',
+      }} />
       <svg viewBox="0 0 40 40" className="absolute right-0.5 top-0.5 w-3.5 h-3.5" aria-hidden="true" data-avatar-glyph={accessory}>
         <path d={ACCESSORY_PATH[accessory]} fill={palette.accent} stroke="rgba(15,23,42,0.45)" strokeWidth="1.2" />
       </svg>
